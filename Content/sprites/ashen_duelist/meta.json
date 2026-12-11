@@ -1,0 +1,36 @@
+{
+  "frame_size": [
+    96,
+    80
+  ],
+  "pivot_feet": [
+    43,
+    76
+  ],
+  "facing": "right",
+  "animations": {
+    "idle": 9,
+    "run": 9,
+    "attack_1_slash": 9,
+    "attack_2_heavy": 9,
+    "dash": 7,
+    "hurt": 9,
+    "death": 11,
+    "give_up_soul": 13,
+    "attack_1_slash_v2": 9,
+    "attack_1_slash_v2_alt": 9
+  },
+  "overrides": {
+    "attack_2_heavy": {
+      "frame_size": [
+        104,
+        80
+      ],
+      "pivot_feet": [
+        51,
+        76
+      ],
+      "note": "8px wider on the left so the drawn-back blade is not cut off"
+    }
+  }
+}

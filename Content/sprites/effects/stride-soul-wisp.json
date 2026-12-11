@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "stride-soul-wisp 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 1.png",
+   "frame": {
+    "x": 28,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 2.png",
+   "frame": {
+    "x": 56,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 3.png",
+   "frame": {
+    "x": 84,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 4.png",
+   "frame": {
+    "x": 0,
+    "y": 28,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 5.png",
+   "frame": {
+    "x": 28,
+    "y": 28,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 6.png",
+   "frame": {
+    "x": 56,
+    "y": 28,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 7.png",
+   "frame": {
+    "x": 84,
+    "y": 28,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 8.png",
+   "frame": {
+    "x": 0,
+    "y": 56,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 9.png",
+   "frame": {
+    "x": 28,
+    "y": 56,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 10.png",
+   "frame": {
+    "x": 56,
+    "y": 56,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "stride-soul-wisp 11.png",
+   "frame": {
+    "x": 84,
+    "y": 56,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5714285714285714,
+    "y": 0.5
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "stride-soul-wisp.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 112,
+   "h": 84
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 16,
+   "y": 14
+  },
+  "frameTags": [
+   {
+    "name": "stride-soul-wisp",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

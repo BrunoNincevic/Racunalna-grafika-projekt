@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Physics2D
+{
+    public enum TileKind { Empty, Solid, OneWay }
+
+    /// <summary>
+    /// The arena, loaded from a text file where each character is one 16x16 tile:
+    ///   # solid stone     = one-way platform (jump up through, stand on top, Down+Jump to drop)
+    ///   . empty           any letter = a marker (P player spawn, G/W/B/C enemy spawn points)
+    /// </summary>
+    public sealed class TileMap
+    {
+        public const int TileSize = 16;
+
+        public int Width { get; }
+        public int Height { get; }
+        public float PixelWidth => Width * TileSize;
+        public float PixelHeight => Height * TileSize;
+
+        private readonly TileKind[,] tiles;
+        private readonly List<(char Id, Vector2 Feet)> markers = new();
+
+        public IReadOnlyList<(char Id, Vector2 Feet)> Markers => markers;
+
+        private TileMap(string[] rows)
+        {
+            Height = rows.Length;
+            foreach (var r in rows) Width = Math.Max(Width, r.Length);
+            tiles = new TileKind[Width, Height];
+
+            for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                char c = x < rows[y].Length ? rows[y][x] : '.';
+                switch (c)
+                {
+                    case '#': tiles[x, y] = TileKind.Solid; break;
+                    case '=': tiles[x, y] = TileKind.OneWay; break;
+                    case '.': case ' ': break;
+                    default:
+                        // Marker: feet stand on the bottom edge of the marker's tile.
+                        markers.Add((c, new Vector2((x + 0.5f) * TileSize, (y + 1) * TileSize)));
+                        break;
+                }
+            }
+        }
+
+        public static TileMap Load(string path)
+        {
+            var rows = new List<string>();
+            foreach (var line in File.ReadAllLines(path))
+            {
+                if (line.StartsWith("//")) continue; // comments
+                rows.Add(line.TrimEnd());
+            }
+            return new TileMap(rows.ToArray());
+        }
+
+        public Vector2 FindMarker(char id, Vector2 fallback)
+        {
+            foreach (var m in markers) if (m.Id == id) return m.Feet;
+            return fallback;
+        }
+
+        /// <summary>Outside the map: the sides and floor are walls, the sky is open.</summary>
+        public TileKind Get(int tx, int ty)
+        {
+            if (tx < 0 || tx >= Width) return TileKind.Solid;
+            if (ty >= Height) return TileKind.Solid;
+            if (ty < 0) return TileKind.Empty;
+            return tiles[tx, ty];
+        }
+
+        public static int ToTile(float pixels) => (int)MathF.Floor(pixels / TileSize);
+    }
+}

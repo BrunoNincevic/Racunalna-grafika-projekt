@@ -1,0 +1,12 @@
+﻿# Build output
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+*.suo
+# Test screenshots from --autoplay
+autoplay_*.png
+# OS junk
+Thumbs.db
+.DS_Store

@@ -1,0 +1,152 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SoulRelease.Physics2D;
+
+namespace SoulRelease.Data
+{
+    /// <summary>Finds and reads files under the Content folder next to the exe.</summary>
+    public static class GameData
+    {
+        public static string ContentRoot { get; private set; }
+
+        private static readonly JsonSerializerOptions Json = new()
+        {
+            PropertyNameCaseInsensitive = true,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+            Converters = { new JsonStringEnumConverter() },
+        };
+
+        public static void Init()
+        {
+            // Next to the exe (normal), or walk up to the repo's Content folder (fallback).
+            var dir = AppContext.BaseDirectory;
+            for (int i = 0; i < 6 && dir != null; i++)
+            {
+                var candidate = Path.Combine(dir, "Content");
+                if (Directory.Exists(Path.Combine(candidate, "data"))) { ContentRoot = candidate; return; }
+                dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
+            }
+            throw new DirectoryNotFoundException("Could not find the Content folder next to the game.");
+        }
+
+        public static string PathOf(string relative) => Path.Combine(ContentRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+
+        public static T Load<T>(string relative)
+        {
+            var path = PathOf(relative);
+            try
+            {
+                return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json);
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidDataException($"{relative}: {e.Message}", e);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Characters: art (sprites + animations) is described separately from gameplay (body + stats),
+    // so new sprites only need a new "sprites" section.
+    // ---------------------------------------------------------------------------------------------
+
+    public sealed class SpriteSetData
+    {
+        /// <summary>Folder under Content/sprites holding one sub-folder per animation.</summary>
+        public string Folder { get; set; }
+        /// <summary>Which way the art faces: 1 = right, -1 = left. The engine flips it as needed.</summary>
+        public int Facing { get; set; } = 1;
+        /// <summary>Feet point inside a frame, in pixels from the frame's top-left.</summary>
+        public float[] Pivot { get; set; } = { 0, 0 };
+        /// <summary>Logical animation name (used by code) -> how to play it.</summary>
+        public Dictionary<string, AnimData> Animations { get; set; } = new();
+    }
+
+    public sealed class AnimData
+    {
+        /// <summary>Sub-folder with frame_000.png, frame_001.png ...</summary>
+        public string Folder { get; set; }
+        public float Fps { get; set; } = 12f;
+        public bool Loop { get; set; } = true;
+        /// <summary>Skip frame_000 (PixelLab's base pose) when it doesn't belong in the loop.</summary>
+        public bool SkipFirst { get; set; }
+        /// <summary>Only use this one frame (for placeholder poses like jump/fall).</summary>
+        public int? HoldFrame { get; set; }
+        /// <summary>Overrides the set's pivot for this animation (e.g. wider frames).</summary>
+        public float[] Pivot { get; set; }
+    }
+
+    public sealed class AttackData
+    {
+        public string Id { get; set; }
+        public string Anim { get; set; }
+        /// <summary>Hitbox is live on these animation frames (inclusive).</summary>
+        public int[] ActiveFrames { get; set; } = { 0, 0 };
+        /// <summary>Relative to the feet, as if facing right.</summary>
+        public RectData Hitbox { get; set; }
+        public int Damage { get; set; } = 1;
+        public float Knockback { get; set; } = 120f;
+        public float Hitstop { get; set; } = 0.05f;
+        /// <summary>Forward speed added when the swing starts.</summary>
+        public float Lunge { get; set; }
+        /// <summary>How much run speed the player keeps while swinging (0 = rooted).</summary>
+        public float MoveControl { get; set; } = 0.2f;
+        public bool AllowedInAir { get; set; } = true;
+        /// <summary>From this fraction of the animation on, a buffered attack can cancel into the next.</summary>
+        public float CancelAt { get; set; } = 0.75f;
+    }
+
+    public sealed class PlayerData
+    {
+        public string Name { get; set; }
+        public SpriteSetData Sprites { get; set; }
+        public RectData Body { get; set; }
+        public int MaxHealth { get; set; } = 5;
+
+        public float RunSpeed { get; set; } = 150f;
+        public float GroundAccel { get; set; } = 1800f;
+        public float GroundDecel { get; set; } = 2200f;
+        public float AirAccel { get; set; } = 1200f;
+        public float Gravity { get; set; } = 1100f;
+        public float FallGravityMultiplier { get; set; } = 1.3f;
+        public float MaxFallSpeed { get; set; } = 420f;
+        public float JumpVelocity { get; set; } = 360f;
+        public float JumpCutMultiplier { get; set; } = 0.45f;
+        public float CoyoteTime { get; set; } = 0.1f;
+        public float JumpBuffer { get; set; } = 0.12f;
+        public float DropThroughTime { get; set; } = 0.2f;
+
+        public float DashSpeed { get; set; } = 380f;
+        public float DashTime { get; set; } = 0.18f;
+        public float DashCooldown { get; set; } = 0.45f;
+        public int AirDashes { get; set; } = 1;
+
+        public Dictionary<string, AttackData> Attacks { get; set; } = new();
+    }
+
+    public sealed class EnemyData
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        /// <summary>Letter that places this enemy in a level file.</summary>
+        public string Marker { get; set; }
+        public SpriteSetData Sprites { get; set; }
+        public RectData Body { get; set; }
+        public RectData Hurtbox { get; set; }
+        public int MaxHealth { get; set; } = 3;
+        public float MoveSpeed { get; set; } = 60f;
+        public bool Flying { get; set; }
+        /// <summary>How easily hits push it (0 = immovable brute, 1 = normal).</summary>
+        public float KnockbackScale { get; set; } = 1f;
+        public float HoverHeight { get; set; }
+    }
+
+    public sealed class EnemyDataFile
+    {
+        public List<EnemyData> Enemies { get; set; } = new();
+    }
+}

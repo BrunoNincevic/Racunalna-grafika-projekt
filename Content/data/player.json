@@ -1,0 +1,66 @@
+// The Ashen Duelist. Tune numbers here; no code changes needed.
+// Distances are in game pixels (the 640x360 canvas), speeds in pixels per second.
+{
+  "name": "Ashen Duelist",
+
+  // ART. When new sprites arrive, only this block changes.
+  // pivot = the feet point inside a frame (x, y from the top-left).
+  "sprites": {
+    "folder": "ashen_duelist",
+    "facing": 1,
+    "pivot": [43, 76],
+    "animations": {
+      "idle":  { "folder": "idle",  "fps": 9,  "loop": true },
+      "run":   { "folder": "run",   "fps": 14, "loop": true, "skipFirst": true },
+      "jump":  { "folder": "run",   "holdFrame": 3 },  // placeholder until there is a jump animation
+      "fall":  { "folder": "run",   "holdFrame": 6 },  // placeholder until there is a fall animation
+      "light": { "folder": "attack_1_slash", "fps": 20, "loop": false },
+      "heavy": { "folder": "attack_2_heavy", "fps": 15, "loop": false, "pivot": [51, 76] },
+      "dash":  { "folder": "dash",  "fps": 36, "loop": false },
+      "hurt":  { "folder": "hurt",  "fps": 18, "loop": false },
+      "death": { "folder": "death", "fps": 12, "loop": false },
+      "soul":  { "folder": "give_up_soul", "fps": 14, "loop": false }
+    }
+  },
+
+  // GAMEPLAY. The collision box, independent of the art: width x height above the feet.
+  "body": { "w": 18, "h": 42 },
+  "maxHealth": 5,
+
+  "runSpeed": 150,
+  "groundAccel": 1800,
+  "groundDecel": 2200,
+  "airAccel": 1200,
+  "gravity": 1100,
+  "fallGravityMultiplier": 1.3,
+  "maxFallSpeed": 420,
+  "jumpVelocity": 440,       // about 88 px (5.5 tiles) high
+  "jumpCutMultiplier": 0.45, // let go of jump early for a short hop
+  "coyoteTime": 0.1,         // can still jump this long after walking off a ledge
+  "jumpBuffer": 0.12,        // a jump pressed this early before landing still counts
+  "dropThroughTime": 0.2,
+
+  "dashSpeed": 380,
+  "dashTime": 0.18,
+  "dashCooldown": 0.45,
+  "airDashes": 1,
+
+  // Hitboxes are relative to the feet as if facing right (x forward, y negative = up).
+  // activeFrames = animation frames (counting from 0) on which the hitbox can hit.
+  "attacks": {
+    "light": {
+      "id": "light", "anim": "light",
+      "activeFrames": [4, 5],
+      "hitbox": { "x": 2, "y": -62, "w": 40, "h": 60 },
+      "damage": 1, "knockback": 110, "hitstop": 0.045,
+      "lunge": 40, "moveControl": 0.15, "allowedInAir": true, "cancelAt": 0.6
+    },
+    "heavy": {
+      "id": "heavy", "anim": "heavy",
+      "activeFrames": [6, 7],
+      "hitbox": { "x": -18, "y": -68, "w": 56, "h": 66 },
+      "damage": 3, "knockback": 240, "hitstop": 0.09,
+      "lunge": 90, "moveControl": 0.0, "allowedInAir": false, "cancelAt": 0.85
+    }
+  }
+}

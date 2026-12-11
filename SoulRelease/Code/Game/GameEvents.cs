@@ -1,0 +1,48 @@
+using System;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Game
+{
+    public readonly struct HitInfo
+    {
+        public readonly object Attacker;
+        public readonly object Target;
+        public readonly string AttackId;
+        public readonly int Damage;
+        public readonly Vector2 Point;
+
+        public HitInfo(object attacker, object target, string attackId, int damage, Vector2 point)
+        {
+            Attacker = attacker; Target = target; AttackId = attackId; Damage = damage; Point = point;
+        }
+    }
+
+    /// <summary>
+    /// Static event hub so systems (player, enemies, waves, HUD, sound) don't need references to each other.
+    /// Shared file: tell your teammate before you add or change an event.
+    /// </summary>
+    public static class GameEvents
+    {
+        public static event Action<HitInfo> Hit;
+        public static event Action<string> PlayerAttackStarted;
+        public static event Action PlayerJumped;
+        public static event Action PlayerLanded;
+        public static event Action PlayerDashed;
+
+        public static void RaiseHit(in HitInfo hit) => Hit?.Invoke(hit);
+        public static void RaisePlayerAttackStarted(string attackId) => PlayerAttackStarted?.Invoke(attackId);
+        public static void RaisePlayerJumped() => PlayerJumped?.Invoke();
+        public static void RaisePlayerLanded() => PlayerLanded?.Invoke();
+        public static void RaisePlayerDashed() => PlayerDashed?.Invoke();
+
+        /// <summary>Drops every listener, for restarting a run.</summary>
+        public static void Clear()
+        {
+            Hit = null;
+            PlayerAttackStarted = null;
+            PlayerJumped = null;
+            PlayerLanded = null;
+            PlayerDashed = null;
+        }
+    }
+}

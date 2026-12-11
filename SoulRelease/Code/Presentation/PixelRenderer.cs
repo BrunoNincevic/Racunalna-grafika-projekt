@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using SoulRelease.Physics2D;
+using Stride.Core.Mathematics;
+using Stride.Graphics;
+
+namespace SoulRelease.Presentation
+{
+    /// <summary>
+    /// Draws the whole game into a small 640x360 canvas, then scales it up to the window by a whole number
+    /// (2x at 1280x720, 3x at 1920x1080) so pixels stay crisp. Everything else draws through this class.
+    /// </summary>
+    public sealed class PixelRenderer : IDisposable
+    {
+        public const int Width = 640;
+        public const int Height = 360;
+
+        private readonly GraphicsDevice device;
+        private readonly SpriteBatch batch;
+        private readonly Texture canvas;
+        private readonly Texture white;
+        private GraphicsContext context;
+
+        public Texture White => white;
+
+        public PixelRenderer(GraphicsDevice device)
+        {
+            this.device = device;
+            batch = new SpriteBatch(device);
+            canvas = Texture.New2D(device, Width, Height, PixelFormat.R8G8B8A8_UNorm,
+                TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            white = Texture.New2D(device, 1, 1, PixelFormat.R8G8B8A8_UNorm, new[] { Color.White });
+        }
+
+        // ------------------------------------------------------------------ frame
+
+        public void BeginCanvas(GraphicsContext ctx, Color clear)
+        {
+            context = ctx;
+            var cl = ctx.CommandList;
+            cl.SetRenderTargetAndViewport(null, canvas);
+            cl.Clear(canvas, clear);
+            batch.VirtualResolution = new Vector3(Width, Height, 1f);
+            batch.Begin(ctx, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+        }
+
+        public void EndCanvas() => batch.End();
+
+        /// <summary>Copies the canvas to the window, scaled up and centred with black bars.</summary>
+        public void Present(Texture backBuffer, Texture depthBuffer)
+        {
+            var cl = context.CommandList;
+            cl.SetRenderTargetAndViewport(depthBuffer, backBuffer);
+            cl.Clear(backBuffer, Color.Black);
+
+            int bw = backBuffer.Width, bh = backBuffer.Height;
+            float scale = MathF.Min((float)bw / Width, (float)bh / Height);
+            if (scale >= 1f) scale = MathF.Floor(scale);
+            float w = Width * scale, h = Height * scale;
+            var dest = new RectangleF(MathF.Floor((bw - w) / 2), MathF.Floor((bh - h) / 2), w, h);
+
+            batch.VirtualResolution = new Vector3(bw, bh, 1f);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
+            batch.Draw(canvas, dest, Color.White);
+            batch.End();
+        }
+
+        // ------------------------------------------------------------------ drawing
+
+        public void Draw(Texture tex, float x, float y, Color color)
+        {
+            batch.Draw(tex, new RectangleF(MathF.Round(x), MathF.Round(y), tex.Width, tex.Height), color);
+        }
+
+        /// <summary>
+        /// Draws a frame so its pivot (the feet) lands on <paramref name="feet"/>.
+        /// facing: which way the character looks (1 right, -1 left); the art is flipped if it faces the other way.
+        /// </summary>
+        public void DrawSprite(SpriteAnim anim, Texture frame, Vector2 feet, int facing, Color tint)
+        {
+            if (frame == null) return;
+            bool flip = facing != anim.Facing;
+            float px = flip ? frame.Width - anim.Pivot.X : anim.Pivot.X;
+            var dest = new RectangleF(MathF.Round(feet.X - px), MathF.Round(feet.Y - anim.Pivot.Y), frame.Width, frame.Height);
+            batch.Draw(frame, dest, null, tint, 0f, Vector2.Zero,
+                flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        }
+
+        public void FillRect(float x, float y, float w, float h, Color color)
+        {
+            batch.Draw(white, new RectangleF(MathF.Round(x), MathF.Round(y), MathF.Round(w), MathF.Round(h)), color);
+        }
+
+        public void FillRect(in Aabb r, Color color) => FillRect(r.X, r.Y, r.W, r.H, color);
+
+        public void OutlineRect(in Aabb r, Color color)
+        {
+            FillRect(r.X, r.Y, r.W, 1, color);
+            FillRect(r.X, r.Bottom - 1, r.W, 1, color);
+            FillRect(r.X, r.Y, 1, r.H, color);
+            FillRect(r.Right - 1, r.Y, 1, r.H, color);
+        }
+
+        // ------------------------------------------------------------------ tiny 3x5 pixel font (debug + placeholder HUD)
+
+        private static readonly Dictionary<char, string> Glyphs = new()
+        {
+            ['A'] = "010101111101101", ['B'] = "110101110101110", ['C'] = "011100100100011", ['D'] = "110101101101110",
+            ['E'] = "111100110100111", ['F'] = "111100110100100", ['G'] = "011100101101011", ['H'] = "101101111101101",
+            ['I'] = "111010010010111", ['J'] = "001001001101010", ['K'] = "101101110101101", ['L'] = "100100100100111",
+            ['M'] = "101111111101101", ['N'] = "110101101101101", ['O'] = "010101101101010", ['P'] = "110101110100100",
+            ['Q'] = "010101101110011", ['R'] = "110101110101101", ['S'] = "011100010001110", ['T'] = "111010010010010",
+            ['U'] = "101101101101111", ['V'] = "101101101101010", ['W'] = "101101111111101", ['X'] = "101101010101101",
+            ['Y'] = "101101010010010", ['Z'] = "111001010100111",
+            ['0'] = "111101101101111", ['1'] = "010110010010111", ['2'] = "110001010100111", ['3'] = "110001010001110",
+            ['4'] = "101101111001001", ['5'] = "111100110001110", ['6'] = "011100111101111", ['7'] = "111001010010010",
+            ['8'] = "111101111101111", ['9'] = "111101111001110",
+            [':'] = "000010000010000", ['.'] = "000000000000010", ['/'] = "001001010100100", ['-'] = "000000111000000",
+            ['+'] = "000010111010000", ['('] = "010100100100010", [')'] = "010001001001010", [','] = "000000000010100",
+            ['!'] = "010010010000010", ['\''] = "010010000000000", ['='] = "000111000111000",
+        };
+
+        public void Text(string text, float x, float y, Color color, int size = 1)
+        {
+            float cx = MathF.Round(x), cy = MathF.Round(y);
+            foreach (char raw in text)
+            {
+                char c = char.ToUpperInvariant(raw);
+                if (c == '\n') { cx = MathF.Round(x); cy += 6 * size; continue; }
+                if (Glyphs.TryGetValue(c, out var g))
+                {
+                    for (int i = 0; i < 15; i++)
+                        if (g[i] == '1') FillRect(cx + (i % 3) * size, cy + (i / 3) * size, size, size, color);
+                }
+                cx += 4 * size;
+            }
+        }
+
+        public static int TextWidth(string text, int size = 1) => text.Length * 4 * size - size;
+
+        /// <summary>Saves the 640x360 canvas as a PNG (call after EndCanvas).</summary>
+        public void SaveCanvas(string path)
+        {
+            using var stream = System.IO.File.Create(path);
+            canvas.Save(context.CommandList, stream, ImageFileType.Png);
+        }
+
+        public void Dispose()
+        {
+            batch.Dispose();
+            canvas.Dispose();
+            white.Dispose();
+        }
+    }
+}
