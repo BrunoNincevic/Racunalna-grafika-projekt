@@ -22,6 +22,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 | Light slash | J or left mouse | X |
 | Heavy attack | I or right mouse | Y |
 | Dash | L or Shift | B or RB |
+| Soul Release | E or O | LB |
 | Show hitboxes | F1 | |
 | Restart | R | |
 | Fullscreen | F11 or Alt+Enter | |
@@ -32,7 +33,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 |---|---|
 | `SoulRelease/Code/Game` | Game loop (`SoulGame`), `GameClock` (use `GameClock.Delta` for all gameplay), `GameEvents`, input |
 | `SoulRelease/Code/Physics2D` | Boxes, tile map, one-way platforms, movement and collision |
-| `SoulRelease/Code/Player` | The Ashen Duelist controller |
+| `SoulRelease/Code/Player` | The Ashen Duelist controller and `SoulOrb` (Soul Release; tune it in the `soul` block of player.json) |
 | `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop, projectiles (`Content/data/projectiles.json`) |
 | `SoulRelease/Code/Enemies` | Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |

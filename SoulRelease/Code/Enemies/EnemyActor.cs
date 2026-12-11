@@ -16,6 +16,17 @@ namespace SoulRelease.Enemies
         public TileMap Map;
         public PlayerController Player;
         public ProjectileSystem Projectiles;
+        public SoulOrb Soul;
+    }
+
+    /// <summary>What an enemy is going after this frame: the hero, or the released soul.</summary>
+    public readonly struct Target
+    {
+        public readonly Vector2 Feet;
+        public readonly Vector2 Center;
+        public readonly bool Valid;
+        public readonly bool IsSoul;
+        public Target(Vector2 feet, Vector2 center, bool valid, bool isSoul) { Feet = feet; Center = center; Valid = valid; IsSoul = isSoul; }
     }
 
     /// <summary>
@@ -50,6 +61,17 @@ namespace SoulRelease.Enemies
         private float bobTime;
         private bool fired;
         private Vector2 swoopDir;
+        private float lureTimer;
+
+        /// <summary>True while this enemy is chasing the released soul instead of the hero.</summary>
+        public bool Lured { get; private set; }
+
+        /// <summary>Called when the hero releases the soul: chase it for a while.</summary>
+        public void Lure(SoulData soul, float maxSeconds = float.MaxValue)
+        {
+            float t = Data.LureTime ?? (Data.Boss ? soul.BossLureTime : soul.LureTime);
+            lureTimer = MathF.Min(t, maxSeconds);
+        }
 
         public EnemyActor(EnemyData data, SpriteSet sprites, Vector2 spawnFeet, float healthMultiplier = 1f)
         {
@@ -102,6 +124,13 @@ namespace SoulRelease.Enemies
             jumpCooldown -= dt;
             var player = ctx.Player;
 
+            // Pick a target: the soul while lured, otherwise the hero
+            lureTimer -= dt;
+            Lured = ctx.Soul != null && ctx.Soul.IsLuring && lureTimer > 0f;
+            var target = Lured
+                ? new Target(ctx.Soul.Position + new Vector2(0, 26), ctx.Soul.Position, true, true)
+                : new Target(player.Body.Feet, player.Body.Box.Center, player.Alive, false);
+
             float moveX = 0f;
             switch (Current)
             {
@@ -111,21 +140,21 @@ namespace SoulRelease.Enemies
                     break;
 
                 case State.Idle:
-                    Facing = player.Body.Feet.X < Body.Feet.X ? -1 : 1;
+                    Facing = target.Feet.X < Body.Feet.X ? -1 : 1;
                     Animator.Play(sprites.Get("idle"));
                     break;
 
                 case State.Chase:
                     switch (Data.Brain)
                     {
-                        case "flier": UpdateFlier(player, dt); break;
-                        case "caster": moveX = UpdateCaster(player); break;
-                        default: moveX = UpdateChaser(player); break;
+                        case "flier": UpdateFlier(target, dt); break;
+                        case "caster": moveX = UpdateCaster(target); break;
+                        default: moveX = UpdateChaser(target); break;
                     }
                     break;
 
                 case State.Attack:
-                    UpdateAttack(ctx);
+                    UpdateAttack(ctx, target);
                     break;
 
                 case State.Hurt:
@@ -144,12 +173,12 @@ namespace SoulRelease.Enemies
 
         // ------------------------------------------------------------------ brains
 
-        private float UpdateChaser(PlayerController player)
+        private float UpdateChaser(Target target)
         {
-            if (!player.Alive) { Animator.Play(sprites.Get("idle")); return 0f; }
+            if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
 
-            float dx = player.Body.Feet.X - Body.Feet.X;
-            float dy = player.Body.Feet.Y - Body.Feet.Y; // > 0: player is below
+            float dx = target.Feet.X - Body.Feet.X;
+            float dy = target.Feet.Y - Body.Feet.Y; // > 0: player is below
             Facing = dx < 0 ? -1 : 1;
 
             bool sameLevel = MathF.Abs(dy) < 24f;
@@ -183,12 +212,12 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>Wraith: drift to a hover spot beside the player, then swoop straight through them.</summary>
-        private void UpdateFlier(PlayerController player, float dt)
+        private void UpdateFlier(Target t, float dt)
         {
             Animator.Play(sprites.Get("idle"));
-            if (!player.Alive) { Body.Velocity *= MathF.Pow(0.1f, dt); return; }
+            if (!t.Valid) { Body.Velocity *= MathF.Pow(0.1f, dt); return; }
 
-            var target = player.Body.Box.Center;
+            var target = t.Center;
             float side = Body.Feet.X < target.X ? -1f : 1f; // stay on the side we're already on
             var hover = target + new Vector2(side * Data.HoverOffset[0], Data.HoverOffset[1]);
             var center = Body.Box.Center;
@@ -210,10 +239,10 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>Bone Caster: walk to stay at a comfortable range, then fire a bolt.</summary>
-        private float UpdateCaster(PlayerController player)
+        private float UpdateCaster(Target target)
         {
-            if (!player.Alive) { Animator.Play(sprites.Get("idle")); return 0f; }
-            float dx = player.Body.Feet.X - Body.Feet.X;
+            if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
+            float dx = target.Feet.X - Body.Feet.X;
             float dist = MathF.Abs(dx);
             Facing = dx < 0 ? -1 : 1;
 
@@ -228,7 +257,7 @@ namespace SoulRelease.Enemies
             else if (dist > Data.KeepDistance[1]) moveX = MathF.Sign(dx);   // too far: approach
             if (moveX != 0f && Body.WallContact == MathF.Sign(moveX)) moveX = 0f; // cornered
 
-            if (Body.Grounded && Body.OnOneWay && player.Body.Feet.Y - Body.Feet.Y > 60f && jumpCooldown <= 0f)
+            if (Body.Grounded && Body.OnOneWay && target.Feet.Y - Body.Feet.Y > 60f && jumpCooldown <= 0f)
             {
                 Body.DropThroughTimer = 0.25f;
                 jumpCooldown = 1.5f;
@@ -246,7 +275,7 @@ namespace SoulRelease.Enemies
             Animator.Play(sprites.Get(Data.Attack.Anim), restart: true);
         }
 
-        private void UpdateAttack(EnemyContext ctx)
+        private void UpdateAttack(EnemyContext ctx, Target target)
         {
             if (Attack == null) { Current = State.Chase; return; }
             var a = Attack.Data;
@@ -260,7 +289,7 @@ namespace SoulRelease.Enemies
                 {
                     fired = true;
                     var muzzle = Body.Feet + new Vector2(Facing * a.Muzzle[0], a.Muzzle[1]);
-                    ctx.Projectiles.Fire(a.Projectile, muzzle, ctx.Player.Body.Box.Center - muzzle, this);
+                    ctx.Projectiles.Fire(a.Projectile, muzzle, target.Center - muzzle, this);
                 }
             }
             else if (active && a.Hitbox != null)
@@ -334,6 +363,7 @@ namespace SoulRelease.Enemies
                 tint = new Color(c, c, c, a); // premultiplied alpha
             }
             else if (flashTimer > 0f) tint = new Color(255, 120, 120);
+            else if (Lured) tint = new Color(255, 225, 160); // entranced by the soul
             else if (Current == State.Dead && timer > Data.CorpseTime - 0.5f)
             {
                 byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / 0.5f, 0f, 1f));

@@ -36,6 +36,7 @@ namespace SoulRelease.Game
         private ProjectileSystem projectiles;
         private readonly EnemyContext enemyContext = new();
         private int startWave = 1;
+        private Texture soulGlow;
         private int kills;
         private float deathTimer;
 
@@ -84,7 +85,9 @@ namespace SoulRelease.Game
 
             var playerData = GameData.Load<PlayerData>("data/player.json");
             var spawn = map.FindMarker('P', new Vector2(map.PixelWidth / 2, map.PixelHeight - 32));
-            player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn);
+            player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn,
+                playerData.Soul?.Sprites != null ? library.LoadSet(playerData.Soul.Sprites) : null,
+                soulGlow ??= library.CreateGlow(40, new Color(255, 196, 96)));
 
             enemies.Clear();
             enemyFile = GameData.Load<EnemyDataFile>("data/enemies.json");
@@ -100,6 +103,12 @@ namespace SoulRelease.Game
             enemyContext.Map = map;
             enemyContext.Player = player;
             enemyContext.Projectiles = projectiles;
+            enemyContext.Soul = player.Soul;
+            GameEvents.SoulReleased += () =>
+            {
+                foreach (var e in enemies) e.Lure(player.Soul.Data);
+                ScreenShake.Add(1.5f);
+            };
             kills = 0;
             deathTimer = 0f;
             ScreenShake.Reset();
@@ -115,7 +124,9 @@ namespace SoulRelease.Game
 
         private void SpawnEnemy(EnemyData data, Vector2 feet, float healthMultiplier = 1f)
         {
-            enemies.Add(new EnemyActor(data, library.LoadSet(data.Sprites), feet, healthMultiplier));
+            var enemy = new EnemyActor(data, library.LoadSet(data.Sprites), feet, healthMultiplier);
+            if (player?.Soul != null && player.Soul.IsLuring) enemy.Lure(player.Soul.Data, player.Soul.LureLeft); // newcomers smell it too
+            enemies.Add(enemy);
         }
 
         protected override void Update(GameTime gameTime)
@@ -165,6 +176,7 @@ namespace SoulRelease.Game
             foreach (var e in enemies) e.Draw(renderer);
             player.Draw(renderer);
             projectiles.Draw(renderer);
+            player.Soul?.Draw(renderer);
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
             renderer.EndCanvas();
@@ -188,6 +200,8 @@ namespace SoulRelease.Game
             // Hearts
             for (int i = 0; i < player.Data.MaxHealth; i++)
                 DrawHeart(22 + i * 10, 8, i < player.Health);
+
+            DrawSoulIcon(22, 18);
 
             string k = $"SLAIN {kills}";
             renderer.Text(k, PixelRenderer.Width - 22 - PixelRenderer.TextWidth(k, 2), 8, new Color(214, 180, 110), 2);
@@ -230,7 +244,7 @@ namespace SoulRelease.Game
                 renderer.Text(small, (PixelRenderer.Width - PixelRenderer.TextWidth(small, 2)) / 2, 150, new Color(170, 150, 140), 2);
             }
 
-            renderer.Text("A/D MOVE  SPACE JUMP  S+SPACE DROP  J SLASH  I HEAVY  SHIFT DASH  F1 HITBOXES  R RESTART",
+            renderer.Text("A/D MOVE  SPACE JUMP  S+SPACE DROP  J SLASH  I HEAVY  SHIFT DASH  E SOUL  F1 HITBOXES  R RESTART",
                 22, PixelRenderer.Height - 7, new Color(110, 100, 100));
 
             if (!player.Alive && deathTimer > 0.8f)
@@ -245,6 +259,28 @@ namespace SoulRelease.Game
                     renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
                 }
             }
+        }
+
+        /// <summary>Soul Release readiness: a gold flame that fills up while recharging.</summary>
+        private void DrawSoulIcon(float x, float y)
+        {
+            var soul = player.Soul;
+            if (soul == null) return;
+            string[] flame = { "...#...", "..##...", "..###..", ".#####.", ".#####.", "#######", ".#####.", "..###.." };
+            int filledFrom = (int)MathF.Round(flame.Length * (1f - soul.Charge));
+            bool ready = soul.Ready;
+            float pulse = ready ? 0.75f + 0.25f * MathF.Sin(GameClock.Time * 5f) : 1f;
+            for (int row = 0; row < flame.Length; row++)
+            for (int col = 0; col < flame[row].Length; col++)
+            {
+                if (flame[row][col] != '#') continue;
+                var color = row >= filledFrom
+                    ? new Color((byte)(240 * pulse), (byte)(190 * pulse), (byte)(90 * pulse))
+                    : new Color(50, 42, 40);
+                renderer.FillRect(x + col, y + row, 1, 1, color);
+            }
+            string label = ready ? "E  SOUL READY" : soul.Current == SoulOrb.State.Held ? $"{MathF.Ceiling(soul.CooldownLeft)}" : "SOUL AWAY";
+            renderer.Text(label, x + 11, y + 2, ready ? new Color(230, 190, 110) : new Color(130, 115, 100));
         }
 
         private static readonly string[] Heart = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };
@@ -305,7 +341,7 @@ namespace SoulRelease.Game
             private readonly SoulGame game;
             private readonly float[] shots = { 3f, 6f, 9f, 12f, 15f, 20f, 25f, 30f };
             private int nextShot;
-            private bool deathShot, boltShot;
+            private bool deathShot, boltShot, soulShot;
             private int frame;
 
             public AutoPlay(SoulGame game) => this.game = game;
@@ -331,7 +367,9 @@ namespace SoulRelease.Game
                         jh = dy < -40f;
                     }
                 }
-                input.Override(move, jp, jh, false, light, heavy, dash);
+                bool soulKey = p.Soul != null && p.Soul.Ready && t < 15f &&
+                               game.enemies.Count(e => e.CanBeHit && Vector2.Distance(e.Body.Feet, p.Body.Feet) < 120f) >= 2;
+                input.Override(move, jp, jh, false, light, heavy, dash, soulKey);
             }
 
             public void AfterPresent(float t)
@@ -342,6 +380,11 @@ namespace SoulRelease.Game
                 {
                     game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, $"autoplay_{nextShot}.png"));
                     nextShot++;
+                }
+                if (!soulShot && game.player.Soul != null && game.player.Soul.IsLuring && game.player.Soul.LureLeft < 2.5f)
+                {
+                    game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, "autoplay_soul.png"));
+                    soulShot = true;
                 }
                 if (!boltShot && game.projectiles.Active.Any(p => p.Age > 0.4f))
                 {

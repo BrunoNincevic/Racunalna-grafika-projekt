@@ -74,10 +74,10 @@ namespace SoulRelease.Game
         }
 
         /// <summary>Replaces this frame's gameplay actions (used by the --autoplay test run).</summary>
-        public void Override(float moveX, bool jumpPressed, bool jumpHeld, bool down, bool light, bool heavy, bool dash)
+        public void Override(float moveX, bool jumpPressed, bool jumpHeld, bool down, bool light, bool heavy, bool dash, bool soul = false)
         {
             MoveX = moveX; JumpPressed = jumpPressed; JumpHeld = jumpHeld; DownHeld = down;
-            LightAttackPressed = light; HeavyAttackPressed = heavy; DashPressed = dash; SoulPressed = false;
+            LightAttackPressed = light; HeavyAttackPressed = heavy; DashPressed = dash; SoulPressed = soul;
         }
 
         private bool Down(Keys k) => input.IsKeyDown(k);

@@ -108,6 +108,11 @@ namespace SoulRelease.Presentation
 
         private static Color Multiply(Color a, Color b) =>
             new Color((byte)(a.R * b.R / 255), (byte)(a.G * b.G / 255), (byte)(a.B * b.B / 255), a.A);
+        public void DrawStretched(Texture tex, float x, float y, float w, float h, Color color)
+        {
+            batch.Draw(tex, new RectangleF(MathF.Round(x), MathF.Round(y), MathF.Round(w), MathF.Round(h)), color);
+        }
+
         public void FillRect(float x, float y, float w, float h, Color color)
         {
             batch.Draw(white, new RectangleF(MathF.Round(x), MathF.Round(y), MathF.Round(w), MathF.Round(h)), color);

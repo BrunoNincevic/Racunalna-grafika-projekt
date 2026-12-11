@@ -143,6 +143,9 @@ namespace SoulRelease.Data
         public float HurtStun { get; set; } = 0.3f;
 
         public Dictionary<string, AttackData> Attacks { get; set; } = new();
+
+        /// <summary>Soul Release settings (see Player/SoulOrb.cs).</summary>
+        public Player.SoulData Soul { get; set; }
     }
 
     public sealed class EnemyData
@@ -184,6 +187,8 @@ namespace SoulRelease.Data
         public bool CanJump { get; set; } = true;
         /// <summary>Bosses get a big health bar at the top of the screen.</summary>
         public bool Boss { get; set; }
+        /// <summary>Overrides how long this enemy chases a released soul (null = the soul's default).</summary>
+        public float? LureTime { get; set; }
     }
 
     public sealed class EnemyDataFile

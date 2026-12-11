@@ -61,6 +61,25 @@ namespace SoulRelease.Presentation
             return t;
         }
 
+        /// <summary>A soft round additive glow, for halos and light effects.</summary>
+        public Texture CreateGlow(int size, Color color)
+        {
+            var px = new Color[size * size];
+            float r = size / 2f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = MathF.Sqrt((x + 0.5f - r) * (x + 0.5f - r) + (y + 0.5f - r) * (y + 0.5f - r)) / r;
+                float a = MathF.Max(0f, 1f - d);
+                a = MathF.Ceiling(a * 3f) / 3f * 0.85f; // three hard bands, to match the pixel art
+                // alpha 0 with colour = additive light under premultiplied blending
+                px[y * size + x] = new Color((byte)(color.R * a), (byte)(color.G * a), (byte)(color.B * a), (byte)0);
+            }
+            var tex = Texture.New2D(device, size, size, PixelFormat.R8G8B8A8_UNorm, px);
+            textures[$"glow:{size}:{color}"] = tex;
+            return tex;
+        }
+
         public SpriteSet LoadSet(SpriteSetData data)
         {
             var set = new SpriteSet();

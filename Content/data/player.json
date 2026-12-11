@@ -19,7 +19,7 @@
       "dash":  { "folder": "dash",  "fps": 36, "loop": false },
       "hurt":  { "folder": "hurt",  "fps": 18, "loop": false },
       "death": { "folder": "death", "fps": 12, "loop": false },
-      "soul":  { "folder": "give_up_soul", "fps": 14, "loop": false }
+      "soul":  { "folder": "give_up_soul", "fps": 18, "loop": false }
     }
   },
 
@@ -44,6 +44,25 @@
   "dashTime": 0.18,
   "dashCooldown": 0.45,
   "airDashes": 1,
+
+  // SOUL RELEASE (E key / LB). The hero kneels and lets the soul go as an orb; enemies hunt it instead of him.
+  "soul": {
+    "castAnim": "soul",
+    "releaseFrame": 5,            // animation frame on which the orb leaves
+    "spawnOffset": [4, -64],      // where it appears, from the feet
+    "launchVelocity": [140, -40], // drifts forward and up, then slows down
+    "drag": 3,
+    "lureTime": 4.0,              // seconds normal enemies chase it
+    "bossLureTime": 1.5,          // bosses lose interest sooner
+    "returnSpeed": 260,
+    "cooldown": 12,
+    "sprites": {
+      "pivot": [16, 14], "scale": 1.5,
+      "animations": {
+        "fly": { "sheet": "effects/stride-soul-wisp.png", "frameSize": [28, 28], "count": 12, "fps": 12, "loop": true }
+      }
+    }
+  },
 
   // Hitboxes are relative to the feet as if facing right (x forward, y negative = up).
   // activeFrames = animation frames (counting from 0) on which the hitbox can hit.

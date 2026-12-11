@@ -15,7 +15,7 @@ namespace SoulRelease.Player
     /// </summary>
     public sealed class PlayerController : IHittable
     {
-        public enum State { Normal, Attack, Dash, Hurt, Dead }
+        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast }
 
         public readonly PlayerData Data;
         public readonly Body2D Body;
@@ -26,6 +26,9 @@ namespace SoulRelease.Player
         public bool Invulnerable => Current == State.Dash || invulnTimer > 0f;
         public int Health { get; private set; }
         public bool Alive => Current != State.Dead;
+        /// <summary>The hero's soul (null if player.json has no "soul" block).</summary>
+        public SoulOrb Soul { get; }
+        private bool soulSpawned;
 
         private readonly SpriteSet sprites;
         private float coyoteTimer;
@@ -39,11 +42,12 @@ namespace SoulRelease.Player
         private float invulnTimer;
         private float hurtTimer;
 
-        public PlayerController(PlayerData data, SpriteSet sprites, Vector2 spawnFeet)
+        public PlayerController(PlayerData data, SpriteSet sprites, Vector2 spawnFeet, SpriteSet soulSprites = null, Stride.Graphics.Texture soulGlow = null)
         {
             Data = data;
             this.sprites = sprites;
             Body = new Body2D(data.Body.W, data.Body.H) { Feet = spawnFeet };
+            if (soulSprites != null && data.Soul != null) Soul = new SoulOrb(data.Soul, soulSprites, soulGlow);
             Health = data.MaxHealth;
             Animator.Play(sprites.Get("idle"));
         }
@@ -99,6 +103,7 @@ namespace SoulRelease.Player
                 case State.Normal: UpdateNormal(input, dt); break;
                 case State.Attack: UpdateAttack(input, targets, dt); break;
                 case State.Dash: UpdateDash(dt); break;
+                case State.SoulCast: UpdateSoulCast(dt); break;
                 case State.Hurt:
                     hurtTimer -= dt;
                     Run(0f, 0f, dt * 0.3f);
@@ -122,6 +127,7 @@ namespace SoulRelease.Player
 
             UpdateAnimation();
             Animator.Update(dt);
+            Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
         }
 
         // ------------------------------------------------------------------ states
@@ -157,6 +163,14 @@ namespace SoulRelease.Player
             if (input.DashPressed && dashCooldownTimer <= 0f && (Body.Grounded || airDashesLeft > 0))
             {
                 StartDash(input.MoveX);
+                return;
+            }
+
+            if (input.SoulPressed && Soul != null && Soul.Ready && Body.Grounded)
+            {
+                Current = State.SoulCast;
+                soulSpawned = false;
+                Animator.Play(sprites.Get(Soul.Data.CastAnim), restart: true);
                 return;
             }
 
@@ -225,6 +239,19 @@ namespace SoulRelease.Player
             Body.Velocity = new Vector2(Facing * Data.DashSpeed, 0f);
             Animator.Play(sprites.Get("dash"), restart: true);
             GameEvents.RaisePlayerDashed();
+        }
+
+        private void UpdateSoulCast(float dt)
+        {
+            Run(0f, 0f, dt);
+            if (!soulSpawned && Animator.Frame >= Soul.Data.ReleaseFrame)
+            {
+                soulSpawned = true;
+                var o = Soul.Data.SpawnOffset;
+                Soul.Release(Body.Feet + new Vector2(Facing * o[0], o[1]), Facing);
+                GameEvents.RaiseSoulReleased();
+            }
+            if (Animator.Finished) Current = State.Normal;
         }
 
         private void UpdateDash(float dt)
