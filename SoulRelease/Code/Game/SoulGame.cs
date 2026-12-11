@@ -47,6 +47,7 @@ namespace SoulRelease.Game
 
         private AutoPlay autoPlay;
         private MoveTest moveTest;
+        private int contactHits; // for the autoplay report
 
         public SoulGame(string[] args)
         {
@@ -146,6 +147,32 @@ namespace SoulRelease.Game
             };
         }
 
+        /// <summary>
+        /// Hollow Knight style: touching a living enemy hurts (its contactDamage, usually 1 heart). Their real
+        /// attacks (enemies.json "attack") can hurt more. The hero's dash and post-hit blink keep him safe.
+        /// </summary>
+        private void ContactDamage()
+        {
+            if (!player.CanBeHit) return;
+            var heroBox = player.Hurtbox;
+            foreach (var e in enemies)
+            {
+                if (!e.CanBeHit || e.Data.ContactDamage <= 0) continue;
+                var box = e.Hurtbox;
+                // a little forgiving: shrink the enemy's box by 2 px on each side
+                var touch = new Aabb(box.X + 2f, box.Y + 2f, MathF.Max(1f, box.W - 4f), MathF.Max(1f, box.H - 4f));
+                if (!touch.Intersects(heroBox)) continue;
+
+                float away = MathF.Sign(heroBox.Center.X - box.Center.X);
+                if (away == 0f) away = -player.Facing;
+                var hit = new HitInfo(e, player, "contact", e.Data.ContactDamage, (heroBox.Center + box.Center) * 0.5f);
+                player.TakeHit(hit, new Vector2(away * e.Data.ContactKnockback, -e.Data.ContactKnockback * 0.35f));
+                GameEvents.RaiseHit(hit);
+                contactHits++;
+                return; // one hit per frame; the blink protects him from the rest
+            }
+        }
+
         private void SpawnEnemy(EnemyData data, Vector2 feet, float healthMultiplier = 1f)
         {
             var enemy = new EnemyActor(data, library.LoadSet(data.Sprites), feet, healthMultiplier);
@@ -181,6 +208,7 @@ namespace SoulRelease.Game
             projectiles.Update(map, player, player.Body.Box.Center, dt);
             EnemyActor.Separate(enemies, dt);
             enemies.RemoveAll(e => e.Remove);
+            ContactDamage();
 
             if (player.Alive && moveTest == null)
             {
@@ -466,7 +494,7 @@ namespace SoulRelease.Game
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
                 var dummy = file.Enemies.First(e => e.Id == "ghoul");
-                dummy.Brain = "dummy"; dummy.MaxHealth = 9999;
+                dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.ContactDamage = 0;
                 game.SpawnEnemy(dummy, game.player.Body.Feet + new Vector2(70, 0));
             }
 
@@ -601,7 +629,7 @@ namespace SoulRelease.Game
                 if ((deathShot && nextShot >= shots.Length) || (god && nextShot >= shots.Length) || t > 60f)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "autoplay_result.txt"),
-                        $"time {t:0.0} wave {game.waves.Wave} {game.waves.Current} kills {game.kills} boons {string.Join("+", game.upgrades.Taken.Select(u => u.Id))} maxhp {game.player.Data.MaxHealth} speed {game.player.Data.RunSpeed:0} bolts {game.projectiles.TotalFired} health {game.player.Health} alive {game.player.Alive} enemies {game.enemies.Count}");
+                        $"time {t:0.0} wave {game.waves.Wave} {game.waves.Current} kills {game.kills} boons {string.Join("+", game.upgrades.Taken.Select(u => u.Id))} maxhp {game.player.Data.MaxHealth} speed {game.player.Data.RunSpeed:0} bolts {game.projectiles.TotalFired} health {game.player.Health} alive {game.player.Alive} contactHits {game.contactHits} enemies {game.enemies.Count}");
                     game.Exit();
                 }
             }

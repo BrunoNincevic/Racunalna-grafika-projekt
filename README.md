@@ -30,6 +30,8 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 | Restart | R | |
 | Fullscreen | F11 or Alt+Enter | |
 
+**Touching enemies hurts** (Hollow Knight style): bumping into any enemy costs `contactDamage` hearts (1 for all of them now, set per enemy in `enemies.json`). Their real attacks can hit harder (Husk Brute slam 2, Husk Elder slam 3). Dashing through enemies is safe, and so is the short blink after a hit.
+
 ## Where things are
 
 | Folder | What lives there |

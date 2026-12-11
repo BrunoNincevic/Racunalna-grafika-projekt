@@ -17,6 +17,7 @@
       },
       "body": { "w": 20, "h": 40 },
       "maxHealth": 3, "moveSpeed": 95, "knockbackScale": 1.0,
+    "contactDamage": 1, // touching it costs a heart (Hollow Knight style)
       "brain": "chaser",
       "accel": 900, "jumpVelocity": 430,
       "attackRange": 30, "attackCooldown": 0.9,
@@ -40,6 +41,7 @@
       },
       "body": { "w": 20, "h": 36 },
       "maxHealth": 2, "moveSpeed": 85, "accel": 260, "flying": true, "knockbackScale": 1.2,
+    "contactDamage": 1,
       "brain": "flier",
       "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
       "attackCooldown": 1.8,
@@ -63,6 +65,7 @@
       },
       "body": { "w": 28, "h": 48 },
       "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0.25,
+    "contactDamage": 1, "contactKnockback": 220, // bumping it: 1 heart; its slam: 2
       "brain": "chaser", "canJump": false,
       "attackRange": 40, "attackCooldown": 1.6,
       "attack": {
@@ -86,6 +89,7 @@
       },
       "body": { "w": 16, "h": 40 },
       "maxHealth": 2, "moveSpeed": 50, "accel": 600, "knockbackScale": 1.0,
+    "contactDamage": 1,
       "brain": "caster",
       "keepDistance": [110, 210],
       "attackCooldown": 2.4,
@@ -108,13 +112,14 @@
       },
       "body": { "w": 40, "h": 70 },
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
+    "contactDamage": 1, "contactKnockback": 260, // bumping it: 1 heart; its slam: 3
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
       "attackRange": 56, "attackCooldown": 1.2,
       "attack": {
         "id": "elder_slam", "anim": "attack",
         "activeFrames": [7, 8],
         "hitbox": { "x": 0, "y": -70, "w": 64, "h": 70 },
-        "damage": 2, "knockback": 320, "hitstop": 0.12, "lunge": 50
+        "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
       }
     }
   ]
