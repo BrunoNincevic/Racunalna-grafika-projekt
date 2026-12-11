@@ -18,14 +18,14 @@ namespace SoulRelease.Enemies
         public ProjectileSystem Projectiles;
         public SoulOrb Soul;
 
-        private readonly Dictionary<(float, float, float), NavGraph> navs = new();
+        private readonly Dictionary<(float, float, float, float, float), NavGraph> navs = new();
         private TileMap navMap;
         /// <summary>Path graph for walkers with this jump (built once per map and kind of jumper).</summary>
-        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed)
+        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f)
         {
             if (navMap != Map) { navs.Clear(); navMap = Map; }
-            var key = (jumpVelocity, gravity, leapSpeed);
-            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed);
+            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth);
+            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth);
             return g;
         }
     }
@@ -78,6 +78,7 @@ namespace SoulRelease.Enemies
         private NavGraph.Link navMove;   // the move we're making toward the target's platform
         private float repathTimer;
         private bool wasGrounded = true;
+        private float stuckBelowTimer; // how long the target has stayed out of reach above us
 
         // crawler (slug)
         public bool Aggro { get; private set; }
@@ -247,7 +248,7 @@ namespace SoulRelease.Enemies
             }
 
             // Find the way: which platform are we on, which is the target on, what's the next move?
-            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed);
+            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
             var mine = nav.SegmentAt(Body.Feet, true);
             var theirs = nav.SegmentAt(target.Feet, false);
             repathTimer -= dt;
@@ -258,7 +259,16 @@ namespace SoulRelease.Enemies
             }
 
             float moveX;
-            if (navMove == null || mine == null)
+            // Target hanging above this platform where we can't get (e.g. a ledge too tight to stand on)?
+            stuckBelowTimer = navMove == null && theirs == mine && dy < -40f ? stuckBelowTimer + dt : 0f;
+            if (navMove == null && mine != null && (theirs != mine || stuckBelowTimer > 0.6f) && Body.Grounded)
+            {
+                // No way to reach the target from here (too high, too tight a gap): patrol this
+                // platform edge to edge instead of shuffling underneath, until a route opens up.
+                if (Body.WallContact == patrolDir || EdgeAhead(ctx.Map, patrolDir)) patrolDir = -patrolDir;
+                moveX = patrolDir;
+            }
+            else if (navMove == null || mine == null)
             {
                 // Same platform (or no known way): run straight at it
                 moveX = MathF.Abs(dx) > Data.AttackRange * 0.7f ? MathF.Sign(dx) : 0f;
@@ -271,7 +281,20 @@ namespace SoulRelease.Enemies
             else
             {
                 float x = Body.Feet.X;
-                if (x < navMove.FromMin - 2f) moveX = 1f;
+                // Already past the take-off spot on the way to where the move lands? Then just keep going,
+                // never turn back (turning back here made ghouls shuffle left-right at ledge ends).
+                bool past = (x > navMove.FromMax + 2f && navMove.LandX > navMove.FromMax) || (x < navMove.FromMin - 2f && navMove.LandX < navMove.FromMin);
+                if (past && navMove.Kind != NavGraph.Move.DropThrough)
+                {
+                    moveX = MathF.Sign(navMove.LandX - x);
+                    if (navMove.Kind == NavGraph.Move.Jump && jumpCooldown <= 0f && MathF.Abs(x - (navMove.FromMin + navMove.FromMax) / 2f) < 40f)
+                    {
+                        Body.Velocity.Y = -Data.JumpVelocity;
+                        jumpCooldown = 0.5f;
+                        if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
+                    }
+                }
+                else if (x < navMove.FromMin - 2f) moveX = 1f;
                 else if (x > navMove.FromMax + 2f) moveX = -1f;
                 else
                 {

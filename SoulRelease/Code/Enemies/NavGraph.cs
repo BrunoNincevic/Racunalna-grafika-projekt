@@ -43,11 +43,15 @@ namespace SoulRelease.Enemies
         private readonly Segment[,] byTile; // [x, floor] -> segment standing there
 
         private readonly float jumpV, gravity, leapSpeed;
+        private readonly int headroom; // free tiles a walker needs above its feet
+        private readonly float bodyW, bodyH;
 
         /// <param name="jumpVelocity">Walker's jump speed (0: can't jump), with its gravity and sideways leap speed.</param>
-        public NavGraph(TileMap map, float jumpVelocity, float gravity, float leapSpeed)
+        public NavGraph(TileMap map, float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f)
         {
             this.map = map;
+            bodyW = bodyWidth; bodyH = bodyHeight;
+            headroom = Math.Max(2, (int)MathF.Ceiling(bodyHeight / TileMap.TileSize));
             jumpV = jumpVelocity; this.gravity = gravity; this.leapSpeed = leapSpeed;
             int maxJumpTiles = jumpVelocity <= 0f ? 0 : Math.Max(0, (int)((jumpVelocity * jumpVelocity / (2f * gravity) - 8f) / TileMap.TileSize));
             byTile = new Segment[map.Width, map.Height + 1];
@@ -57,7 +61,12 @@ namespace SoulRelease.Enemies
 
         private bool Supports(int x, int y) => map.Get(x, y) is TileKind.Solid or TileKind.OneWay;
         private bool Free(int x, int y) => map.Get(x, y) != TileKind.Solid;
-        private bool Standable(int x, int floor) => Supports(x, floor) && Free(x, floor - 1) && Free(x, floor - 2);
+        private bool Standable(int x, int floor)
+        {
+            if (!Supports(x, floor)) return false;
+            for (int r = 1; r <= headroom; r++) if (!Free(x, floor - r)) return false;
+            return true;
+        }
 
         private void BuildSegments()
         {
@@ -122,7 +131,7 @@ namespace SoulRelease.Enemies
                     if (to == null || !seen.Add(to)) continue;
                     // stand over the part of the ledge that is above the target
                     float min = Math.Max(s.Left, to.Left) + 6f, max = Math.Min(s.Right, to.Right) - 6f;
-                    if (min > max) { min = max = (x + 0.5f) * T; }
+                    if (max - min < 12f) { float mid = (min + max) / 2f; min = mid - 6f; max = mid + 6f; }
                     Add(s, new Link { Kind = Move.DropThrough, To = to, FromMin = min, FromMax = max, LandX = (min + max) / 2f, Cost = (to.Floor - s.Floor) * 0.5f + 1.5f });
                 }
             }
@@ -139,9 +148,18 @@ namespace SoulRelease.Enemies
                     // ledges can be jumped through from below: take off under it, or leap to it from the side
                     float min = Math.Max(s.Left, to.Left - reach) + 6f, max = Math.Min(s.Right, to.Right + reach) - 6f;
                     if (min > max) continue;
-                    float land = Math.Clamp((min + max) / 2f, to.Left + 10f, to.Right - 10f);
-                    if (!ClearAbove(s, to, land)) continue;
-                    Add(s, new Link { Kind = Move.Jump, To = to, FromMin = Math.Clamp(land - 16f, min, max), FromMax = Math.Clamp(land + 16f, min, max), LandX = land, Cost = cost });
+                    // try take-off spots and landing spots, shortest leaps first, until one flies clean
+                    var tries = new List<(float take, float land)>();
+                    for (float land = to.Left + 10f; land <= to.Right - 10f; land += 8f)
+                    for (float take = min; take <= max; take += 8f)
+                        tries.Add((take, land));
+                    tries.Sort((a, b) => MathF.Abs(a.take - a.land).CompareTo(MathF.Abs(b.take - b.land)));
+                    foreach (var (take, land) in tries)
+                    {
+                        if (!ClearPath(s, to, take, land)) continue;
+                        Add(s, new Link { Kind = Move.Jump, To = to, FromMin = Math.Max(take - 6f, min), FromMax = Math.Min(take + 6f, max), LandX = land, Cost = cost });
+                        break;
+                    }
                 }
                 else
                 {
@@ -149,13 +167,13 @@ namespace SoulRelease.Enemies
                     if (s.Left < to.Left - 4 && to.Left - s.Right < reach)
                     {
                         float take = Math.Min(s.Right - 8f, to.Left - 12f);
-                        if (take >= s.Left + 4f && to.Left + 12f - take < reach)
+                        if (take >= s.Left + 4f && to.Left + 12f - take < reach && ClearPath(s, to, take, to.Left + 12f))
                             Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take - 6f, FromMax = take, LandX = to.Left + 12f, Cost = cost });
                     }
                     if (s.Right > to.Right + 4 && s.Left - to.Right < reach)
                     {
                         float take = Math.Max(s.Left + 8f, to.Right + 12f);
-                        if (take <= s.Right - 4f && take - (to.Right - 12f) < reach)
+                        if (take <= s.Right - 4f && take - (to.Right - 12f) < reach && ClearPath(s, to, take, to.Right - 12f))
                             Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take, FromMax = take + 6f, LandX = to.Right - 12f, Cost = cost });
                     }
                 }
@@ -171,11 +189,47 @@ namespace SoulRelease.Enemies
             return leapSpeed * air * 0.85f; // keep a margin
         }
 
+        /// <summary>No solid tile where the body passes between take-off and landing (head room included).</summary>
+        private bool ClearPath(Segment s, Segment to, float fromX, float landX)
+        {
+            int c0 = (int)((Math.Min(fromX, landX) - 10f) / TileMap.TileSize), c1 = (int)((Math.Max(fromX, landX) + 10f) / TileMap.TileSize);
+            // Fly the jump the way the enemy will (jump speed, gravity, leap speed) and check the body never
+            // hits stone on the way and comes down on the target.
+            float x = fromX, y = s.FeetY, vy = -jumpV;
+            const float step = 1f / 60f;
+            for (int i = 0; i < 240; i++)
+            {
+                float dx = landX - x;
+                float nx = x + MathF.Sign(dx) * MathF.Min(leapSpeed, MathF.Abs(dx) * 6f) * step;
+                if (!HitsStone(nx, y)) x = nx; // sliding up a wall is fine, like the real physics
+                vy = MathF.Min(vy + gravity * step, 420f);
+                float ny = y + vy * step;
+                if (HitsStone(x, ny))
+                {
+                    if (vy < 0f) return false; // head hits a ceiling
+                    return MathF.Abs(y - to.FeetY) < 8f && MathF.Abs(x - landX) < 14f; // landed on stone
+                }
+                y = ny;
+                if (vy > 0f && y >= to.FeetY - 1f) return MathF.Abs(x - landX) < 14f && y <= to.FeetY + 8f;
+            }
+            return false;
+        }
+
+        private bool HitsStone(float x, float feetY)
+        {
+            int c0 = (int)MathF.Floor((x - bodyW / 2 + 1) / TileMap.TileSize), c1 = (int)MathF.Floor((x + bodyW / 2 - 1) / TileMap.TileSize);
+            int r0 = (int)MathF.Floor((feetY - bodyH + 1) / TileMap.TileSize), r1 = (int)MathF.Floor((feetY - 1) / TileMap.TileSize);
+            for (int c = c0; c <= c1; c++)
+            for (int r = r0; r <= r1; r++)
+                if (map.Get(c, r) == TileKind.Solid) return true;
+            return false;
+        }
+
         /// <summary>No solid tile in the way going straight up at x from s to 'to'.</summary>
         private bool ClearAbove(Segment s, Segment to, float x)
         {
             int col = (int)(x / TileMap.TileSize);
-            for (int r = to.Floor - 2; r < s.Floor; r++)
+            for (int r = to.Floor - headroom; r < s.Floor; r++)
                 if (map.Get(col, r) == TileKind.Solid) return false;
             return true;
         }

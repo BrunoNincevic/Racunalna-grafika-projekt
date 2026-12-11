@@ -592,6 +592,7 @@ namespace SoulRelease.Game
             private float time;
             private bool dashTest, climbTest, crawlTest;
             private readonly Dictionary<EnemyActor, float> reached = new();
+            private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
             private float dashStartX;
 
             public MoveTest(SoulGame game)
@@ -621,7 +622,7 @@ namespace SoulRelease.Game
                     var ghoul = file.Enemies.First(e => e.Id == "ghoul");
                     ghoul.ContactDamage = 0; ghoul.SpawnTime = 0.05f;
                     foreach (float gx in new[] { 120f, 330f, 560f }) game.SpawnEnemy(ghoul, new Vector2(gx, 336));
-                    var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.MoveSpeed * 1.7f);
+                    var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.MoveSpeed * 1.7f, ghoul.Body.H, ghoul.Body.W);
                     foreach (var s in nav.Segments) { trace.AppendLine($"seg {s.Id} floor {s.Floor} x {s.X0}-{s.X1} oneway {s.OneWay}"); foreach (var l in s.Links) trace.AppendLine($"   {l.Kind} -> seg {l.To.Id} from {l.FromMin:0}-{l.FromMax:0} land {l.LandX:0}"); }
                     trace.AppendLine($"hero seg {nav.SegmentAt(game.player.Body.Feet, false)?.Id} ghoul seg {nav.SegmentAt(new Vector2(120, 336), true)?.Id}");
                     return;
@@ -656,13 +657,21 @@ namespace SoulRelease.Game
                     var hero = game.player.Body.Feet;
                     if (At(MathF.Floor(t * 2f) / 2f) ) foreach (var e in game.enemies) trace.AppendLine($"{t:0.0} g{game.enemies.IndexOf(e)} {e.Body.Feet.X:0},{e.Body.Feet.Y:0} gr {e.Body.Grounded} {e.Current} {e.NavDebug}");
                     foreach (var e in game.enemies)
+                    {
+                        int d = MathF.Abs(e.Body.Velocity.X) > 20f ? MathF.Sign(e.Body.Velocity.X) : 0;
+                        var f = flips.TryGetValue(e, out var ff) ? ff : (0, 0);
+                        if (d != 0 && f.Item1 != 0 && d != f.Item1 && !reached.ContainsKey(e) && e.Current == EnemyActor.State.Chase) f.Item2++;
+                        if (d != 0) f.Item1 = d;
+                        flips[e] = f;
+                    }
+                    foreach (var e in game.enemies)
                         if (!reached.ContainsKey(e) && MathF.Abs(e.Body.Feet.Y - hero.Y) < 20f && MathF.Abs(e.Body.Feet.X - hero.X) < 70f) reached[e] = t;
                     if (t > 20f || reached.Count == game.enemies.Count)
                     {
                         var dir = AppContext.BaseDirectory;
                         game.renderer.SaveCanvas(System.IO.Path.Combine(dir, "climb_test.png"));
                         System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "climb_test.txt"),
-                            trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"ghoul {i} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")}")));
+                            trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"ghoul {i} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")} turns {(flips.TryGetValue(e, out var fl) ? fl.flips : 0)}")));
                         game.Exit();
                     }
                     return;
