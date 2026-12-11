@@ -3,7 +3,7 @@
 {
   // LOOK. Which skin (data/skins/<name>.json) to wear: it holds the sprites, the body box that fits
   // them and the attack frames/hitboxes. "knight" or "duelist". Try one with: SoulRelease.exe --skin duelist
-  "skin": "knight",
+  "skin": "duelist",
 
   "maxHealth": 5,
 
