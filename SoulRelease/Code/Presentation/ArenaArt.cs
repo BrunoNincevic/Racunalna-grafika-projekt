@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using SoulRelease.Data;
 using SoulRelease.Physics2D;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
@@ -6,8 +8,9 @@ using Stride.Graphics;
 namespace SoulRelease.Presentation
 {
     /// <summary>
-    /// PLACEHOLDER ART. Generates a night sky, a ruined cathedral silhouette and stone tiles in code,
-    /// until the real tileset and background exist. Replace this class (not the TileMap) when they do.
+    /// A map's look. Paints placeholder art in code for the map's theme (graveyard: night sky, ruined
+    /// cathedral; crypt: arches and coffin niches in green gloom), and swaps in real PNGs wherever
+    /// maps.json names them (background, solidTile, solidTopTile, ledgeTile).
     /// </summary>
     public sealed class ArenaArt : IDisposable
     {
@@ -15,18 +18,31 @@ namespace SoulRelease.Presentation
         private readonly Texture stone;
         private readonly Texture stoneTop;
         private readonly Texture ledge;
+        private readonly bool crypt;
 
-        public ArenaArt(GraphicsDevice device)
+        public ArenaArt(GraphicsDevice device, MapData data = null, SpriteLibrary library = null)
         {
-            background = Make(device, PixelRenderer.Width, PixelRenderer.Height, PaintBackground);
-            stone = Make(device, 16, 16, (x, y) => PaintStone(x, y, false));
-            stoneTop = Make(device, 16, 16, (x, y) => PaintStone(x, y, true));
-            ledge = Make(device, 16, 16, PaintLedge);
+            crypt = data?.Theme == "crypt";
+            paintCrypt = crypt;
+            background = Png(library, data?.Background) ?? Make(device, PixelRenderer.Width, PixelRenderer.Height, crypt ? PaintCryptBackground : PaintBackground);
+            stone = Png(library, data?.SolidTile) ?? Make(device, 16, 16, (x, y) => PaintStone(x, y, false));
+            stoneTop = Png(library, data?.SolidTopTile) ?? Png(library, data?.SolidTile) ?? Make(device, 16, 16, (x, y) => PaintStone(x, y, true));
+            ledge = Png(library, data?.LedgeTile) ?? Make(device, 16, 16, PaintLedge);
+            paintCrypt = false;
+        }
+
+        private static Texture Png(SpriteLibrary library, string relative)
+        {
+            if (library == null || string.IsNullOrEmpty(relative)) return null;
+            var path = GameData.PathOf(relative);
+            return File.Exists(path) ? library.LoadTexture(path) : null;
         }
 
         public void Draw(PixelRenderer r, TileMap map)
         {
-            r.Draw(background, 0, 0, Color.White);
+            // A half-size background (e.g. 320x180) is drawn at double size, pixels kept square
+            if (background.Width * 2 <= PixelRenderer.Width) r.DrawStretched(background, 0, 0, PixelRenderer.Width, PixelRenderer.Height, Color.White);
+            else r.Draw(background, 0, 0, Color.White);
             const int ts = TileMap.TileSize;
             for (int ty = 0; ty < map.Height; ty++)
             for (int tx = 0; tx < map.Width; tx++)
@@ -46,13 +62,17 @@ namespace SoulRelease.Presentation
 
         // ------------------------------------------------------------------ painting helpers
 
-        private static Texture Make(GraphicsDevice device, int w, int h, Func<int, int, Color> paint)
+        private readonly System.Collections.Generic.List<Texture> owned = new(); // painted here (PNGs belong to the library)
+
+        private Texture Make(GraphicsDevice device, int w, int h, Func<int, int, Color> paint)
         {
             var px = new Color[w * h];
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = paint(x, y);
-            return Texture.New2D(device, w, h, PixelFormat.R8G8B8A8_UNorm, px);
+            var tex = Texture.New2D(device, w, h, PixelFormat.R8G8B8A8_UNorm, px);
+            owned.Add(tex);
+            return tex;
         }
 
         private static float Hash(int x, int y)
@@ -110,8 +130,11 @@ namespace SoulRelease.Presentation
             return c;
         }
 
+        private static bool paintCrypt; // set while painting the crypt's placeholder tiles
+
         private static Color PaintStone(int x, int y, bool top)
         {
+            if (paintCrypt) return PaintCryptStone(x, y, top);
             // Two staggered bricks per tile
             bool mortar = y == 7 || y == 15 || (y < 7 ? x == 0 : x == 8);
             float n = Hash(x, y);
@@ -140,12 +163,57 @@ namespace SoulRelease.Presentation
             return Color.Transparent;
         }
 
+        // ------------------------------------------------------------------ crypt theme (placeholder)
+
+        private static Color PaintCryptBackground(int x, int y)
+        {
+            const int H = PixelRenderer.Height, W = PixelRenderer.Width;
+            float t = y / (float)H;
+            var c = Lerp(new Color(8, 12, 12), new Color(18, 26, 24), t);
+
+            // Far wall: rows of arches with coffin niches, lit green from below
+            int arch = 64, archX = (x + 16) % arch, archTop = 70;
+            bool inArch = archX > 10 && archX < 54 && y > archTop + (int)(MathF.Pow(MathF.Abs(archX - 32) / 22f, 2) * 26f);
+            bool pillar = !inArch && y > archTop - 6;
+            if (pillar) c = Lerp(new Color(24, 30, 30), new Color(32, 38, 36), Hash(x / 4, y / 4) * 0.5f + t * 0.4f);
+            if (inArch)
+            {
+                c = Lerp(new Color(6, 9, 9), new Color(14, 22, 20), t);
+                // coffin niches stacked inside each arch
+                int nx = archX - 18, ny = (y - 150) % 46;
+                if (y > 150 && nx >= 0 && nx < 28 && ny > 4 && ny < 20) c = Lerp(new Color(30, 34, 30), new Color(40, 44, 38), Hash(x, y / 3));
+                if (y > 150 && nx >= 0 && nx < 28 && ny == 20) c = new Color(12, 16, 14);
+            }
+            // Vault ribs across the ceiling
+            if (y < archTop - 6 && (x % 128 < 6 || Math.Abs((x % 128) - 64) < 2)) c = new Color(22, 28, 28);
+
+            // Green glow pools (candles / will-o-wisps)
+            foreach (var (gx, gy) in new[] { (90, 250), (330, 210), (560, 260) })
+            {
+                float d = MathF.Sqrt((x - gx) * (x - gx) + (y - gy) * (y - gy) * 1.6f);
+                if (d < 90) c = Lerp(c, new Color(60, 110, 70), (90 - d) / 90f * 0.35f);
+                if (d < 3) c = new Color(170, 230, 150);
+            }
+            // Dripping water streaks and low fog
+            if (Hash(x, 3) > 0.985f && y < (int)(Hash(x, 9) * 200) + 60) c = Lerp(c, new Color(40, 60, 58), 0.4f);
+            if (y > H - 70) c = Lerp(c, new Color(30, 48, 40), 0.22f + 0.12f * MathF.Sin((x + y * 2) * 0.02f));
+            return c;
+        }
+
+        private static Color PaintCryptStone(int x, int y, bool top)
+        {
+            bool mortar = y == 7 || y == 15 || (y < 7 ? x == 4 : x == 12);
+            float n = Hash(x + 13, y + 29);
+            var c = mortar ? new Color(12, 16, 14) : Lerp(new Color(38, 46, 42), new Color(50, 58, 52), n);
+            if (!mortar && (y == 0 || y == 8)) c = Lerp(c, new Color(66, 76, 66), 0.5f);
+            if (top && y < 4 && (y == 0 || n > 0.35f)) c = Lerp(new Color(40, 70, 40), new Color(64, 96, 52), n); // thick moss
+            return c;
+        }
+
         public void Dispose()
         {
-            background.Dispose();
-            stone.Dispose();
-            stoneTop.Dispose();
-            ledge.Dispose();
+            foreach (var tex in owned) tex.Dispose();
+            owned.Clear();
         }
     }
 }

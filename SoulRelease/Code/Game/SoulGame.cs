@@ -27,6 +27,12 @@ namespace SoulRelease.Game
         private PixelRenderer renderer;
         private SpriteLibrary library;
         private ArenaArt arenaArt;
+        private MapFile maps;
+        private int mapIndex;
+        private bool inMenu;
+        private float menuTime;
+        private readonly Dictionary<string, ArenaArt> arts = new();
+        private readonly Dictionary<string, TileMap> layouts = new();
 
         private TileMap map;
         private PlayerController player;
@@ -76,7 +82,12 @@ namespace SoulRelease.Game
             input = new GameInput(Input);
             renderer = new PixelRenderer(GraphicsDevice);
             library = new SpriteLibrary(GraphicsDevice);
-            arenaArt = new ArenaArt(GraphicsDevice);
+            maps = GameData.Load<MapFile>("data/maps.json");
+            // --map crypt starts straight on that map (skips the menu)
+            int mi = Array.IndexOf(args, "--map");
+            if (mi >= 0 && mi + 1 < args.Length) mapIndex = Math.Max(0, maps.Maps.FindIndex(m => m.Id == args[mi + 1]));
+            bool testRun = new[] { "--autoplay", "--moves", "--wave", "--map", "--check-upgrades", "--grab-window" }.Any(args.Contains);
+            inMenu = !testRun;
 
             if (args.Contains("--autoplay")) autoPlay = new AutoPlay(this);
             int wi = Array.IndexOf(args, "--wave");
@@ -99,7 +110,9 @@ namespace SoulRelease.Game
         private void StartRun()
         {
             GameEvents.Clear();
-            map = TileMap.Load(GameData.PathOf("levels/arena.txt"));
+            var mapData = maps.Maps[mapIndex];
+            map = TileMap.Load(GameData.PathOf(mapData.Level));
+            arenaArt = ArtFor(mapData);
 
             // --skin duelist / --skin knight tries another look without editing player.json
             int si = Array.IndexOf(args, "--skin");
@@ -187,14 +200,21 @@ namespace SoulRelease.Game
             autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
             moveTest?.Apply(input, (float)gameTime.Elapsed.TotalSeconds);
 
-            if (input.QuitPressed) { Exit(); return; }
-            if (input.DebugTogglePressed) debugDraw = !debugDraw;
-            if (input.RestartPressed) StartRun();
             if (input.FullscreenTogglePressed)
             {
                 GraphicsDeviceManager.IsFullScreen = !GraphicsDeviceManager.IsFullScreen;
                 GraphicsDeviceManager.ApplyChanges();
             }
+            if (inMenu) { UpdateMenu((float)gameTime.Elapsed.TotalSeconds); return; }
+            if (input.QuitPressed)
+            {
+                // Esc: back to the map menu (quits from a test run)
+                if (autoPlay != null || moveTest != null) { Exit(); return; }
+                inMenu = true; menuTime = 0f; GameClock.Paused = false;
+                return;
+            }
+            if (input.DebugTogglePressed) debugDraw = !debugDraw;
+            if (input.RestartPressed) StartRun();
 
             UpdateUpgradeChoice((float)gameTime.Elapsed.TotalSeconds);
             GameClock.Tick((float)gameTime.Elapsed.TotalSeconds);
@@ -226,6 +246,14 @@ namespace SoulRelease.Game
             base.Draw(gameTime);
 
             renderer.BeginCanvas(GraphicsContext, new Color(14, 12, 24));
+            if (inMenu)
+            {
+                DrawMenu();
+                renderer.EndCanvas();
+                renderer.Present(GraphicsDevice.Presenter.BackBuffer, null);
+                if (args.Contains("--menu-shot") && menuTime > 1f) { renderer.SaveTexture(GraphicsDevice.Presenter.BackBuffer, System.IO.Path.Combine(AppContext.BaseDirectory, $"menu_{mapIndex}.png")); }
+                return;
+            }
             arenaArt.Draw(renderer, map);
             foreach (var e in enemies) e.Draw(renderer);
             player.Draw(renderer);
@@ -249,6 +277,80 @@ namespace SoulRelease.Game
             }
         }
         private bool grabbed;
+
+        // ------------------------------------------------------------------ map menu
+
+        private ArenaArt ArtFor(MapData data)
+        {
+            if (!arts.TryGetValue(data.Id, out var art)) arts[data.Id] = art = new ArenaArt(GraphicsDevice, data, library);
+            return art;
+        }
+
+        private TileMap LayoutFor(MapData data)
+        {
+            if (!layouts.TryGetValue(data.Id, out var m)) layouts[data.Id] = m = TileMap.Load(GameData.PathOf(data.Level));
+            return m;
+        }
+
+        private void UpdateMenu(float dt)
+        {
+            menuTime += dt;
+            int n = maps.Maps.Count;
+            if (input.MenuUpPressed || input.MenuLeftPressed) { mapIndex = (mapIndex + n - 1) % n; menuTime = Math.Min(menuTime, 0.3f); }
+            if (input.MenuDownPressed || input.MenuRightPressed) { mapIndex = (mapIndex + 1) % n; menuTime = Math.Min(menuTime, 0.3f); }
+            if (input.NumberPressed >= 1 && input.NumberPressed <= n) mapIndex = input.NumberPressed - 1;
+            if (input.QuitPressed) { Exit(); return; }
+            if (input.ConfirmPressed || input.NumberPressed >= 1 && input.NumberPressed <= n)
+            {
+                inMenu = false;
+                StartRun();
+            }
+            // --menu-shot: flip through the maps for screenshots, then quit
+            if (args.Contains("--menu-shot") && menuTime > 1.2f)
+            {
+                if (mapIndex == n - 1) Exit();
+                else { mapIndex++; menuTime = 0f; }
+            }
+        }
+
+        private void DrawMenu()
+        {
+            var data = maps.Maps[mapIndex];
+            ArtFor(data).Draw(renderer, LayoutFor(data)); // the chosen map is the backdrop
+            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 150));
+
+            var gold = new Color(214, 180, 110);
+            var dim = new Color(150, 136, 120);
+            const string title = "SOUL RELEASE";
+            renderer.Text(title, (PixelRenderer.Width - PixelRenderer.TextWidth(title, 6)) / 2, 54, gold, 6);
+            const string choose = "CHOOSE WHERE TO FIGHT";
+            renderer.Text(choose, (PixelRenderer.Width - PixelRenderer.TextWidth(choose, 2)) / 2, 112, dim, 2);
+
+            float y = 150;
+            for (int i = 0; i < maps.Maps.Count; i++)
+            {
+                var m = maps.Maps[i];
+                bool sel = i == mapIndex;
+                string name = $"{i + 1}   {m.Name.ToUpperInvariant()}";
+                int size = 3;
+                float w = PixelRenderer.TextWidth(name, size);
+                float x = (PixelRenderer.Width - w) / 2;
+                if (sel)
+                {
+                    renderer.FillRect(x - 14, y - 7, w + 28, 15 + 14, new Color(40, 30, 20, 200));
+                    renderer.OutlineRect(new Aabb(x - 14, y - 7, w + 28, 15 + 14), gold);
+                    float bob = MathF.Sin(menuTime * 6f) * 2f;
+                    renderer.Text(">", x - 30 + bob, y, gold, size);
+                }
+                renderer.Text(name, x, y, sel ? gold : dim, size);
+                y += 40;
+            }
+            string sub = (data.Subtitle ?? "").ToUpperInvariant();
+            renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, y + 8, new Color(200, 180, 150), 2);
+
+            const string hint = "W/S OR A/D CHOOSE   -   ENTER, SPACE OR J TO START   -   ESC QUIT";
+            renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint, 1)) / 2, PixelRenderer.Height - 24, dim, 1);
+        }
 
         // ------------------------------------------------------------------ upgrade picks
 
@@ -389,7 +491,7 @@ namespace SoulRelease.Game
                 {
                     const string died = "YOU DIED";
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
-                    string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   PRESS R TO RISE AGAIN";
+                    string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   PRESS R TO RISE AGAIN   -   ESC MENU";
                     renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
                     if (upgrades.Taken.Count > 0)
                     {
@@ -469,7 +571,7 @@ namespace SoulRelease.Game
         {
             renderer?.Dispose();
             library?.Dispose();
-            arenaArt?.Dispose();
+            foreach (var a in arts.Values) a.Dispose();
             base.Destroy();
         }
 
@@ -488,14 +590,18 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
+            private bool dashTest;
+            private float dashStartX;
 
             public MoveTest(SoulGame game)
             {
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
-                var dummy = file.Enemies.First(e => e.Id == "ghoul");
-                dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.ContactDamage = 0;
-                game.SpawnEnemy(dummy, game.player.Body.Feet + new Vector2(70, 0));
+                dashTest = game.args.Contains("--dash-test");
+                var dummy = file.Enemies.First(e => e.Id == (dashTest ? "husk_elder" : "ghoul"));
+                dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.SpawnTime = 0.05f;
+                if (!dashTest) dummy.ContactDamage = 0; // the dash test needs it to hurt
+                game.SpawnEnemy(dummy, game.player.Body.Feet + new Vector2(dashTest ? 40 : 70, 0));
             }
 
             public void Apply(GameInput input, float dt)
@@ -505,6 +611,20 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (dashTest)
+                {
+                    // stand left of a boss, then dash right through it
+                    input.Override(0f, false, false, false, false, false, At(1.0f), false, false);
+                    if (At(1.0f)) dashStartX = game.player.Body.Feet.X;
+                    if (t > 2.0f)
+                    {
+                        var boss = game.enemies[0];
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "dash_test.txt"),
+                            $"start {dashStartX:0} end {game.player.Body.Feet.X:0} bossX {boss.Body.Feet.X:0} bossBox {boss.Hurtbox.X:0}-{boss.Hurtbox.X + boss.Hurtbox.W:0} health {game.player.Health}/{game.player.Data.MaxHealth}");
+                        game.Exit();
+                    }
+                    return;
+                }
 
                 if (In(0.6f, 1.2f)) move = 1f;                       // run start, run
                 if (In(1.6f, 1.75f)) move = 1f;                      // run again...

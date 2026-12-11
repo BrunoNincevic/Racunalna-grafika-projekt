@@ -20,8 +20,10 @@
   "jumpBuffer": 0.12,        // a jump pressed this early before landing still counts
   "dropThroughTime": 0.2,
 
-  "dashSpeed": 380,
-  "dashTime": 0.18,
+  "dashSpeed": 460,
+  "dashTime": 0.21,          // ~97 px, enough to pass through a boss
+  "dashPhaseExtra": 0.25,    // a dash never stops inside an enemy: it carries on until clear
+  "dashAfterInvulnerability": 0.12,
   "dashCooldown": 0.45,
   "airDashes": 1,
 

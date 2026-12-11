@@ -1,0 +1,10 @@
+﻿// Maps offered on the start menu, in order. "level" is the tile layout (Content/levels),
+// "theme" picks the placeholder look, "background"/"tiles" (optional, under Content/) swap in real art.
+{
+  "maps": [
+    { "id": "graveyard", "name": "Cathedral Graveyard", "subtitle": "Moonlight over the ruined cathedral",
+      "level": "levels/arena.txt", "theme": "graveyard" },
+    { "id": "crypt", "name": "The Sunken Crypt", "subtitle": "Below the graveyard, where the bones climb",
+      "level": "levels/crypt.txt", "theme": "crypt" }
+  ]
+}

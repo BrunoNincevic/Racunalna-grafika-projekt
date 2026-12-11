@@ -25,6 +25,8 @@ namespace SoulRelease.Game
         // Menus (upgrade cards)
         public bool MenuLeftPressed { get; private set; }
         public bool MenuRightPressed { get; private set; }
+        public bool MenuUpPressed { get; private set; }
+        public bool MenuDownPressed { get; private set; }
         public bool ConfirmPressed { get; private set; }
         /// <summary>1-3 when a number key was pressed this frame, else 0.</summary>
         public int NumberPressed { get; private set; }
@@ -81,12 +83,16 @@ namespace SoulRelease.Game
 
             MenuLeftPressed = Pressed(Keys.A) || Pressed(Keys.Left);
             MenuRightPressed = Pressed(Keys.D) || Pressed(Keys.Right);
+            MenuUpPressed = Pressed(Keys.W) || Pressed(Keys.Up);
+            MenuDownPressed = Pressed(Keys.S) || Pressed(Keys.Down);
             ConfirmPressed = Pressed(Keys.Enter) || Pressed(Keys.Space) || Pressed(Keys.J) || Pressed(Keys.E);
             NumberPressed = Pressed(Keys.D1) || Pressed(Keys.NumPad1) ? 1 : Pressed(Keys.D2) || Pressed(Keys.NumPad2) ? 2 : Pressed(Keys.D3) || Pressed(Keys.NumPad3) ? 3 : 0;
             if (pad != null)
             {
                 MenuLeftPressed |= pad.IsButtonPressed(GamePadButton.PadLeft);
                 MenuRightPressed |= pad.IsButtonPressed(GamePadButton.PadRight);
+                MenuUpPressed |= pad.IsButtonPressed(GamePadButton.PadUp);
+                MenuDownPressed |= pad.IsButtonPressed(GamePadButton.PadDown);
                 ConfirmPressed |= pad.IsButtonPressed(GamePadButton.A);
             }
 

@@ -38,6 +38,7 @@ namespace SoulRelease.Player
         private float jumpBufferTimer;
         private float dashTimer;
         private float dashCooldownTimer;
+        private float dashExtra;
         private int airDashesLeft;
         private bool jumpCutDone;
         private string bufferedAttack;
@@ -121,7 +122,7 @@ namespace SoulRelease.Player
                 case State.Normal: UpdateNormal(input, dt); break;
                 case State.WallSlide: UpdateWallSlide(input, dt); break;
                 case State.Attack: UpdateAttack(input, targets, dt); break;
-                case State.Dash: UpdateDash(dt); break;
+                case State.Dash: UpdateDash(targets, dt); break;
                 case State.SoulCast: UpdateSoulCast(dt); break;
                 case State.Hurt:
                     hurtTimer -= dt;
@@ -379,6 +380,7 @@ namespace SoulRelease.Player
             Current = State.Dash;
             moveAnim = null;
             dashTimer = Data.DashTime;
+            dashExtra = 0f;
             dashCooldownTimer = Data.DashCooldown;
             Body.Velocity = new Vector2(Facing * Data.DashSpeed, 0f);
             Animator.Play(sprites.Get("dash"), restart: true);
@@ -398,15 +400,29 @@ namespace SoulRelease.Player
             if (Animator.Finished) Current = State.Normal;
         }
 
-        private void UpdateDash(float dt)
+        private void UpdateDash(IEnumerable<IHittable> targets, float dt)
         {
             dashTimer -= dt;
             Body.Velocity.Y = 0f;
+            // Never stop inside an enemy: keep phasing through (even a boss) until clear, within a limit
+            if (dashTimer <= 0f && dashExtra < Data.DashPhaseExtra && OverlapsEnemy(targets))
+            {
+                dashExtra += dt;
+                return;
+            }
             if (dashTimer <= 0f)
             {
+                invulnTimer = MathF.Max(invulnTimer, Data.DashAfterInvulnerability);
                 Current = State.Normal;
                 Body.Velocity.X = Facing * Data.RunSpeed;
             }
+        }
+
+        private bool OverlapsEnemy(IEnumerable<IHittable> targets)
+        {
+            var box = Body.Box;
+            foreach (var t in targets) if (t.CanBeHit && t.Hurtbox.Intersects(box)) return true;
+            return false;
         }
 
         // ------------------------------------------------------------------ animation

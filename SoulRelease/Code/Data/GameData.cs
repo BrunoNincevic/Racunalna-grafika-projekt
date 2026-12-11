@@ -181,6 +181,29 @@ namespace SoulRelease.Data
         public float Pogo { get; set; }
     }
 
+    /// <summary>One entry of Content/data/maps.json: a selectable map.</summary>
+    public sealed class MapData
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Subtitle { get; set; }
+        /// <summary>Tile layout under Content, e.g. levels/arena.txt.</summary>
+        public string Level { get; set; }
+        /// <summary>Placeholder look painted in code: graveyard or crypt.</summary>
+        public string Theme { get; set; } = "graveyard";
+        /// <summary>Optional real art under Content: a 640x360 (or 320x180) background PNG ...</summary>
+        public string Background { get; set; }
+        /// <summary>... and tile PNGs for stone (solid), its top row, and one-way ledges.</summary>
+        public string SolidTile { get; set; }
+        public string SolidTopTile { get; set; }
+        public string LedgeTile { get; set; }
+    }
+
+    public sealed class MapFile
+    {
+        public List<MapData> Maps { get; set; } = new();
+    }
+
     public sealed class PlayerData
     {
         public string Name { get; set; }
@@ -205,6 +228,10 @@ namespace SoulRelease.Data
         public float DashTime { get; set; } = 0.18f;
         public float DashCooldown { get; set; } = 0.45f;
         public int AirDashes { get; set; } = 1;
+        /// <summary>If a dash would end inside an enemy (a big boss), it keeps going up to this many extra seconds.</summary>
+        public float DashPhaseExtra { get; set; } = 0.25f;
+        /// <summary>Short safety after a dash so you don't get bumped the instant you come out.</summary>
+        public float DashAfterInvulnerability { get; set; } = 0.12f;
 
         /// <summary>Seconds of invulnerability after being hit (the hero blinks).</summary>
         public float HurtInvulnerability { get; set; } = 1.0f;

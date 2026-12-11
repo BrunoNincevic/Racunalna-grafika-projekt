@@ -12,6 +12,10 @@ One-screen 2D arena brawler in a ruined cathedral graveyard, built with Stride 4
 
 Stride is downloaded from NuGet on the first build, so the Stride Launcher is optional.
 
+## Maps
+
+The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a fight returns to it). Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
+
 ## Controls
 
 | Action | Keyboard | Gamepad |
@@ -24,7 +28,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 | Air slash / down-air pogo (bounce off what you hit) | J / S + J in the air | X / Down + X |
 | Wall slide / wall jump | Hold toward a wall while falling, then Jump | same |
 | Heavy attack | I or right mouse | Y |
-| Dash | L or Shift | B or RB |
+| Dash (passes through enemies, even bosses) | L or Shift | B or RB |
 | Soul Release | E or O | LB |
 | Show hitboxes | F1 | |
 | Restart | R | |
