@@ -41,12 +41,56 @@
     }
   },
 
+  // WALLS: push into a wall while falling to slide down it, jump to kick off.
+  "wallSlideSpeed": 70,
+  "wallJumpVelocity": [200, 400],
+  "wallJumpLock": 0.15,
+  // Landing after a fall of at least this many pixels (a full jump is ~88) plays the hard landing
+  // and roots the hero for hardLandingStun seconds.
+  "hardLandingHeight": 120,
+  "hardLandingStun": 0.15,
+
+  // ATTACKS. J = light: each press plays the next swing of lightCombo (down slash, up slash, thrust).
+  // A press within comboWindow seconds after a swing continues the chain, otherwise it starts over.
+  // Hold W/Up + J = upAttack, J in the air = airAttack, S/Down + J in the air = downAirAttack (pogo).
+  "lightCombo": ["light", "light2", "light3"],
+  "comboWindow": 0.35,
+  "upAttack": "up",
+  "airAttack": "air",
+  "downAirAttack": "downAir",
+
   // Attack numbers. Which frames hit and the hitbox shape depend on the art, so they live in the skin.
   "attacks": {
     "light": {
       "id": "light", "anim": "light",
       "damage": 1, "knockback": 110, "hitstop": 0.045,
       "lunge": 40, "moveControl": 0.15, "allowedInAir": true, "cancelAt": 0.6
+    },
+    "light2": {
+      "id": "light2", "anim": "light2",
+      "damage": 1, "knockback": 120, "hitstop": 0.045,
+      "lunge": 30, "moveControl": 0.15, "allowedInAir": true, "cancelAt": 0.6
+    },
+    "light3": {
+      "id": "light3", "anim": "light3",
+      "damage": 2, "knockback": 240, "hitstop": 0.07,
+      "lunge": 110, "moveControl": 0.0, "allowedInAir": false, "cancelAt": 0.85
+    },
+    "up": {
+      "id": "up", "anim": "up",
+      "damage": 1, "knockback": 90, "hitstop": 0.045,
+      "lunge": 0, "moveControl": 0.3, "allowedInAir": true, "cancelAt": 0.7
+    },
+    "air": {
+      "id": "air", "anim": "air",
+      "damage": 1, "knockback": 110, "hitstop": 0.045,
+      "lunge": 0, "moveControl": 0.8, "allowedInAir": true, "cancelAt": 0.7
+    },
+    "downAir": {
+      "id": "downAir", "anim": "downAir",
+      "damage": 1, "knockback": 80, "hitstop": 0.045,
+      "lunge": 0, "moveControl": 0.8, "allowedInAir": true, "cancelAt": 0.75,
+      "pogo": 330 // hitting something bounces you up (refreshes the air dash)
     },
     "heavy": {
       "id": "heavy", "anim": "heavy",

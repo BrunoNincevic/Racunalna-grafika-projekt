@@ -91,7 +91,7 @@ namespace SoulRelease.Presentation
             bool flip = facing != anim.Facing;
             float s = anim.Scale;
             float px = (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s;
-            var dest = new RectangleF(MathF.Round(feet.X - px), MathF.Round(feet.Y - anim.Pivot.Y * s),
+            var dest = new RectangleF(MathF.Round(feet.X - px), MathF.Round(feet.Y - anim.PivotYOf(frame) * s),
                 MathF.Round(src.Width * s), MathF.Round(src.Height * s));
             batch.Draw(tex, dest, src, Multiply(tint, anim.Tint), 0f, Vector2.Zero,
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);

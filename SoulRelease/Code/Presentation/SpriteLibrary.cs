@@ -21,7 +21,11 @@ namespace SoulRelease.Presentation
         public Color Tint = Color.White;
         public bool Loop;
         public Vector2 Pivot;
+        /// <summary>Optional per-frame feet height (alignFeet): art drawn mid-air in its frame stays on the body.</summary>
+        public float[] FramePivotY;
         public int Facing;
+
+        public float PivotYOf(int frame) => FramePivotY != null ? FramePivotY[frame] : Pivot.Y;
 
         public float Duration => Frames.Length / Fps;
 
@@ -49,6 +53,8 @@ namespace SoulRelease.Presentation
     {
         private readonly GraphicsDevice device;
         private readonly Dictionary<string, Texture> textures = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Lowest non-transparent row of each loaded image (for alignFeet).</summary>
+        private readonly Dictionary<string, int> bottoms = new(StringComparer.OrdinalIgnoreCase);
 
         public SpriteLibrary(GraphicsDevice device) => this.device = device;
 
@@ -74,6 +80,12 @@ namespace SoulRelease.Presentation
                         px[i] = new Color((byte)(c.R * c.A / 255), (byte)(c.G * c.A / 255), (byte)(c.B * c.A / 255), c.A);
                     }
                     buf.SetPixels(px);
+                    if (m == 0)
+                    {
+                        int bottom = -1;
+                        for (int i = px.Length - 1; i >= 0; i--) if (px[i].A > 60) { bottom = i / buf.Width; break; }
+                        bottoms[path] = bottom;
+                    }
                 }
             }
             t = Texture.New(device, image);
@@ -149,13 +161,22 @@ namespace SoulRelease.Presentation
                 var files = Directory.GetFiles(dir, "*.png").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
                 if (files.Count == 0) throw new FileNotFoundException($"No frames in {dir}");
 
-                if (anim.HoldFrame is int hold) files = new List<string> { files[Math.Clamp(hold, 0, files.Count - 1)] };
+                if (anim.Frames is { Length: >= 1 })
+                {
+                    int first = Math.Clamp(anim.Frames[0], 0, files.Count - 1);
+                    int last = Math.Clamp(anim.Frames.Length > 1 ? anim.Frames[1] : first, first, files.Count - 1);
+                    files = files.GetRange(first, last - first + 1);
+                }
+                else if (anim.HoldFrame is int hold) files = new List<string> { files[Math.Clamp(hold, 0, files.Count - 1)] };
                 else if (anim.SkipFirst && files.Count > 1) files.RemoveAt(0);
 
                 set.Anims[name] = new SpriteAnim
                 {
                     Name = name,
                     Frames = files.Select(LoadTexture).ToArray(),
+                    FramePivotY = anim.AlignFeet
+                        ? files.Select(f => bottoms.TryGetValue(f, out var b) && b >= 0 ? b + 1f : pivot[1]).ToArray()
+                        : null,
                     Fps = anim.Fps,
                     Loop = anim.Loop,
                     Pivot = new Vector2(pivot[0], pivot[1]),

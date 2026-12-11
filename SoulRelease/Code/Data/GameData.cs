@@ -150,6 +150,9 @@ namespace SoulRelease.Data
         /// <summary>Only use frames [first, last] (inclusive, counting from 0) of a sheet, e.g. split one
         /// "Jump" strip into a rising and a falling animation.</summary>
         public int[] Frames { get; set; }
+        /// <summary>Per frame, put the lowest drawn pixel on the feet point. For jump/fall art that PixelLab
+        /// drew rising inside its frame, so the sprite stays on the collision box.</summary>
+        public bool AlignFeet { get; set; }
     }
 
     public sealed class AttackData
@@ -174,6 +177,8 @@ namespace SoulRelease.Data
         public float[] Muzzle { get; set; } = { 10, -30 };
         /// <summary>From this fraction of the animation on, a buffered attack can cancel into the next.</summary>
         public float CancelAt { get; set; } = 0.75f;
+        /// <summary>Hitting something with this attack bounces the hero up at this speed (down-air pogo). 0 = no bounce.</summary>
+        public float Pogo { get; set; }
     }
 
     public sealed class PlayerData
@@ -207,6 +212,25 @@ namespace SoulRelease.Data
         public float HurtStun { get; set; } = 0.3f;
 
         public Dictionary<string, AttackData> Attacks { get; set; } = new();
+
+        /// <summary>Attack ids played in turn by repeated light-attack presses (down slash, up slash, thrust).</summary>
+        public List<string> LightCombo { get; set; } = new() { "light" };
+        /// <summary>After a combo swing ends, the next press within this many seconds continues the chain.</summary>
+        public float ComboWindow { get; set; } = 0.35f;
+        /// <summary>Light attack while holding up / in the air / in the air holding down.</summary>
+        public string UpAttack { get; set; }
+        public string AirAttack { get; set; }
+        public string DownAirAttack { get; set; }
+
+        /// <summary>Landing after falling at least this many pixels plays the hard landing and briefly roots the hero.</summary>
+        public float HardLandingHeight { get; set; } = 120f;
+        public float HardLandingStun { get; set; } = 0.15f;
+
+        /// <summary>Wall slide / wall jump. WallSlideSpeed 0 turns it off.</summary>
+        public float WallSlideSpeed { get; set; } = 70f;
+        public float[] WallJumpVelocity { get; set; } = { 200f, 400f };
+        /// <summary>Seconds after a wall jump during which steering is ignored, so the jump carries away from the wall.</summary>
+        public float WallJumpLock { get; set; } = 0.15f;
 
         /// <summary>Soul Release settings (see Player/SoulOrb.cs).</summary>
         public Player.SoulData Soul { get; set; }

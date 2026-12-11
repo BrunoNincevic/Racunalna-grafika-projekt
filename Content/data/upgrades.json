@@ -6,8 +6,10 @@
   "choices": 3,
   "upgrades": [
     { "id": "whetted_edge", "name": "Whetted Edge", "rarity": "common", "weight": 1.0, "maxStacks": 3,
-      "description": "Your slash cuts deeper. Light attack +1 damage.",
-      "effects": [ { "stat": "attacks.light.damage", "value": 1 } ] },
+      "description": "Your slashes cut deeper. Every light swing +1 damage.",
+      "effects": [ { "stat": "attacks.light.damage", "value": 1 }, { "stat": "attacks.light2.damage", "value": 1 },
+                   { "stat": "attacks.light3.damage", "value": 1 }, { "stat": "attacks.up.damage", "value": 1 },
+                   { "stat": "attacks.air.damage", "value": 1 }, { "stat": "attacks.downAir.damage", "value": 1 } ] },
 
     { "id": "executioner", "name": "Executioner's Weight", "rarity": "common", "weight": 1.0, "maxStacks": 3,
       "description": "Heavy attack +2 damage.",
@@ -52,11 +54,14 @@
     { "id": "heavy_hand", "name": "Heavy Hand", "rarity": "common", "weight": 0.8, "maxStacks": 2,
       "description": "All your attacks knock enemies back 40% further.",
       "effects": [ { "stat": "attacks.light.knockback", "op": "mul", "value": 1.4 },
+                   { "stat": "attacks.light2.knockback", "op": "mul", "value": 1.4 },
+                   { "stat": "attacks.light3.knockback", "op": "mul", "value": 1.4 },
                    { "stat": "attacks.heavy.knockback", "op": "mul", "value": 1.4 } ] },
 
     { "id": "quick_hands", "name": "Quick Hands", "rarity": "rare", "weight": 0.6, "maxStacks": 2,
       "description": "Chain your slashes sooner.",
       "effects": [ { "stat": "attacks.light.cancelAt", "op": "mul", "value": 0.8 },
+                   { "stat": "attacks.light2.cancelAt", "op": "mul", "value": 0.8 },
                    { "stat": "attacks.heavy.cancelAt", "op": "mul", "value": 0.85 } ] },
 
     { "id": "iron_will", "name": "Iron Will", "rarity": "common", "weight": 0.8, "maxStacks": 2,

@@ -1,21 +1,39 @@
-// SKIN: the Ashen Duelist (PixelLab first-pass sprites).
+// SKIN: the Ashen Duelist (PixelLab "Ashen Duelist v5 (sword in hand)", 100x100 frames, facing right).
 // A skin holds everything that depends on the art: sprites, the body size that fits them,
 // and which frames / boxes the attacks and the soul cast use. It is laid over player.json.
+// Frame 0 of most PixelLab animations is the plain standing pose, so "frames": [1, n] / skipFirst skip it.
+// No "apex" animation: PixelLab's apex frames came out off-model (tan legs), so the rise holds until the fall.
 {
   "name": "Ashen Duelist",
 
   // pivot = the feet point inside a frame (x, y from the top-left).
+  // alignFeet = per frame, the lowest drawn pixel sits on the feet (for art PixelLab drew mid-air).
   "sprites": {
     "folder": "ashen_duelist",
     "facing": 1,
-    "pivot": [43, 76],
+    "pivot": [55, 85],
     "animations": {
-      "idle":  { "folder": "idle",  "fps": 9,  "loop": true },
-      "run":   { "folder": "run",   "fps": 14, "loop": true, "skipFirst": true },
-      "jump":  { "folder": "run",   "holdFrame": 3 },  // placeholder until there is a jump animation
-      "fall":  { "folder": "run",   "holdFrame": 6 },  // placeholder until there is a fall animation
-      "light": { "folder": "attack_1_slash", "fps": 20, "loop": false },
-      "heavy": { "folder": "attack_2_heavy", "fps": 15, "loop": false, "pivot": [51, 76] },
+      "idle":      { "folder": "idle",       "fps": 9,  "loop": true },
+      "run":       { "folder": "run",        "fps": 14, "loop": true, "skipFirst": true },
+      "runStart":  { "folder": "run_start",  "fps": 18, "loop": false, "frames": [1, 4] },
+      "runStop":   { "folder": "run_stop",   "fps": 22, "loop": false, "frames": [1, 8] },
+      "turn":      { "folder": "turn",       "fps": 24, "loop": false, "frames": [1, 4] },
+      "jump":      { "folder": "jump_start", "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
+      "jumpRun":   { "folder": "jump_rise",  "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
+      "fall":      { "folder": "fall",       "fps": 10, "loop": true,  "frames": [1, 4], "alignFeet": true },
+      "land":      { "folder": "land",       "fps": 20, "loop": false, "frames": [1, 4] },
+      "landHard":  { "folder": "land_hard",  "fps": 20, "loop": false, "frames": [1, 8] },
+      "wallSlide": { "folder": "wall_slide", "fps": 8,  "loop": false, "frames": [2, 4], "alignFeet": true },
+      "wallJump":  { "folder": "wall_jump",  "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
+
+      "light":     { "folder": "attack_1_slash",  "fps": 20, "loop": false },
+      "light2":    { "folder": "combo_2_upslash", "fps": 20, "loop": false },
+      "light3":    { "folder": "combo_3_thrust",  "fps": 18, "loop": false, "skipFirst": true },
+      "up":        { "folder": "attack_up",       "fps": 20, "loop": false, "skipFirst": true },
+      "air":       { "folder": "air_attack",      "fps": 20, "loop": false, "skipFirst": true, "alignFeet": true },
+      "downAir":   { "folder": "air_down_attack", "fps": 20, "loop": false, "skipFirst": true },
+      "heavy":     { "folder": "attack_2_heavy",  "fps": 15, "loop": false },
+
       "dash":  { "folder": "dash",  "fps": 36, "loop": false },
       "hurt":  { "folder": "hurt",  "fps": 18, "loop": false },
       "death": { "folder": "death", "fps": 12, "loop": false },
@@ -33,9 +51,14 @@
   },
 
   // Hitboxes are relative to the feet as if facing right (x forward, y negative = up).
-  // activeFrames = animation frames (counting from 0) on which the hitbox can hit.
+  // activeFrames = animation frames (counting from 0, after "frames"/skipFirst) on which the hitbox can hit.
   "attacks": {
-    "light": { "anim": "light", "activeFrames": [4, 5], "hitbox": { "x": 2, "y": -62, "w": 40, "h": 60 } },
-    "heavy": { "anim": "heavy", "activeFrames": [6, 7], "hitbox": { "x": -18, "y": -68, "w": 56, "h": 66 } }
+    "light":   { "anim": "light",   "activeFrames": [4, 5], "hitbox": { "x": 2,   "y": -62, "w": 40, "h": 60 } },
+    "light2":  { "anim": "light2",  "activeFrames": [3, 4], "hitbox": { "x": -10, "y": -72, "w": 46, "h": 72 } },
+    "light3":  { "anim": "light3",  "activeFrames": [3, 5], "hitbox": { "x": 4,   "y": -44, "w": 44, "h": 28 } },
+    "up":      { "anim": "up",      "activeFrames": [2, 3], "hitbox": { "x": -30, "y": -76, "w": 62, "h": 44 } },
+    "air":     { "anim": "air",     "activeFrames": [3, 4], "hitbox": { "x": 0,   "y": -56, "w": 40, "h": 52 } },
+    "downAir": { "anim": "downAir", "activeFrames": [3, 5], "hitbox": { "x": -16, "y": -30, "w": 48, "h": 46 } },
+    "heavy":   { "anim": "heavy",   "activeFrames": [6, 7], "hitbox": { "x": -18, "y": -68, "w": 56, "h": 66 } }
   }
 }

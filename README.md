@@ -17,9 +17,12 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Move | A / D or arrows | Left stick / D-pad |
-| Jump (hold for higher) | Space, W, Up or K | A |
+| Jump (hold for higher) | Space or K | A |
 | Drop through a platform | S + Jump | Down + A |
-| Light slash | J or left mouse | X |
+| Light slash: press again to chain down slash > up slash > thrust | J or left mouse | X |
+| Up slash | W / Up + J | Stick up + X |
+| Air slash / down-air pogo (bounce off what you hit) | J / S + J in the air | X / Down + X |
+| Wall slide / wall jump | Hold toward a wall while falling, then Jump | same |
 | Heavy attack | I or right mouse | Y |
 | Dash | L or Shift | B or RB |
 | Soul Release | E or O | LB |
@@ -53,7 +56,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 
 `SoulRelease.exe --autoplay` lets a simple bot fight for 15 seconds and then stand still until it dies. It saves what the window shows as `autoplay_*.png` (plus `autoplay_result.txt`) next to the exe and quits.
 
-Extra test flags: `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
+Extra test flags: `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 

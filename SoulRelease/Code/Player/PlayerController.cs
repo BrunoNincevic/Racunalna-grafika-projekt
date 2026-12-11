@@ -10,12 +10,13 @@ using Stride.Core.Mathematics;
 namespace SoulRelease.Player
 {
     /// <summary>
-    /// The Ashen Duelist. All numbers come from Content/data/player.json and all animation choices
-    /// use logical names (idle, run, jump, fall, light, heavy, dash ...) that the JSON maps to sprite folders.
+    /// The hero. All numbers come from Content/data/player.json (+ the skin file) and all animation choices
+    /// use logical names (idle, run, runStart, jump, apex, fall, land, light, light2 ...) that the skin maps to
+    /// sprite folders. An animation the skin doesn't have is simply skipped (falls back to the basic one).
     /// </summary>
     public sealed class PlayerController : IHittable
     {
-        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast }
+        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast, WallSlide }
 
         public readonly PlayerData Data;
         public readonly Body2D Body;
@@ -28,6 +29,8 @@ namespace SoulRelease.Player
         public bool Alive => Current != State.Dead;
         /// <summary>The hero's soul (null if player.json has no "soul" block).</summary>
         public SoulOrb Soul { get; }
+        /// <summary>Which swing of the light combo comes next (0 = first).</summary>
+        public int ComboStep { get; private set; }
         private bool soulSpawned;
 
         private readonly SpriteSet sprites;
@@ -38,9 +41,19 @@ namespace SoulRelease.Player
         private int airDashesLeft;
         private bool jumpCutDone;
         private string bufferedAttack;
+        private bool bufferedUp, bufferedDown;
         private float bufferTimer;
         private float invulnTimer;
         private float hurtTimer;
+        private float comboTimer;
+        private float wallJumpLockTimer;
+        private float landStunTimer;
+        private float fallStartY, lastAirY; // where the current fall began, for hard landings
+
+        // Movement animation bookkeeping (purely visual, never blocks input)
+        private string moveAnim;      // one-shot movement anim playing (runStart, runStop, turn, land, landHard, jump)
+        private bool jumpedFromRun;
+        private int drawFacing;       // facing used while the turn animation plays
 
         public PlayerController(PlayerData data, SpriteSet sprites, Vector2 spawnFeet, SpriteSet soulSprites = null, Stride.Graphics.Texture soulGlow = null)
         {
@@ -62,6 +75,8 @@ namespace SoulRelease.Player
             Health = Math.Max(0, Health - hit.Damage);
             Attack = null;
             bufferedAttack = null;
+            moveAnim = null;
+            ComboStep = 0;
             Body.Velocity = new Vector2(knockback.X * 1.4f, -160f);
             if (MathF.Abs(knockback.X) > 1f) Facing = knockback.X > 0 ? -1 : 1; // face the attacker
             GameClock.Hitstop(0.08f);
@@ -94,13 +109,17 @@ namespace SoulRelease.Player
             dashCooldownTimer -= dt;
             invulnTimer -= dt;
             bufferTimer -= dt;
-            if (input.LightAttackPressed) { bufferedAttack = "light"; bufferTimer = 0.25f; }
+            wallJumpLockTimer -= dt;
+            landStunTimer -= dt;
+            if (Current != State.Attack) comboTimer -= dt;
+            if (input.LightAttackPressed) { bufferedAttack = "light"; bufferedUp = input.UpHeld; bufferedDown = input.DownHeld; bufferTimer = 0.25f; }
             if (input.HeavyAttackPressed) { bufferedAttack = "heavy"; bufferTimer = 0.25f; }
-            if (bufferTimer <= 0f) bufferedAttack = null;
+            if (bufferTimer <= 0f && Current != State.Attack) bufferedAttack = null; // a press during a swing waits for it (combo)
 
             switch (Current)
             {
                 case State.Normal: UpdateNormal(input, dt); break;
+                case State.WallSlide: UpdateWallSlide(input, dt); break;
                 case State.Attack: UpdateAttack(input, targets, dt); break;
                 case State.Dash: UpdateDash(dt); break;
                 case State.SoulCast: UpdateSoulCast(dt); break;
@@ -119,13 +138,20 @@ namespace SoulRelease.Player
             {
                 float g = Data.Gravity * (Body.Velocity.Y > 0f ? Data.FallGravityMultiplier : 1f);
                 Body.Velocity.Y = MathF.Min(Body.Velocity.Y + g * dt, Data.MaxFallSpeed);
+                if (Current == State.WallSlide) Body.Velocity.Y = MathF.Min(Body.Velocity.Y, Data.WallSlideSpeed);
             }
 
             Physics.Move(Body, map, dt);
+            if (Body.Grounded || Current == State.WallSlide || Body.Velocity.Y < 0f) fallStartY = Body.Feet.Y;
 
-            if (!wasGrounded && Body.Grounded) GameEvents.RaisePlayerLanded();
+            if (!wasGrounded && Body.Grounded)
+            {
+                GameEvents.RaisePlayerLanded();
+                OnLanded(Body.Feet.Y - lastAirY);
+            }
+            if (!Body.Grounded) lastAirY = fallStartY;
 
-            UpdateAnimation();
+            UpdateAnimation(input);
             Animator.Update(dt);
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
         }
@@ -134,7 +160,16 @@ namespace SoulRelease.Player
 
         private void UpdateNormal(GameInput input, float dt)
         {
-            Run(input.MoveX, 1f, dt);
+            float move = landStunTimer > 0f ? 0f : input.MoveX;
+            int oldFacing = Facing;
+            Run(move, 1f, dt);
+
+            // Ground turn: art for the quick turn plays with the old facing, then the hero faces the new way
+            if (Body.Grounded && Facing != oldFacing && MathF.Abs(Body.Velocity.X) > 60f && sprites.Has("turn"))
+            {
+                PlayMove("turn");
+                drawFacing = oldFacing;
+            }
 
             // Drop through a one-way platform: Down + Jump
             if (jumpBufferTimer > 0f && input.DownHeld && Body.Grounded && Body.OnOneWay)
@@ -146,11 +181,7 @@ namespace SoulRelease.Player
             }
             else if (jumpBufferTimer > 0f && coyoteTimer > 0f)
             {
-                Body.Velocity.Y = -Data.JumpVelocity;
-                jumpBufferTimer = 0f;
-                coyoteTimer = 0f;
-                jumpCutDone = false;
-                GameEvents.RaisePlayerJumped();
+                Jump(-Data.JumpVelocity);
             }
 
             // Variable jump height: let go early to jump lower
@@ -170,28 +201,130 @@ namespace SoulRelease.Player
             {
                 Current = State.SoulCast;
                 soulSpawned = false;
+                moveAnim = null;
                 Animator.Play(sprites.Get(Soul.Data.CastAnim), restart: true);
+                return;
+            }
+
+            // Wall slide: in the air, falling, pushing into a wall
+            if (Data.WallSlideSpeed > 0f && !Body.Grounded && Body.Velocity.Y > 0f && Body.WallContact != 0
+                && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact && sprites.Has("wallSlide"))
+            {
+                Current = State.WallSlide;
+                Facing = -Body.WallContact; // the art leans away from the wall
+                moveAnim = null;
+                Animator.Play(sprites.Get("wallSlide"), restart: true);
                 return;
             }
 
             TryStartBufferedAttack();
         }
 
+        private void UpdateWallSlide(GameInput input, float dt)
+        {
+            // Keep pressing into the wall to stay on it
+            Body.Velocity.X = Body.WallContact != 0 ? Body.WallContact * 30f : -Facing * 30f;
+            airDashesLeft = Data.AirDashes;
+
+            if (jumpBufferTimer > 0f)
+            {
+                // Wall jump: up and away from the wall
+                Current = State.Normal;
+                Body.Velocity.X = Facing * Data.WallJumpVelocity[0];
+                Jump(-Data.WallJumpVelocity[1]);
+                wallJumpLockTimer = Data.WallJumpLock;
+                if (sprites.Has("wallJump")) PlayMove("wallJump");
+                return;
+            }
+
+            bool stillOnWall = Body.WallContact != 0 && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact;
+            if (Body.Grounded || !stillOnWall)
+            {
+                Current = State.Normal;
+                return;
+            }
+            if (input.DashPressed && dashCooldownTimer <= 0f)
+            {
+                Current = State.Normal;
+                StartDash(Facing);
+            }
+        }
+
+        private void Jump(float velocityY)
+        {
+            Body.Velocity.Y = velocityY;
+            jumpBufferTimer = 0f;
+            coyoteTimer = 0f;
+            jumpCutDone = false;
+            jumpedFromRun = MathF.Abs(Body.Velocity.X) > 60f;
+            PlayMove(jumpedFromRun && sprites.Has("jumpRun") ? "jumpRun" : "jump");
+            GameEvents.RaisePlayerJumped();
+        }
+
+        private void OnLanded(float fallHeight)
+        {
+            if (Current != State.Normal) return;
+            if (fallHeight >= Data.HardLandingHeight && sprites.Has("landHard"))
+            {
+                PlayMove("landHard");
+                landStunTimer = Data.HardLandingStun;
+            }
+            else if (sprites.Has("land")) PlayMove("land");
+        }
+
         private void Run(float moveX, float control, float dt)
         {
+            if (wallJumpLockTimer > 0f) return; // carried by the wall jump
             float target = moveX * Data.RunSpeed * control;
             float accel = Body.Grounded ? (moveX != 0f ? Data.GroundAccel : Data.GroundDecel) : Data.AirAccel;
             Body.Velocity.X = Approach(Body.Velocity.X, target, accel * dt);
-            if (moveX != 0f && Current == State.Normal) Facing = MathF.Sign(moveX) > 0 ? 1 : -1;
+            if (moveX != 0f && (Current == State.Normal)) Facing = MathF.Sign(moveX) > 0 ? 1 : -1;
+        }
+
+        /// <summary>Which attack a buffered press means right now (combo step, up-slash, air or down-air).</summary>
+        private AttackData ChooseAttack()
+        {
+            if (bufferedAttack == "heavy") return Usable("heavy");
+
+            if (bufferedUp && Usable(Data.UpAttack) is { } up) return up;
+            if (!Body.Grounded)
+            {
+                if (bufferedDown && Usable(Data.DownAirAttack) is { } down) return down;
+                if (Usable(Data.AirAttack) is { } air) return air;
+            }
+
+            var combo = Data.LightCombo;
+            if (combo == null || combo.Count == 0) return Usable("light");
+            if (comboTimer <= 0f) ComboStep = 0;
+            for (int tries = 0; tries < combo.Count; tries++)
+            {
+                var a = Usable(combo[ComboStep % combo.Count]);
+                if (a != null) return a;
+                ComboStep = (ComboStep + 1) % combo.Count; // skin has no art for this step: skip it
+            }
+            return null;
+        }
+
+        /// <summary>The attack, if it exists and the current skin has art and a hitbox for it.</summary>
+        private AttackData Usable(string id)
+        {
+            if (string.IsNullOrEmpty(id) || !Data.Attacks.TryGetValue(id, out var a)) return null;
+            if (a.Hitbox == null || !sprites.Has(a.Anim)) return null;
+            return a;
         }
 
         private void TryStartBufferedAttack()
         {
             if (bufferedAttack == null) return;
-            if (!Data.Attacks.TryGetValue(bufferedAttack, out var attack)) { bufferedAttack = null; return; }
+            var attack = ChooseAttack();
+            if (attack == null) { bufferedAttack = null; return; }
             if (!Body.Grounded && !attack.AllowedInAir) return;
 
+            bool isCombo = Data.LightCombo != null && Data.LightCombo.Contains(attack.Id);
+            if (isCombo) ComboStep = (ComboStep + 1) % Data.LightCombo.Count;
+
             bufferedAttack = null;
+            moveAnim = null;
             Attack = new AttackInstance(attack, this);
             Current = State.Attack;
             Body.Velocity.X += Facing * attack.Lunge;
@@ -204,7 +337,16 @@ namespace SoulRelease.Player
             Run(input.MoveX, Attack.Data.MoveControl, dt);
 
             if (Attack.IsActiveOnFrame(Animator.Frame))
-                Attack.Resolve(Body.Feet, Facing, targets);
+            {
+                int hits = Attack.Resolve(Body.Feet, Facing, targets);
+                if (hits > 0 && Attack.Data.Pogo > 0f)
+                {
+                    // Down-air pogo: bounce off what you hit
+                    Body.Velocity.Y = -Attack.Data.Pogo;
+                    jumpCutDone = true;
+                    airDashesLeft = Data.AirDashes;
+                }
+            }
 
             bool canCancel = Animator.Progress >= Attack.Data.CancelAt;
             if (canCancel && input.DashPressed && dashCooldownTimer <= 0f && (Body.Grounded || airDashesLeft > 0))
@@ -227,6 +369,7 @@ namespace SoulRelease.Player
         {
             Attack = null;
             Current = State.Normal;
+            comboTimer = Data.ComboWindow; // a press soon after continues the chain
         }
 
         private void StartDash(float moveX)
@@ -234,6 +377,7 @@ namespace SoulRelease.Player
             if (moveX != 0f) Facing = moveX > 0 ? 1 : -1;
             if (!Body.Grounded) airDashesLeft--;
             Current = State.Dash;
+            moveAnim = null;
             dashTimer = Data.DashTime;
             dashCooldownTimer = Data.DashCooldown;
             Body.Velocity = new Vector2(Facing * Data.DashSpeed, 0f);
@@ -267,13 +411,54 @@ namespace SoulRelease.Player
 
         // ------------------------------------------------------------------ animation
 
-        private void UpdateAnimation()
+        private void PlayMove(string name)
         {
-            if (Current != State.Normal) return; // attack/dash/hurt chose their own animation
+            if (!sprites.Has(name)) { moveAnim = null; return; }
+            moveAnim = name;
+            Animator.Play(sprites.Get(name), restart: true);
+        }
 
-            if (!Body.Grounded)
-                Animator.Play(sprites.Get(Body.Velocity.Y < 0f ? "jump" : "fall"));
-            else if (MathF.Abs(Body.Velocity.X) > 10f)
+        private void UpdateAnimation(GameInput input)
+        {
+            if (Current != State.Normal) { moveAnim = null; return; } // attack/dash/hurt/wall chose their own
+
+            bool grounded = Body.Grounded;
+            float speedX = MathF.Abs(Body.Velocity.X);
+            bool wantsMove = input.MoveX != 0f && landStunTimer <= 0f;
+
+            // A one-shot movement animation keeps playing until it ends or something more important happens
+            if (moveAnim != null)
+            {
+                bool airMove = moveAnim is "jump" or "jumpRun" or "wallJump";
+                bool interrupted = airMove
+                    ? grounded || Body.Velocity.Y > -60f                     // reached the apex or landed
+                    : !grounded                                              // ground moves end when leaving the ground
+                      || (moveAnim is "land" or "runStop") && wantsMove      // moving cancels a landing/skid
+                      || moveAnim == "runStart" && !wantsMove;
+                if (airMove && !grounded && Animator.Finished && Body.Velocity.Y < -60f) return; // hold last rising frame
+                if (!interrupted && !Animator.Finished) return;
+                if (moveAnim == "turn") drawFacing = 0;
+                moveAnim = null;
+            }
+
+            string previous = Animator.Current?.Name;
+            if (!grounded)
+            {
+                if (Body.Velocity.Y < -60f) Animator.Play(sprites.Get(jumpedFromRun && sprites.Has("jumpRun") ? "jumpRun" : "jump"));
+                else if (Body.Velocity.Y < 90f && sprites.Has("apex")) Animator.Play(sprites.Get("apex"));
+                else Animator.Play(sprites.Get("fall"));
+                return;
+            }
+
+            if (wantsMove && speedX > 10f)
+            {
+                // Starting from standing: a short push-off before the run loop
+                if (previous is "idle" or "land" or "runStop" && sprites.Has("runStart")) { PlayMove("runStart"); return; }
+                Animator.Play(sprites.Get("run"));
+            }
+            else if (speedX > 90f && previous == "run" && sprites.Has("runStop"))
+                PlayMove("runStop"); // let go while running: skid to a stop
+            else if (speedX > 10f && previous == "run")
                 Animator.Play(sprites.Get("run"));
             else
                 Animator.Play(sprites.Get("idle"));
@@ -284,7 +469,8 @@ namespace SoulRelease.Player
             // Blink while invulnerable after a hit
             if (invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0) return;
             var tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
-            r.DrawSprite(Animator, Body.Feet, Facing, tint);
+            int facing = moveAnim == "turn" && drawFacing != 0 ? drawFacing : Facing;
+            r.DrawSprite(Animator, Body.Feet, facing, tint);
         }
 
         private static float Approach(float value, float target, float maxDelta)

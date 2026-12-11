@@ -13,6 +13,8 @@ namespace SoulRelease.Game
 
         public float MoveX { get; private set; }
         public bool DownHeld { get; private set; }
+        /// <summary>Aim up (up-slash). W / Up arrow / stick up; jumping is Space / K / A.</summary>
+        public bool UpHeld { get; private set; }
         public bool JumpPressed { get; private set; }
         public bool JumpHeld { get; private set; }
         public bool LightAttackPressed { get; private set; }
@@ -41,8 +43,9 @@ namespace SoulRelease.Game
             if (Down(Keys.D) || Down(Keys.Right)) x += 1f;
 
             bool down = Down(Keys.S) || Down(Keys.Down);
-            bool jumpPressed = Pressed(Keys.Space) || Pressed(Keys.W) || Pressed(Keys.Up) || Pressed(Keys.K);
-            bool jumpHeld = Down(Keys.Space) || Down(Keys.W) || Down(Keys.Up) || Down(Keys.K);
+            bool up = Down(Keys.W) || Down(Keys.Up);
+            bool jumpPressed = Pressed(Keys.Space) || Pressed(Keys.K);
+            bool jumpHeld = Down(Keys.Space) || Down(Keys.K);
             bool light = Pressed(Keys.J) || input.IsMouseButtonPressed(MouseButton.Left);
             bool heavy = Pressed(Keys.I) || input.IsMouseButtonPressed(MouseButton.Right);
             bool dash = Pressed(Keys.L) || Pressed(Keys.LeftShift) || Pressed(Keys.RightShift);
@@ -54,6 +57,7 @@ namespace SoulRelease.Game
                 var state = pad.State;
                 if (MathF.Abs(state.LeftThumb.X) > 0.3f) x = MathF.Sign(state.LeftThumb.X);
                 if (state.LeftThumb.Y < -0.5f) down = true;
+                if (state.LeftThumb.Y > 0.5f || (state.Buttons & GamePadButton.PadUp) != 0) up = true;
                 if ((state.Buttons & GamePadButton.PadLeft) != 0) x = -1f;
                 if ((state.Buttons & GamePadButton.PadRight) != 0) x = 1f;
                 if ((state.Buttons & GamePadButton.PadDown) != 0) down = true;
@@ -67,6 +71,7 @@ namespace SoulRelease.Game
 
             MoveX = x;
             DownHeld = down;
+            UpHeld = up;
             JumpPressed = jumpPressed;
             JumpHeld = jumpHeld;
             LightAttackPressed = light;
@@ -92,9 +97,9 @@ namespace SoulRelease.Game
         }
 
         /// <summary>Replaces this frame's gameplay actions (used by the --autoplay test run).</summary>
-        public void Override(float moveX, bool jumpPressed, bool jumpHeld, bool down, bool light, bool heavy, bool dash, bool soul = false)
+        public void Override(float moveX, bool jumpPressed, bool jumpHeld, bool down, bool light, bool heavy, bool dash, bool soul = false, bool up = false)
         {
-            MoveX = moveX; JumpPressed = jumpPressed; JumpHeld = jumpHeld; DownHeld = down;
+            UpHeld = up; MoveX = moveX; JumpPressed = jumpPressed; JumpHeld = jumpHeld; DownHeld = down;
             LightAttackPressed = light; HeavyAttackPressed = heavy; DashPressed = dash; SoulPressed = soul;
         }
 

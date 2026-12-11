@@ -46,6 +46,7 @@ namespace SoulRelease.Game
         private float deathTimer;
 
         private AutoPlay autoPlay;
+        private MoveTest moveTest;
 
         public SoulGame(string[] args)
         {
@@ -80,6 +81,7 @@ namespace SoulRelease.Game
             int wi = Array.IndexOf(args, "--wave");
             if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int sw)) startWave = Math.Max(1, sw);
             StartRun();
+            if (args.Contains("--moves")) moveTest = new MoveTest(this);
 
             if (args.Contains("--check-upgrades"))
             {
@@ -156,6 +158,7 @@ namespace SoulRelease.Game
             base.Update(gameTime);
             input.Update();
             autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
+            moveTest?.Apply(input, (float)gameTime.Elapsed.TotalSeconds);
 
             if (input.QuitPressed) { Exit(); return; }
             if (input.DebugTogglePressed) debugDraw = !debugDraw;
@@ -179,7 +182,7 @@ namespace SoulRelease.Game
             EnemyActor.Separate(enemies, dt);
             enemies.RemoveAll(e => e.Remove);
 
-            if (player.Alive)
+            if (player.Alive && moveTest == null)
             {
                 foreach (var s in waves.Update(dt, enemies.Count(e => e.Alive), player.Body.Feet))
                 {
@@ -206,6 +209,7 @@ namespace SoulRelease.Game
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
             autoPlay?.AfterPresent((float)gameTime.Total.TotalSeconds);
+            moveTest?.AfterDraw();
 
             if (args.Contains("--grab-window") && gameTime.Total.TotalSeconds > 2 && !grabbed)
             {
@@ -344,7 +348,7 @@ namespace SoulRelease.Game
                 renderer.Text(small, (PixelRenderer.Width - PixelRenderer.TextWidth(small, 2)) / 2, 150, new Color(170, 150, 140), 2);
             }
 
-            renderer.Text("A/D MOVE  SPACE JUMP  S+SPACE DROP  J SLASH  I HEAVY  SHIFT DASH  E SOUL  F1 HITBOXES  R RESTART",
+            renderer.Text("A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  F1 HITBOXES  R RESTART",
                 22, PixelRenderer.Height - 7, new Color(110, 100, 100));
 
             DrawUpgradeChoice();
@@ -442,6 +446,86 @@ namespace SoulRelease.Game
         }
 
         // ------------------------------------------------------------------ automated test run
+
+        /// <summary>
+        /// Run with --moves: plays a fixed script of moves (run, stop, turn, jump, combo, up/air/down-air,
+        /// wall slide/jump, dash) next to a training dummy, saves a canvas shot the first time each hero
+        /// animation shows (moves_&lt;anim&gt;.png + moves_trace.txt with the hero's feet) and quits.
+        /// </summary>
+        private sealed class MoveTest
+        {
+            private readonly SoulGame game;
+            private readonly HashSet<string> shot = new();
+            private readonly System.Text.StringBuilder trace = new();
+            private string lastAnim;
+            private float animSince;
+            private float time;
+
+            public MoveTest(SoulGame game)
+            {
+                this.game = game;
+                var file = GameData.Load<EnemyDataFile>("data/enemies.json");
+                var dummy = file.Enemies.First(e => e.Id == "ghoul");
+                dummy.Brain = "dummy"; dummy.MaxHealth = 9999;
+                game.SpawnEnemy(dummy, game.player.Body.Feet + new Vector2(70, 0));
+            }
+
+            public void Apply(GameInput input, float dt)
+            {
+                time += dt;
+                float t = time;
+                bool In(float a, float b) => t >= a && t < b;
+                bool At(float a) => t >= a && t - dt < a;
+                float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+
+                if (In(0.6f, 1.2f)) move = 1f;                       // run start, run
+                if (In(1.6f, 1.75f)) move = 1f;                      // run again...
+                if (In(1.75f, 2.0f)) move = -1f;                     // ...then reverse: turn
+                if (At(2.6f)) jp = true; if (In(2.6f, 3.0f)) jh = true; // jump, apex, fall, land
+                if (At(3.8f) || At(4.05f) || At(4.3f)) light = true; // 3-hit combo
+                if (In(5.3f, 5.4f)) { up = true; light = At(5.3f); } // up-slash
+                if (At(6.0f)) jp = true; if (In(6.0f, 6.4f)) jh = true;
+                if (At(6.2f)) light = true;                          // air slash
+                if (At(7.0f)) jp = true; if (In(7.0f, 7.4f)) jh = true;
+                if (In(7.3f, 7.4f)) { down = true; light = At(7.3f); } // down-air
+                if (In(8.0f, 12.0f)) move = -1f;                     // run to the left wall...
+                if (At(11.0f)) jp = true; if (In(11.0f, 11.35f)) jh = true; // ...jump into it and slide
+                if (At(11.85f)) jp = true; if (In(11.85f, 12.1f)) jh = true; // wall jump
+                if (At(12.9f)) dash = true;
+                if (At(13.3f) || At(13.45f) || At(13.6f)) light = true; // mashed combo
+                if (At(14.4f)) { jp = true; } if (In(14.4f, 14.8f)) jh = true;
+                input.Override(move, jp, jh, down, light, false, dash, false, up);
+
+                var p = game.player;
+                string anim = p.Animator.Current?.Name ?? "?";
+                if (anim != lastAnim)
+                {
+                    trace.AppendLine($"{t:0.00} {anim,-10} state {p.Current} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} vel {p.Body.Velocity.X:0},{p.Body.Velocity.Y:0} grounded {p.Body.Grounded} combo {p.ComboStep}");
+                    lastAnim = anim; animSince = 0f;
+                }
+                animSince += dt;
+            }
+
+            public void AfterDraw()
+            {
+                var p = game.player;
+                string anim = p.Animator.Current?.Name ?? "?";
+                string dir = AppContext.BaseDirectory;
+                // Shoot each animation once, a little into it (mid-swing for attacks)
+                float wait = p.Animator.Current != null ? MathF.Min(p.Animator.Current.Duration * 0.45f, 0.2f) : 0.1f;
+                if (anim == lastAnim && !shot.Contains(anim) && animSince >= wait)
+                {
+                    shot.Add(anim);
+                    game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
+                    trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
+                }
+                if (time > 15.5f)
+                {
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
+                    game.Exit();
+                }
+            }
+        }
 
         /// <summary>
         /// Run with --autoplay: a simple bot fights for a while, then stops so the hero dies.
