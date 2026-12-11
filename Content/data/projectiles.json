@@ -1,0 +1,20 @@
+// Projectiles. Sprites flying right; the game rotates them toward where they fly.
+{
+  "projectiles": [
+    {
+      "id": "bone_bolt",
+      "sprites": {
+        "pivot": [20, 8],
+        "animations": {
+          "fly": { "sheet": "effects/stride-bone-caster-bolt.png", "frameSize": [35, 17], "count": 8, "fps": 12, "loop": true }
+        }
+      },
+      "speed": 170,
+      "damage": 1,
+      "knockback": 110,
+      "lifetime": 3.5,
+      "size": [10, 8],
+      "homing": 25
+    }
+  ]
+}

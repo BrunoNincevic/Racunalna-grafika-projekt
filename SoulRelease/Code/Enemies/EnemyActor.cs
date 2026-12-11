@@ -1,19 +1,30 @@
 using System;
+using System.Collections.Generic;
 using SoulRelease.Combat;
 using SoulRelease.Data;
 using SoulRelease.Game;
 using SoulRelease.Physics2D;
+using SoulRelease.Player;
 using SoulRelease.Presentation;
 using Stride.Core.Mathematics;
 
 namespace SoulRelease.Enemies
 {
+    /// <summary>What every enemy can see and use each frame.</summary>
+    public sealed class EnemyContext
+    {
+        public TileMap Map;
+        public PlayerController Player;
+        public ProjectileSystem Projectiles;
+    }
+
     /// <summary>
     /// One enemy. Its numbers, art and attack come from Content/data/enemies.json, and its behaviour
     /// is picked by the "brain" field:
     ///   "dummy"  - stands still and takes hits (training target)
-    ///   "chaser" - the Ghoul: runs at the player, jumps up and drops down platforms, bites when close
-    /// Wraith, Husk Brute and Bone Caster brains come in milestone 3.
+    ///   "chaser" - Ghoul, Husk Brute: runs at the player, jumps up / drops down platforms, melee attack
+    ///   "flier"  - Wraith: floats to a spot near the player, then swoops through them
+    ///   "caster" - Bone Caster: keeps its distance and fires projectiles
     /// </summary>
     public sealed class EnemyActor : IHittable
     {
@@ -25,6 +36,7 @@ namespace SoulRelease.Enemies
         public State Current { get; private set; } = State.Spawning;
         public int Facing { get; set; } = -1;
         public int Health { get; private set; }
+        public int MaxHealth { get; }
         public AttackInstance Attack { get; private set; }
 
         /// <summary>True once the corpse has faded: the game removes the enemy.</summary>
@@ -36,18 +48,20 @@ namespace SoulRelease.Enemies
         private float jumpCooldown;
         private float flashTimer;
         private float bobTime;
-        private readonly float homeY;
+        private bool fired;
+        private Vector2 swoopDir;
 
-        public EnemyActor(EnemyData data, SpriteSet sprites, Vector2 spawnFeet)
+        public EnemyActor(EnemyData data, SpriteSet sprites, Vector2 spawnFeet, float healthMultiplier = 1f)
         {
             Data = data;
             this.sprites = sprites;
             Body = new Body2D(data.Body.W, data.Body.H) { Flying = data.Flying };
             Body.Feet = spawnFeet - new Vector2(0, data.HoverHeight);
-            homeY = Body.Feet.Y;
-            Health = data.MaxHealth;
+            MaxHealth = Math.Max(1, (int)MathF.Round(data.MaxHealth * healthMultiplier));
+            Health = MaxHealth;
             timer = data.SpawnTime;
             attackCooldown = data.AttackCooldown * 0.5f;
+            bobTime = spawnFeet.X; // desync bobbing between fliers
             Animator.Play(sprites.Get("idle"), restart: true);
         }
 
@@ -59,38 +73,41 @@ namespace SoulRelease.Enemies
         {
             Health -= hit.Damage;
             flashTimer = 0.12f;
-            Body.Velocity = knockback * Data.KnockbackScale;
-            Attack = null;
-            if (hit.Attacker is Player.PlayerController p) Facing = p.Body.Feet.X < Body.Feet.X ? -1 : 1;
+            Body.Velocity += knockback * Data.KnockbackScale;
+            if (hit.Attacker is PlayerController p && Current != State.Attack) Facing = p.Body.Feet.X < Body.Feet.X ? -1 : 1;
 
             if (Health <= 0)
             {
                 Current = State.Dead;
+                Attack = null;
                 timer = 0f;
+                Body.Flying = false; // fliers drop to the ground when they die
                 Animator.Play(sprites.Get("death"), restart: true);
                 GameEvents.RaiseEnemyDied(this);
             }
-            else if (Data.KnockbackScale > 0.4f || hit.Damage >= 3)
+            else if (!Data.Boss && (Data.KnockbackScale > 0.4f || hit.Damage >= 3))
             {
-                // Light enemies flinch; heavy ones only flinch from heavy blows.
+                // Light enemies flinch; heavy ones only flinch from heavy blows (and keep swinging otherwise).
                 Current = State.Hurt;
+                Attack = null;
                 Animator.Play(sprites.Get("hurt"), restart: true);
             }
         }
 
-        public void Update(TileMap map, Player.PlayerController player, float dt)
+        public void Update(EnemyContext ctx, float dt)
         {
             if (dt <= 0f) return;
             flashTimer -= dt;
             attackCooldown -= dt;
             jumpCooldown -= dt;
+            var player = ctx.Player;
 
             float moveX = 0f;
             switch (Current)
             {
                 case State.Spawning:
                     timer -= dt;
-                    if (timer <= 0f) Current = Data.Brain == "chaser" ? State.Chase : State.Idle;
+                    if (timer <= 0f) Current = Data.Brain == "dummy" ? State.Idle : State.Chase;
                     break;
 
                 case State.Idle:
@@ -99,22 +116,20 @@ namespace SoulRelease.Enemies
                     break;
 
                 case State.Chase:
-                    moveX = UpdateChase(player);
-                    break;
-
-                case State.Attack:
-                    if (Attack != null && Attack.IsActiveOnFrame(Animator.Frame))
-                        Attack.Resolve(Body.Feet, Facing, new IHittable[] { player });
-                    if (Animator.Finished)
+                    switch (Data.Brain)
                     {
-                        Attack = null;
-                        attackCooldown = Data.AttackCooldown;
-                        Current = State.Chase;
+                        case "flier": UpdateFlier(player, dt); break;
+                        case "caster": moveX = UpdateCaster(player); break;
+                        default: moveX = UpdateChaser(player); break;
                     }
                     break;
 
+                case State.Attack:
+                    UpdateAttack(ctx);
+                    break;
+
                 case State.Hurt:
-                    if (Animator.Finished) Current = Data.Brain == "chaser" ? State.Chase : State.Idle;
+                    if (Animator.Finished) Current = Data.Brain == "dummy" ? State.Idle : State.Chase;
                     break;
 
                 case State.Dead:
@@ -123,17 +138,15 @@ namespace SoulRelease.Enemies
                     break;
             }
 
-            Move(map, moveX, dt);
+            Move(ctx.Map, moveX, dt);
             Animator.Update(dt);
         }
 
-        private float UpdateChase(Player.PlayerController player)
+        // ------------------------------------------------------------------ brains
+
+        private float UpdateChaser(PlayerController player)
         {
-            if (!player.Alive)
-            {
-                Animator.Play(sprites.Get("idle"));
-                return 0f;
-            }
+            if (!player.Alive) { Animator.Play(sprites.Get("idle")); return 0f; }
 
             float dx = player.Body.Feet.X - Body.Feet.X;
             float dy = player.Body.Feet.Y - Body.Feet.Y; // > 0: player is below
@@ -142,10 +155,8 @@ namespace SoulRelease.Enemies
             bool sameLevel = MathF.Abs(dy) < 24f;
             if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Body.Grounded && Data.Attack != null)
             {
-                Current = State.Attack;
-                Attack = new AttackInstance(Data.Attack, this);
+                StartAttack();
                 Body.Velocity.X = Facing * Data.Attack.Lunge;
-                Animator.Play(sprites.Get(Data.Attack.Anim), restart: true);
                 return 0f;
             }
 
@@ -155,7 +166,7 @@ namespace SoulRelease.Enemies
             {
                 bool playerAbove = dy < -40f && MathF.Abs(dx) < 110f;
                 bool blocked = Body.WallContact != 0 && moveX != 0f;
-                if (playerAbove || blocked)
+                if (Data.CanJump && (playerAbove || blocked))
                 {
                     Body.Velocity.Y = -Data.JumpVelocity;
                     jumpCooldown = 0.6f;
@@ -171,19 +182,112 @@ namespace SoulRelease.Enemies
             return moveX;
         }
 
+        /// <summary>Wraith: drift to a hover spot beside the player, then swoop straight through them.</summary>
+        private void UpdateFlier(PlayerController player, float dt)
+        {
+            Animator.Play(sprites.Get("idle"));
+            if (!player.Alive) { Body.Velocity *= MathF.Pow(0.1f, dt); return; }
+
+            var target = player.Body.Box.Center;
+            float side = Body.Feet.X < target.X ? -1f : 1f; // stay on the side we're already on
+            var hover = target + new Vector2(side * Data.HoverOffset[0], Data.HoverOffset[1]);
+            var center = Body.Box.Center;
+            var toHover = hover - center;
+
+            var desired = toHover;
+            if (desired.Length() > 1f) { desired.Normalize(); desired *= Data.MoveSpeed * MathF.Min(1f, toHover.Length() / 30f); }
+            desired.Y += MathF.Sin(bobTime * 2.4f) * 14f;
+            Body.Velocity = Approach(Body.Velocity, desired, Data.Accel * dt);
+            Facing = target.X < center.X ? -1 : 1;
+
+            if (attackCooldown <= 0f && toHover.Length() < 18f && Data.Attack != null)
+            {
+                swoopDir = target - center;
+                swoopDir.Normalize();
+                StartAttack();
+                Body.Velocity = Vector2.Zero; // brief wind-up, the lunge comes on the active frames
+            }
+        }
+
+        /// <summary>Bone Caster: walk to stay at a comfortable range, then fire a bolt.</summary>
+        private float UpdateCaster(PlayerController player)
+        {
+            if (!player.Alive) { Animator.Play(sprites.Get("idle")); return 0f; }
+            float dx = player.Body.Feet.X - Body.Feet.X;
+            float dist = MathF.Abs(dx);
+            Facing = dx < 0 ? -1 : 1;
+
+            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null)
+            {
+                StartAttack();
+                return 0f;
+            }
+
+            float moveX = 0f;
+            if (dist < Data.KeepDistance[0]) moveX = -MathF.Sign(dx);       // too close: back off
+            else if (dist > Data.KeepDistance[1]) moveX = MathF.Sign(dx);   // too far: approach
+            if (moveX != 0f && Body.WallContact == MathF.Sign(moveX)) moveX = 0f; // cornered
+
+            if (Body.Grounded && Body.OnOneWay && player.Body.Feet.Y - Body.Feet.Y > 60f && jumpCooldown <= 0f)
+            {
+                Body.DropThroughTimer = 0.25f;
+                jumpCooldown = 1.5f;
+            }
+
+            Animator.Play(sprites.Get(moveX != 0f ? "walk" : "idle"));
+            return moveX;
+        }
+
+        private void StartAttack()
+        {
+            Current = State.Attack;
+            Attack = new AttackInstance(Data.Attack, this);
+            fired = false;
+            Animator.Play(sprites.Get(Data.Attack.Anim), restart: true);
+        }
+
+        private void UpdateAttack(EnemyContext ctx)
+        {
+            if (Attack == null) { Current = State.Chase; return; }
+            var a = Attack.Data;
+            bool active = Attack.IsActiveOnFrame(Animator.Frame);
+
+            if (Data.Brain == "flier" && active) Body.Velocity = swoopDir * a.Lunge;
+
+            if (!string.IsNullOrEmpty(a.Projectile))
+            {
+                if (!fired && Animator.Frame >= a.FireFrame)
+                {
+                    fired = true;
+                    var muzzle = Body.Feet + new Vector2(Facing * a.Muzzle[0], a.Muzzle[1]);
+                    ctx.Projectiles.Fire(a.Projectile, muzzle, ctx.Player.Body.Box.Center - muzzle, this);
+                }
+            }
+            else if (active && a.Hitbox != null)
+            {
+                Attack.Resolve(Body.Feet, Facing, new IHittable[] { ctx.Player });
+            }
+
+            if (Animator.Finished)
+            {
+                Attack = null;
+                attackCooldown = Data.AttackCooldown;
+                Current = State.Chase;
+            }
+        }
+
+        // ------------------------------------------------------------------ movement
+
         private void Move(TileMap map, float moveX, float dt)
         {
-            if (Data.Flying)
+            if (Body.Flying)
             {
                 bobTime += dt;
-                Body.Velocity *= MathF.Pow(0.02f, dt); // knockback fades out in the air
-                float targetY = homeY + MathF.Sin(bobTime * 2.2f) * 4f;
-                Body.Velocity.Y += (targetY - Body.Feet.Y) * 60f * dt;
+                if (Current != State.Chase && Current != State.Attack) Body.Velocity *= MathF.Pow(0.02f, dt); // knockback fades
             }
             else
             {
-                bool controlled = Current == State.Chase;
-                if (controlled)
+                if (Current == State.Chase)
                 {
                     float target = moveX * Data.MoveSpeed;
                     float accel = Body.Grounded ? Data.Accel : Data.Accel * 0.5f;
@@ -199,13 +303,13 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>Keeps enemies from stacking on one spot.</summary>
-        public static void Separate(System.Collections.Generic.List<EnemyActor> list, float dt)
+        public static void Separate(List<EnemyActor> list, float dt)
         {
             for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
             {
                 var a = list[i]; var b = list[j];
-                if (!a.Alive || !b.Alive) continue;
+                if (!a.Alive || !b.Alive || a.Body.Flying != b.Body.Flying) continue;
                 float dx = b.Body.Feet.X - a.Body.Feet.X;
                 float minGap = (a.Body.Width + b.Body.Width) * 0.45f;
                 if (MathF.Abs(dx) >= minGap || MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
@@ -215,6 +319,8 @@ namespace SoulRelease.Enemies
                 b.Body.Feet.X += push;
             }
         }
+
+        // ------------------------------------------------------------------ drawing
 
         public void Draw(PixelRenderer r)
         {
@@ -233,15 +339,15 @@ namespace SoulRelease.Enemies
                 byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / 0.5f, 0f, 1f));
                 tint = new Color(a, a, a, a);
             }
-            r.DrawSprite(Animator.Current, Animator.Texture, Body.Feet, Facing, tint);
+            r.DrawSprite(Animator, Body.Feet, Facing, tint);
 
-            // Health bar once damaged
-            if (Alive && Health < Data.MaxHealth)
+            // Small health bar once damaged (bosses use the big bar at the top instead)
+            if (Alive && Health < MaxHealth && !Data.Boss)
             {
                 var box = Hurtbox;
                 float w = 18f, x = box.Center.X - w / 2, y = box.Top - 6;
                 r.FillRect(x - 1, y - 1, w + 2, 4, new Color(10, 8, 12));
-                r.FillRect(x, y, w * Health / Data.MaxHealth, 2, new Color(170, 40, 40));
+                r.FillRect(x, y, w * Health / MaxHealth, 2, new Color(170, 40, 40));
             }
         }
 
@@ -249,6 +355,13 @@ namespace SoulRelease.Enemies
         {
             if (value < target) return MathF.Min(value + maxDelta, target);
             return MathF.Max(value - maxDelta, target);
+        }
+
+        private static Vector2 Approach(Vector2 value, Vector2 target, float maxDelta)
+        {
+            var d = target - value;
+            float len = d.Length();
+            return len <= maxDelta || len == 0f ? target : value + d / len * maxDelta;
         }
     }
 }

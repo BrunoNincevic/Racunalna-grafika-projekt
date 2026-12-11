@@ -32,7 +32,10 @@ namespace SoulRelease.Game
         private readonly List<EnemyActor> enemies = new();
         private bool debugDraw;
         private EnemyDataFile enemyFile;
-        private PracticeSpawner spawner;
+        private WaveDirector waves;
+        private ProjectileSystem projectiles;
+        private readonly EnemyContext enemyContext = new();
+        private int startWave = 1;
         private int kills;
         private float deathTimer;
 
@@ -68,6 +71,8 @@ namespace SoulRelease.Game
             arenaArt = new ArenaArt(GraphicsDevice);
 
             if (args.Contains("--autoplay")) autoPlay = new AutoPlay(this);
+            int wi = Array.IndexOf(args, "--wave");
+            if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int sw)) startWave = Math.Max(1, sw);
             StartRun();
         }
 
@@ -88,7 +93,13 @@ namespace SoulRelease.Game
                 var data = enemyFile.Enemies.FirstOrDefault(e => e.Marker == id.ToString());
                 if (data != null) SpawnEnemy(data, feet);
             }
-            spawner = new PracticeSpawner(GameData.Load<PracticeSpawnerData>("data/spawner.json"), map);
+            projectiles = new ProjectileSystem(GameData.Load<ProjectileDataFile>("data/projectiles.json"), library);
+            waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
+                id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false);
+            for (int w = 1; w < startWave; w++) waves.SkipWave();
+            enemyContext.Map = map;
+            enemyContext.Player = player;
+            enemyContext.Projectiles = projectiles;
             kills = 0;
             deathTimer = 0f;
             ScreenShake.Reset();
@@ -102,9 +113,9 @@ namespace SoulRelease.Game
             };
         }
 
-        private void SpawnEnemy(EnemyData data, Vector2 feet)
+        private void SpawnEnemy(EnemyData data, Vector2 feet, float healthMultiplier = 1f)
         {
-            enemies.Add(new EnemyActor(data, library.LoadSet(data.Sprites), feet));
+            enemies.Add(new EnemyActor(data, library.LoadSet(data.Sprites), feet, healthMultiplier));
         }
 
         protected override void Update(GameTime gameTime)
@@ -126,17 +137,21 @@ namespace SoulRelease.Game
             float dt = GameClock.Delta;
 
             ScreenShake.Update(GameClock.RawDelta);
+            if (args.Contains("--god")) player.Heal(99); // testing only
 
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
-            foreach (var e in enemies) e.Update(map, player, dt);
+            foreach (var e in enemies) e.Update(enemyContext, dt);
+            projectiles.Update(map, player, player.Body.Box.Center, dt);
             EnemyActor.Separate(enemies, dt);
             enemies.RemoveAll(e => e.Remove);
 
             if (player.Alive)
             {
-                var spawnAt = spawner.Update(dt, enemies.Count(e => e.Alive), kills, player.Body.Feet);
-                var data = enemyFile.Enemies.FirstOrDefault(e => e.Id == spawner.EnemyId);
-                if (spawnAt.HasValue && data != null) SpawnEnemy(data, spawnAt.Value);
+                foreach (var s in waves.Update(dt, enemies.Count(e => e.Alive), player.Body.Feet))
+                {
+                    var data = enemyFile.Enemies.FirstOrDefault(e => e.Id == s.EnemyId);
+                    if (data != null) SpawnEnemy(data, s.Feet, s.HealthMultiplier);
+                }
             }
             else deathTimer += dt;
         }
@@ -149,6 +164,7 @@ namespace SoulRelease.Game
             arenaArt.Draw(renderer, map);
             foreach (var e in enemies) e.Draw(renderer);
             player.Draw(renderer);
+            projectiles.Draw(renderer);
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
             renderer.EndCanvas();
@@ -176,6 +192,44 @@ namespace SoulRelease.Game
             string k = $"SLAIN {kills}";
             renderer.Text(k, PixelRenderer.Width - 22 - PixelRenderer.TextWidth(k, 2), 8, new Color(214, 180, 110), 2);
 
+            var gold = new Color(214, 180, 110);
+            string w = waves.Endless ? $"WAVE {waves.Wave}  ENDLESS" : $"WAVE {waves.Wave} / {waves.TotalWaves}";
+            renderer.Text(w, (PixelRenderer.Width - PixelRenderer.TextWidth(w, 2)) / 2, 8, gold, 2);
+
+            // Boss health bar
+            var boss = enemies.FirstOrDefault(e => e.Data.Boss && e.Alive && e.CanBeHit);
+            if (boss != null)
+            {
+                float bw = 300, bx = (PixelRenderer.Width - bw) / 2, by = 26;
+                renderer.FillRect(bx - 2, by - 2, bw + 4, 8, new Color(10, 8, 12));
+                renderer.FillRect(bx, by, bw * Math.Max(0, boss.Health) / boss.MaxHealth, 4, new Color(170, 40, 40));
+                renderer.Text(boss.Data.Name, (PixelRenderer.Width - PixelRenderer.TextWidth(boss.Data.Name)) / 2, by + 8, new Color(200, 160, 150));
+            }
+
+            // Wave banners
+            string big = null, small = null;
+            switch (waves.Current)
+            {
+                case WaveDirector.Phase.Banner:
+                    big = $"WAVE {waves.Wave}";
+                    small = waves.IsBossWave ? "THE HUSK ELDER AWAKENS" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
+                    break;
+                case WaveDirector.Phase.Cleared:
+                    big = "WAVE CLEARED";
+                    small = "BREATHE";
+                    break;
+                case WaveDirector.Phase.Victory:
+                    big = "THE GRAVEYARD FALLS SILENT";
+                    small = $"ALL {waves.TotalWaves} WAVES SURVIVED   -   NOW THE ENDLESS NIGHT";
+                    break;
+            }
+            if (big != null && player.Alive)
+            {
+                int size = big.Length > 14 ? 3 : 5;
+                renderer.Text(big, (PixelRenderer.Width - PixelRenderer.TextWidth(big, size)) / 2, 110, waves.IsBossWave && waves.Current == WaveDirector.Phase.Banner ? new Color(190, 50, 50) : gold, size);
+                renderer.Text(small, (PixelRenderer.Width - PixelRenderer.TextWidth(small, 2)) / 2, 150, new Color(170, 150, 140), 2);
+            }
+
             renderer.Text("A/D MOVE  SPACE JUMP  S+SPACE DROP  J SLASH  I HEAVY  SHIFT DASH  F1 HITBOXES  R RESTART",
                 22, PixelRenderer.Height - 7, new Color(110, 100, 100));
 
@@ -187,7 +241,7 @@ namespace SoulRelease.Game
                 {
                     const string died = "YOU DIED";
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
-                    string sub = $"SLAIN {kills}   -   PRESS R TO RISE AGAIN";
+                    string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   PRESS R TO RISE AGAIN";
                     renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
                 }
             }
@@ -249,9 +303,9 @@ namespace SoulRelease.Game
         private sealed class AutoPlay
         {
             private readonly SoulGame game;
-            private readonly float[] shots = { 2.5f, 5f, 8f, 11f, 14f };
+            private readonly float[] shots = { 3f, 6f, 9f, 12f, 15f, 20f, 25f, 30f };
             private int nextShot;
-            private bool deathShot;
+            private bool deathShot, boltShot;
             private int frame;
 
             public AutoPlay(SoulGame game) => this.game = game;
@@ -261,7 +315,8 @@ namespace SoulRelease.Game
                 frame++;
                 var p = game.player;
                 float move = 0f; bool jp = false, jh = false, light = false, heavy = false, dash = false;
-                if (t < 15f && p.Alive)
+                bool god = game.args.Contains("--god");
+                if ((t < 15f || god) && p.Alive)
                 {
                     var target = game.enemies.Where(e => e.CanBeHit)
                         .OrderBy(e => Vector2.Distance(e.Body.Feet, p.Body.Feet)).FirstOrDefault();
@@ -288,15 +343,21 @@ namespace SoulRelease.Game
                     game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, $"autoplay_{nextShot}.png"));
                     nextShot++;
                 }
+                if (!boltShot && game.projectiles.Active.Any(p => p.Age > 0.4f))
+                {
+                    game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, "autoplay_bolt.png"));
+                    boltShot = true;
+                }
                 if (!deathShot && game.deathTimer > 3f)
                 {
                     game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, "autoplay_death.png"));
                     deathShot = true;
                 }
-                if ((deathShot && nextShot >= shots.Length) || t > 60f)
+                bool god = game.args.Contains("--god");
+                if ((deathShot && nextShot >= shots.Length) || (god && nextShot >= shots.Length) || t > 60f)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "autoplay_result.txt"),
-                        $"time {t:0.0} kills {game.kills} health {game.player.Health} alive {game.player.Alive} enemies {game.enemies.Count}");
+                        $"time {t:0.0} wave {game.waves.Wave} {game.waves.Current} kills {game.kills} bolts {game.projectiles.TotalFired} health {game.player.Health} alive {game.player.Alive} enemies {game.enemies.Count}");
                     game.Exit();
                 }
             }

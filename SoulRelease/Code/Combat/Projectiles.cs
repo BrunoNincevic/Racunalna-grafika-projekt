@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using SoulRelease.Data;
+using SoulRelease.Game;
+using SoulRelease.Physics2D;
+using SoulRelease.Presentation;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Combat
+{
+    public sealed class Projectile
+    {
+        public ProjectileData Data;
+        public SpriteSet Sprites;
+        public Vector2 Position;
+        public Vector2 Velocity;
+        public object Owner;
+        public float Age;
+        public bool Dead;
+
+        public Aabb Box => new Aabb(Position.X - Data.Size[0] / 2, Position.Y - Data.Size[1] / 2, Data.Size[0], Data.Size[1]);
+    }
+
+    /// <summary>All flying projectiles (Bone Caster bolts for now). Definitions live in projectiles.json.</summary>
+    public sealed class ProjectileSystem
+    {
+        private readonly Dictionary<string, (ProjectileData Data, SpriteSet Sprites)> types = new();
+        public readonly List<Projectile> Active = new();
+        public int TotalFired { get; private set; }
+
+        public ProjectileSystem(ProjectileDataFile file, SpriteLibrary library)
+        {
+            foreach (var p in file.Projectiles) types[p.Id] = (p, library.LoadSet(p.Sprites));
+        }
+
+        public void Fire(string id, Vector2 from, Vector2 direction, object owner)
+        {
+            if (!types.TryGetValue(id, out var t)) return;
+            if (direction.LengthSquared() < 0.0001f) direction = Vector2.UnitX;
+            direction.Normalize();
+            TotalFired++;
+            Active.Add(new Projectile { Data = t.Data, Sprites = t.Sprites, Position = from, Velocity = direction * t.Data.Speed, Owner = owner });
+        }
+
+        public void Update(TileMap map, IHittable target, Vector2 targetCenter, float dt)
+        {
+            if (dt <= 0f) return;
+            foreach (var p in Active)
+            {
+                p.Age += dt;
+                if (p.Data.Homing > 0f)
+                {
+                    float want = MathF.Atan2(targetCenter.Y - p.Position.Y, targetCenter.X - p.Position.X);
+                    float have = MathF.Atan2(p.Velocity.Y, p.Velocity.X);
+                    float diff = MathF.IEEERemainder(want - have, MathF.PI * 2);
+                    float turn = Math.Clamp(diff, -1f, 1f) * MathUtil.DegreesToRadians(p.Data.Homing) * dt;
+                    float a = have + turn;
+                    p.Velocity = new Vector2(MathF.Cos(a), MathF.Sin(a)) * p.Data.Speed;
+                }
+                p.Position += p.Velocity * dt;
+
+                if (p.Age > p.Data.Lifetime) { p.Dead = true; continue; }
+                if (map.Get(TileMap.ToTile(p.Position.X), TileMap.ToTile(p.Position.Y)) == TileKind.Solid) { p.Dead = true; continue; }
+
+                if (target.CanBeHit && p.Box.Intersects(target.Hurtbox))
+                {
+                    var hit = new HitInfo(p.Owner, target, p.Data.Id, p.Data.Damage, p.Position);
+                    var push = p.Velocity; push.Normalize();
+                    target.TakeHit(hit, new Vector2(MathF.Sign(push.X) * p.Data.Knockback, -p.Data.Knockback * 0.35f));
+                    GameEvents.RaiseHit(hit);
+                    p.Dead = true;
+                }
+            }
+            Active.RemoveAll(p => p.Dead);
+        }
+
+        public void Clear() => Active.Clear();
+
+        public void Draw(PixelRenderer r)
+        {
+            foreach (var p in Active)
+            {
+                var anim = p.Sprites.Get("fly");
+                int frame = (int)(p.Age * anim.Fps) % anim.Frames.Length;
+                r.DrawRotated(anim, frame, p.Position, MathF.Atan2(p.Velocity.Y, p.Velocity.X), Color.White);
+            }
+        }
+    }
+}

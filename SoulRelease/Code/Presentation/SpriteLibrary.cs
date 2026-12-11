@@ -13,12 +13,20 @@ namespace SoulRelease.Presentation
     {
         public string Name;
         public Texture[] Frames;
+        /// <summary>Part of the texture for each frame (sprite sheets); null = the whole texture.</summary>
+        public RectangleF[] Sources;
         public float Fps;
+        /// <summary>Draw size multiplier (e.g. a bigger boss variant reusing normal art).</summary>
+        public float Scale = 1f;
+        public Color Tint = Color.White;
         public bool Loop;
         public Vector2 Pivot;
         public int Facing;
 
         public float Duration => Frames.Length / Fps;
+
+        public RectangleF SourceOf(int frame) =>
+            Sources != null ? Sources[frame] : new RectangleF(0, 0, Frames[frame].Width, Frames[frame].Height);
     }
 
     /// <summary>All animations of one character, by logical name.</summary>
@@ -56,9 +64,32 @@ namespace SoulRelease.Presentation
         public SpriteSet LoadSet(SpriteSetData data)
         {
             var set = new SpriteSet();
-            var root = GameData.PathOf(Path.Combine("sprites", data.Folder));
+            var root = GameData.PathOf(Path.Combine("sprites", data.Folder ?? ""));
             foreach (var (name, anim) in data.Animations)
             {
+                var pivot = anim.Pivot ?? data.Pivot;
+                var tint = data.Tint != null ? new Color((byte)data.Tint[0], (byte)data.Tint[1], (byte)data.Tint[2]) : Color.White;
+
+                if (!string.IsNullOrEmpty(anim.Sheet))
+                {
+                    // One PNG holding a grid of equal frames
+                    var tex = LoadTexture(GameData.PathOf(Path.Combine("sprites", anim.Sheet)));
+                    int fw = anim.FrameSize[0], fh = anim.FrameSize[1];
+                    int cols = Math.Max(1, tex.Width / fw);
+                    int count = anim.Count > 0 ? anim.Count : cols * Math.Max(1, tex.Height / fh);
+                    set.Anims[name] = new SpriteAnim
+                    {
+                        Name = name,
+                        Frames = Enumerable.Repeat(tex, count).ToArray(),
+                        Sources = Enumerable.Range(0, count).Select(i => new RectangleF(i % cols * fw, i / cols * fh, fw, fh)).ToArray(),
+                        Fps = anim.Fps, Loop = anim.Loop,
+                        Pivot = new Vector2(pivot[0], pivot[1]),
+                        Facing = data.Facing >= 0 ? 1 : -1,
+                        Scale = data.Scale, Tint = tint,
+                    };
+                    continue;
+                }
+
                 var dir = Path.Combine(root, anim.Folder);
                 var files = Directory.GetFiles(dir, "*.png").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
                 if (files.Count == 0) throw new FileNotFoundException($"No frames in {dir}");
@@ -66,7 +97,6 @@ namespace SoulRelease.Presentation
                 if (anim.HoldFrame is int hold) files = new List<string> { files[Math.Clamp(hold, 0, files.Count - 1)] };
                 else if (anim.SkipFirst && files.Count > 1) files.RemoveAt(0);
 
-                var pivot = anim.Pivot ?? data.Pivot;
                 set.Anims[name] = new SpriteAnim
                 {
                     Name = name,
@@ -75,6 +105,7 @@ namespace SoulRelease.Presentation
                     Loop = anim.Loop,
                     Pivot = new Vector2(pivot[0], pivot[1]),
                     Facing = data.Facing >= 0 ? 1 : -1,
+                    Scale = data.Scale, Tint = tint,
                 };
             }
             return set;

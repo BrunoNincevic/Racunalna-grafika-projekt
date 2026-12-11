@@ -49,6 +49,8 @@ namespace SoulRelease.Player
         }
 
         public Aabb Hurtbox => Body.Box;
+
+        public void Heal(int amount) { if (Alive) Health = Math.Min(Data.MaxHealth, Health + amount); }
         public bool CanBeHit => Alive && !Invulnerable;
 
         public void TakeHit(in HitInfo hit, Vector2 knockback)
@@ -255,7 +257,7 @@ namespace SoulRelease.Player
             // Blink while invulnerable after a hit
             if (invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0) return;
             var tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
-            r.DrawSprite(Animator.Current, Animator.Texture, Body.Feet, Facing, tint);
+            r.DrawSprite(Animator, Body.Feet, Facing, tint);
         }
 
         private static float Approach(float value, float target, float maxDelta)

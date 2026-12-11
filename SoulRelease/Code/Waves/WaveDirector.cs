@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SoulRelease.Physics2D;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Waves
+{
+    // ---------------------------------------------------------------- data (Content/data/waves.json)
+
+    public sealed class SpawnGroupData
+    {
+        public string Enemy { get; set; }
+        public int Count { get; set; } = 1;
+        /// <summary>Seconds after the wave starts before the first of this group appears.</summary>
+        public float Delay { get; set; }
+        /// <summary>Seconds between members of this group.</summary>
+        public float Interval { get; set; } = 1.5f;
+        /// <summary>Spawn marker letter; empty = "F" for fliers, "S" for walkers.</summary>
+        public string At { get; set; }
+    }
+
+    public sealed class WaveData
+    {
+        public bool Boss { get; set; }
+        /// <summary>Most enemies alive at once; the rest wait their turn.</summary>
+        public int MaxAlive { get; set; } = 6;
+        public List<SpawnGroupData> Spawns { get; set; } = new();
+    }
+
+    public sealed class EndlessData
+    {
+        /// <summary>After the last wave, cycle through the last this-many waves...</summary>
+        public int RepeatLast { get; set; } = 5;
+        /// <summary>...with this much more health and enemies per extra wave (0.1 = +10%).</summary>
+        public float HealthPerWave { get; set; } = 0.1f;
+        public float CountPerWave { get; set; } = 0.15f;
+    }
+
+    public sealed class WaveFileData
+    {
+        public float BannerTime { get; set; } = 2.2f;
+        public float BreakTime { get; set; } = 3f;
+        public List<WaveData> Waves { get; set; } = new();
+        public EndlessData Endless { get; set; } = new();
+    }
+
+    // ---------------------------------------------------------------- runtime
+
+    /// <summary>
+    /// Runs the waves: announces a wave, spawns its groups on schedule, waits until every enemy is dead,
+    /// takes a short break (upgrade picks go here in milestone 5), then starts the next.
+    /// After the last wave it continues forever with tougher repeats (endless mode).
+    /// The director only decides WHAT spawns WHERE and WHEN; the game creates the enemies.
+    /// </summary>
+    public sealed class WaveDirector
+    {
+        public enum Phase { Banner, Fighting, Cleared, Victory }
+
+        public readonly struct SpawnRequest
+        {
+            public readonly string EnemyId; public readonly Vector2 Feet; public readonly float HealthMultiplier;
+            public SpawnRequest(string id, Vector2 feet, float hp) { EnemyId = id; Feet = feet; HealthMultiplier = hp; }
+        }
+
+        private sealed class Pending { public string Enemy; public float Time; public string At; }
+
+        private readonly WaveFileData data;
+        private readonly TileMap map;
+        private readonly Func<string, bool> isFlier;
+        private readonly Random rng = new();
+        private readonly List<Pending> pending = new();
+
+        public Phase Current { get; private set; } = Phase.Banner;
+        /// <summary>1-based wave number.</summary>
+        public int Wave { get; private set; } = 1;
+        public bool IsBossWave { get; private set; }
+        public bool Endless => Wave > data.Waves.Count;
+        public int TotalWaves => data.Waves.Count;
+        public float PhaseTime { get; private set; }
+        public int RemainingToSpawn => pending.Count;
+
+        private WaveData currentWave;
+        private float healthMultiplier = 1f;
+        private float fightTime;
+
+        public WaveDirector(WaveFileData data, TileMap map, Func<string, bool> isFlier)
+        {
+            this.data = data;
+            this.map = map;
+            this.isFlier = isFlier;
+            PrepareWave();
+        }
+
+        /// <summary>Jumps straight to the next wave (testing: --wave N).</summary>
+        public void SkipWave()
+        {
+            Wave++;
+            PrepareWave();
+            Enter(Phase.Banner);
+        }
+
+        /// <summary>Advances the director. alive = enemies still alive. Returns spawns to create this frame.</summary>
+        public List<SpawnRequest> Update(float dt, int alive, Vector2 playerFeet)
+        {
+            var spawns = new List<SpawnRequest>();
+            if (dt <= 0f) return spawns;
+            PhaseTime += dt;
+
+            switch (Current)
+            {
+                case Phase.Banner:
+                    if (PhaseTime >= data.BannerTime) Enter(Phase.Fighting);
+                    break;
+
+                case Phase.Fighting:
+                    fightTime += dt;
+                    int room = currentWave.MaxAlive - alive;
+                    foreach (var p in pending.Where(p => p.Time <= fightTime).Take(Math.Max(0, room)).ToList())
+                    {
+                        pending.Remove(p);
+                        spawns.Add(new SpawnRequest(p.Enemy, PickPoint(p, playerFeet), healthMultiplier));
+                    }
+                    if (pending.Count == 0 && alive == 0 && spawns.Count == 0) Enter(Phase.Cleared);
+                    break;
+
+                case Phase.Cleared:
+                    if (PhaseTime >= data.BreakTime)
+                    {
+                        bool finishedCampaign = Wave == data.Waves.Count;
+                        Wave++;
+                        PrepareWave();
+                        Enter(finishedCampaign ? Phase.Victory : Phase.Banner);
+                    }
+                    break;
+
+                case Phase.Victory:
+                    if (PhaseTime >= data.BannerTime * 2f) Enter(Phase.Banner);
+                    break;
+            }
+            return spawns;
+        }
+
+        private void Enter(Phase phase)
+        {
+            Current = phase;
+            PhaseTime = 0f;
+            if (phase == Phase.Fighting) fightTime = 0f;
+        }
+
+        private void PrepareWave()
+        {
+            int count = data.Waves.Count;
+            float countMultiplier = 1f;
+            if (Wave <= count)
+            {
+                currentWave = data.Waves[Wave - 1];
+                healthMultiplier = 1f;
+            }
+            else
+            {
+                int extra = Wave - count;
+                int repeat = Math.Clamp(data.Endless.RepeatLast, 1, count);
+                currentWave = data.Waves[count - repeat + (extra - 1) % repeat];
+                healthMultiplier = 1f + data.Endless.HealthPerWave * extra;
+                countMultiplier = 1f + data.Endless.CountPerWave * extra;
+            }
+
+            IsBossWave = currentWave.Boss;
+            pending.Clear();
+            foreach (var g in currentWave.Spawns)
+            {
+                int n = Math.Max(1, (int)MathF.Round(g.Count * (g.Count > 1 ? countMultiplier : 1f)));
+                for (int i = 0; i < n; i++)
+                    pending.Add(new Pending { Enemy = g.Enemy, Time = g.Delay + i * g.Interval, At = g.At });
+            }
+            pending.Sort((a, b) => a.Time.CompareTo(b.Time));
+        }
+
+        private Vector2 PickPoint(Pending p, Vector2 playerFeet)
+        {
+            char marker = !string.IsNullOrEmpty(p.At) ? p.At[0] : isFlier(p.Enemy) ? 'F' : 'S';
+            var points = map.Markers.Where(m => m.Id == marker).Select(m => m.Feet).ToList();
+            if (points.Count == 0) points = map.Markers.Where(m => m.Id == 'S').Select(m => m.Feet).ToList();
+            if (points.Count == 0) return new Vector2(map.PixelWidth / 2, TileMap.TileSize * 3);
+
+            // Never spawn right on top of the player
+            var far = points.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
+            if (far.Count > 0) points = far;
+            return points[rng.Next(points.Count)];
+        }
+    }
+}

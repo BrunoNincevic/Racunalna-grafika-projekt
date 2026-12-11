@@ -64,6 +64,10 @@ namespace SoulRelease.Data
         public float[] Pivot { get; set; } = { 0, 0 };
         /// <summary>Logical animation name (used by code) -> how to play it.</summary>
         public Dictionary<string, AnimData> Animations { get; set; } = new();
+        /// <summary>Draw size multiplier, for big variants that reuse normal art (bosses).</summary>
+        public float Scale { get; set; } = 1f;
+        /// <summary>Optional colour multiply [r, g, b] 0-255.</summary>
+        public int[] Tint { get; set; }
     }
 
     public sealed class AnimData
@@ -78,6 +82,10 @@ namespace SoulRelease.Data
         public int? HoldFrame { get; set; }
         /// <summary>Overrides the set's pivot for this animation (e.g. wider frames).</summary>
         public float[] Pivot { get; set; }
+        /// <summary>Sprite sheet instead of a folder: path under Content/sprites, frame size and count.</summary>
+        public string Sheet { get; set; }
+        public int[] FrameSize { get; set; } = { 16, 16 };
+        public int Count { get; set; }
     }
 
     public sealed class AttackData
@@ -96,6 +104,10 @@ namespace SoulRelease.Data
         /// <summary>How much run speed the player keeps while swinging (0 = rooted).</summary>
         public float MoveControl { get; set; } = 0.2f;
         public bool AllowedInAir { get; set; } = true;
+        /// <summary>Ranged attacks: id from projectiles.json, fired on FireFrame from Muzzle (feet-relative, facing right).</summary>
+        public string Projectile { get; set; }
+        public int FireFrame { get; set; }
+        public float[] Muzzle { get; set; } = { 10, -30 };
         /// <summary>From this fraction of the animation on, a buffered attack can cancel into the next.</summary>
         public float CancelAt { get; set; } = 0.75f;
     }
@@ -162,10 +174,39 @@ namespace SoulRelease.Data
         /// <summary>Seconds it takes to rise out of the ground when spawned (cannot act meanwhile).</summary>
         public float SpawnTime { get; set; } = 0.6f;
         public AttackData Attack { get; set; }
+
+        // Flier (Wraith)
+        /// <summary>Where a flier hovers relative to the player before swooping (x is "behind/in front" distance, y up).</summary>
+        public float[] HoverOffset { get; set; } = { 40, -36 };
+        // Caster (Bone Caster)
+        /// <summary>Range the caster tries to keep from the player [min, max].</summary>
+        public float[] KeepDistance { get; set; } = { 110, 200 };
+        public bool CanJump { get; set; } = true;
+        /// <summary>Bosses get a big health bar at the top of the screen.</summary>
+        public bool Boss { get; set; }
     }
 
     public sealed class EnemyDataFile
     {
         public List<EnemyData> Enemies { get; set; } = new();
+    }
+
+    public sealed class ProjectileData
+    {
+        public string Id { get; set; }
+        public SpriteSetData Sprites { get; set; }
+        public float Speed { get; set; } = 160f;
+        public int Damage { get; set; } = 1;
+        public float Knockback { get; set; } = 120f;
+        public float Lifetime { get; set; } = 3f;
+        /// <summary>Hit box size, centred on the projectile.</summary>
+        public float[] Size { get; set; } = { 10, 8 };
+        /// <summary>Turn rate toward the player in degrees per second (0 = flies straight).</summary>
+        public float Homing { get; set; }
+    }
+
+    public sealed class ProjectileDataFile
+    {
+        public List<ProjectileData> Projectiles { get; set; } = new();
     }
 }

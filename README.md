@@ -33,13 +33,13 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 | `SoulRelease/Code/Game` | Game loop (`SoulGame`), `GameClock` (use `GameClock.Delta` for all gameplay), `GameEvents`, input |
 | `SoulRelease/Code/Physics2D` | Boxes, tile map, one-way platforms, movement and collision |
 | `SoulRelease/Code/Player` | The Ashen Duelist controller |
-| `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop |
-| `SoulRelease/Code/Enemies` | Enemies: `brain` in enemies.json picks the behaviour (`chaser` = Ghoul, `dummy` = training target) |
-| `SoulRelease/Code/Waves` | `PracticeSpawner`: endless Ghouls from `Content/data/spawner.json` (real waves in milestone 3) |
+| `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop, projectiles (`Content/data/projectiles.json`) |
+| `SoulRelease/Code/Enemies` | Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
+| `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
 | `SoulRelease/Code/Upgrades` | Coming in milestone 5 |
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
 | `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes |
-| `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, letters = spawn points |
+| `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
 | `Content/sprites` | PixelLab frames, one folder per animation |
 
 ## Swapping in new sprites
@@ -49,6 +49,8 @@ Art and gameplay are separate. To replace a character's sprites, put the new fra
 ## Testing without a keyboard
 
 `SoulRelease.exe --autoplay` lets a simple bot fight for 15 seconds and then stand still until it dies. It saves what the window shows as `autoplay_*.png` (plus `autoplay_result.txt`) next to the exe and quits.
+
+Extra test flags: `--wave 5` starts at wave 5, `--god` keeps the hero at full health. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 

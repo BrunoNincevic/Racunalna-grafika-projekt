@@ -1,6 +1,7 @@
-// Enemy types. "marker" is the letter that places this enemy in a level file.
-// Art (sprites) and gameplay (body, hurtbox, stats) are separate so new sprites only touch "sprites".
-// Missing animations fall back to "idle" (e.g. ghoul run, wraith move, brute walk are not drawn yet).
+// Enemy types. Art ("sprites") and gameplay (body, stats, attack) are separate, so new sprites only touch "sprites".
+// Missing animations fall back to "idle" (Ghoul run, Wraith move and Brute walk are not drawn yet).
+// brain: "chaser" (runs at you, melee), "flier" (hovers, swoops), "caster" (keeps distance, shoots), "dummy".
+// Attack hitboxes are relative to the feet as if facing right; activeFrames count animation frames from 0.
 {
   "enemies": [
     {
@@ -19,7 +20,6 @@
       "brain": "chaser",
       "accel": 900, "jumpVelocity": 430,
       "attackRange": 30, "attackCooldown": 0.9,
-      // The bite: hitbox relative to the feet as if facing right; live on animation frames 4-6.
       "attack": {
         "id": "ghoul_bite", "anim": "attack",
         "activeFrames": [4, 6],
@@ -33,13 +33,22 @@
         "folder": "wraith", "facing": -1, "pivot": [32, 57],
         "animations": {
           "idle":   { "folder": "idle",   "fps": 9,  "loop": true },
-          "attack": { "folder": "attack", "fps": 14, "loop": false },
+          "attack": { "folder": "attack", "fps": 12, "loop": false },
           "hurt":   { "folder": "hurt",   "fps": 16, "loop": false },
           "death":  { "folder": "death",  "fps": 12, "loop": false }
         }
       },
       "body": { "w": 20, "h": 36 },
-      "maxHealth": 2, "moveSpeed": 70, "flying": true, "knockbackScale": 1.2
+      "maxHealth": 2, "moveSpeed": 85, "accel": 260, "flying": true, "knockbackScale": 1.2,
+      "brain": "flier",
+      "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
+      "attackCooldown": 1.8,
+      "attack": {
+        "id": "wraith_swoop", "anim": "attack",
+        "activeFrames": [3, 6],
+        "hitbox": { "x": -4, "y": -34, "w": 26, "h": 30 },
+        "damage": 1, "knockback": 130, "hitstop": 0.05, "lunge": 230
+      }
     },
     {
       "id": "husk_brute", "name": "Husk Brute", "marker": "B",
@@ -53,7 +62,15 @@
         }
       },
       "body": { "w": 28, "h": 48 },
-      "maxHealth": 8, "moveSpeed": 45, "knockbackScale": 0.25
+      "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0.25,
+      "brain": "chaser", "canJump": false,
+      "attackRange": 40, "attackCooldown": 1.6,
+      "attack": {
+        "id": "brute_slam", "anim": "attack",
+        "activeFrames": [7, 8],
+        "hitbox": { "x": 0, "y": -46, "w": 42, "h": 46 },
+        "damage": 2, "knockback": 260, "hitstop": 0.1, "lunge": 30
+      }
     },
     {
       "id": "bone_caster", "name": "Bone Caster", "marker": "C",
@@ -62,13 +79,43 @@
         "animations": {
           "idle":  { "folder": "idle",  "fps": 9,  "loop": true },
           "walk":  { "folder": "walk",  "fps": 10, "loop": true, "skipFirst": true },
-          "cast":  { "folder": "cast",  "fps": 12, "loop": false },
+          "cast":  { "folder": "cast",  "fps": 10, "loop": false },
           "hurt":  { "folder": "hurt",  "fps": 16, "loop": false },
           "death": { "folder": "death", "fps": 12, "loop": false }
         }
       },
       "body": { "w": 16, "h": 40 },
-      "maxHealth": 2, "moveSpeed": 55, "knockbackScale": 1.0
+      "maxHealth": 2, "moveSpeed": 50, "accel": 600, "knockbackScale": 1.0,
+      "brain": "caster",
+      "keepDistance": [110, 210],
+      "attackCooldown": 2.4,
+      "attack": {
+        "id": "bone_cast", "anim": "cast",
+        "projectile": "bone_bolt", "fireFrame": 5, "muzzle": [18, -30]
+      }
+    },
+    {
+      // Mini boss every 5 waves: the Husk Brute's art, bigger and tougher.
+      "id": "husk_elder", "name": "Husk Elder", "boss": true,
+      "sprites": {
+        "folder": "husk_brute", "facing": -1, "pivot": [35, 64], "scale": 1.5, "tint": [255, 200, 170],
+        "animations": {
+          "idle":   { "folder": "idle",   "fps": 7,  "loop": true },
+          "attack": { "folder": "attack", "fps": 11, "loop": false },
+          "hurt":   { "folder": "hurt",   "fps": 14, "loop": false },
+          "death":  { "folder": "death",  "fps": 8,  "loop": false }
+        }
+      },
+      "body": { "w": 40, "h": 70 },
+      "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
+      "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
+      "attackRange": 56, "attackCooldown": 1.2,
+      "attack": {
+        "id": "elder_slam", "anim": "attack",
+        "activeFrames": [7, 8],
+        "hitbox": { "x": 0, "y": -70, "w": 64, "h": 70 },
+        "damage": 2, "knockback": 320, "hitstop": 0.12, "lunge": 50
+      }
     }
   ]
 }

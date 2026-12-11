@@ -74,19 +74,40 @@ namespace SoulRelease.Presentation
         }
 
         /// <summary>
-        /// Draws a frame so its pivot (the feet) lands on <paramref name="feet"/>.
+        /// Draws the animator's current frame so its pivot (the feet) lands on <paramref name="feet"/>.
         /// facing: which way the character looks (1 right, -1 left); the art is flipped if it faces the other way.
         /// </summary>
-        public void DrawSprite(SpriteAnim anim, Texture frame, Vector2 feet, int facing, Color tint)
+        public void DrawSprite(Animator animator, Vector2 feet, int facing, Color tint)
         {
-            if (frame == null) return;
+            var anim = animator.Current;
+            if (anim == null) return;
+            DrawSprite(anim, animator.Frame, feet, facing, tint);
+        }
+
+        public void DrawSprite(SpriteAnim anim, int frame, Vector2 feet, int facing, Color tint)
+        {
+            var tex = anim.Frames[frame];
+            var src = anim.SourceOf(frame);
             bool flip = facing != anim.Facing;
-            float px = flip ? frame.Width - anim.Pivot.X : anim.Pivot.X;
-            var dest = new RectangleF(MathF.Round(feet.X - px), MathF.Round(feet.Y - anim.Pivot.Y), frame.Width, frame.Height);
-            batch.Draw(frame, dest, null, tint, 0f, Vector2.Zero,
+            float s = anim.Scale;
+            float px = (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s;
+            var dest = new RectangleF(MathF.Round(feet.X - px), MathF.Round(feet.Y - anim.Pivot.Y * s),
+                MathF.Round(src.Width * s), MathF.Round(src.Height * s));
+            batch.Draw(tex, dest, src, Multiply(tint, anim.Tint), 0f, Vector2.Zero,
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
         }
 
+        /// <summary>Draws a frame rotated around its pivot (projectiles, effects). angle in radians, 0 = art direction.</summary>
+        public void DrawRotated(SpriteAnim anim, int frame, Vector2 center, float angle, Color tint)
+        {
+            var tex = anim.Frames[frame];
+            var src = anim.SourceOf(frame);
+            batch.Draw(tex, new Vector2(MathF.Round(center.X), MathF.Round(center.Y)), src, Multiply(tint, anim.Tint), angle,
+                anim.Pivot, new Vector2(anim.Scale), SpriteEffects.None, ImageOrientation.AsIs, 0f);
+        }
+
+        private static Color Multiply(Color a, Color b) =>
+            new Color((byte)(a.R * b.R / 255), (byte)(a.G * b.G / 255), (byte)(a.B * b.B / 255), a.A);
         public void FillRect(float x, float y, float w, float h, Color color)
         {
             batch.Draw(white, new RectangleF(MathF.Round(x), MathF.Round(y), MathF.Round(w), MathF.Round(h)), color);
