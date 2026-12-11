@@ -10,3 +10,4 @@ autoplay_*.png
 # OS junk
 Thumbs.db
 .DS_Store
+window_grab.*

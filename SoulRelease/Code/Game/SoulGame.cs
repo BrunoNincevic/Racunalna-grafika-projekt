@@ -46,6 +46,12 @@ namespace SoulRelease.Game
         protected override void BeginRun()
         {
             base.BeginRun();
+
+            // Stride's default game settings switch to Linear colour space (sRGB back buffer), which
+            // washes out pixel art. Force Gamma + a plain UNorm back buffer here, after the settings load.
+            GraphicsDeviceManager.PreferredColorSpace = ColorSpace.Gamma;
+            GraphicsDeviceManager.PreferredBackBufferFormat = PixelFormat.R8G8B8A8_UNorm;
+            GraphicsDeviceManager.ApplyChanges();
             Window.Title = "Soul Release";
             Window.AllowUserResizing = true;
             IsMouseVisible = true;
@@ -114,8 +120,18 @@ namespace SoulRelease.Game
             renderer.EndCanvas();
 
             autoPlay?.AfterDraw(renderer, (float)gameTime.Total.TotalSeconds);
-            renderer.Present(GraphicsDevice.Presenter.BackBuffer, GraphicsDevice.Presenter.DepthStencilBuffer);
+            renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
+
+            if (args.Contains("--grab-window") && gameTime.Total.TotalSeconds > 2 && !grabbed)
+            {
+                grabbed = true;
+                System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "window_grab.txt"), $"{GraphicsDevice.Presenter.BackBuffer.ViewFormat} {GraphicsDevice.ColorSpace} {GraphicsDevice.Presenter.Description.BackBufferFormat}");
+                using var s = System.IO.File.Create(System.IO.Path.Combine(AppContext.BaseDirectory, "window_grab.png"));
+                GraphicsDevice.Presenter.BackBuffer.Save(GraphicsContext.CommandList, s, ImageFileType.Png);
+                Exit();
+            }
         }
+        private bool grabbed;
 
         private void DrawHud(GameTime gameTime)
         {
