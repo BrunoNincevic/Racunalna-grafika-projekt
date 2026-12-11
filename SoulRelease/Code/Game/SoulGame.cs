@@ -8,6 +8,7 @@ using SoulRelease.Physics2D;
 using SoulRelease.Player;
 using SoulRelease.Presentation;
 using SoulRelease.Waves;
+using SoulRelease.Upgrades;
 using Stride.Core.Mathematics;
 using Stride.Games;
 using Stride.Graphics;
@@ -37,6 +38,10 @@ namespace SoulRelease.Game
         private readonly EnemyContext enemyContext = new();
         private int startWave = 1;
         private Texture soulGlow;
+        private UpgradeSystem upgrades;
+        private List<UpgradeData> offer;
+        private int selected;
+        private float offerTime;
         private int kills;
         private float deathTimer;
 
@@ -75,6 +80,16 @@ namespace SoulRelease.Game
             int wi = Array.IndexOf(args, "--wave");
             if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int sw)) startWave = Math.Max(1, sw);
             StartRun();
+
+            if (args.Contains("--check-upgrades"))
+            {
+                var before = $"hp {player.Data.MaxHealth} speed {player.Data.RunSpeed} light {player.Data.Attacks["light"].Damage} soulCd {player.Data.Soul.Cooldown} lure {player.Data.Soul.LureTime}";
+                var bad = upgrades.CheckAll(player);
+                var after = $"hp {player.Data.MaxHealth} speed {player.Data.RunSpeed} light {player.Data.Attacks["light"].Damage} soulCd {player.Data.Soul.Cooldown} lure {player.Data.Soul.LureTime}";
+                System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "upgrade_check.txt"),
+                    $"before: {before}\nafter:  {after}\nunknown: {(bad.Count == 0 ? "none" : string.Join(", ", bad))}");
+                Exit();
+            }
         }
 
         /// <summary>(Re)builds the arena, player and enemies from the data files.</summary>
@@ -100,6 +115,10 @@ namespace SoulRelease.Game
             waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false);
             for (int w = 1; w < startWave; w++) waves.SkipWave();
+            upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
+            waves.UpgradePicks = true;
+            offer = null;
+            GameClock.Paused = false;
             enemyContext.Map = map;
             enemyContext.Player = player;
             enemyContext.Projectiles = projectiles;
@@ -144,6 +163,7 @@ namespace SoulRelease.Game
                 GraphicsDeviceManager.ApplyChanges();
             }
 
+            UpdateUpgradeChoice((float)gameTime.Elapsed.TotalSeconds);
             GameClock.Tick((float)gameTime.Elapsed.TotalSeconds);
             float dt = GameClock.Delta;
 
@@ -194,6 +214,83 @@ namespace SoulRelease.Game
             }
         }
         private bool grabbed;
+
+        // ------------------------------------------------------------------ upgrade picks
+
+        private void UpdateUpgradeChoice(float rawDt)
+        {
+            if (offer == null && waves.Current == WaveDirector.Phase.Choosing && player.Alive)
+            {
+                offer = upgrades.RollOffer();
+                selected = offer.Count / 2;
+                offerTime = 0f;
+                GameClock.Paused = true;
+                if (offer.Count == 0) { offer = null; GameClock.Paused = false; waves.PickDone(); }
+                return;
+            }
+            if (offer == null) return;
+
+            offerTime += rawDt;
+            if (offerTime < 0.4f) return; // ignore button mashing from the fight
+            if (input.MenuLeftPressed) selected = (selected + offer.Count - 1) % offer.Count;
+            if (input.MenuRightPressed) selected = (selected + 1) % offer.Count;
+            int pick = -1;
+            if (input.NumberPressed > 0 && input.NumberPressed <= offer.Count) pick = input.NumberPressed - 1;
+            else if (input.ConfirmPressed) pick = selected;
+            if (autoPlay != null && offerTime > 0.8f) pick = selected;
+            if (pick < 0) return;
+
+            upgrades.Apply(offer[pick], player);
+            offer = null;
+            GameClock.Paused = false;
+            waves.PickDone();
+        }
+
+        private void DrawUpgradeChoice()
+        {
+            if (offer == null) return;
+            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 120));
+            var gold = new Color(214, 180, 110);
+            const string title = "CHOOSE A BOON";
+            renderer.Text(title, (PixelRenderer.Width - PixelRenderer.TextWidth(title, 3)) / 2, 62, gold, 3);
+
+            const float w = 160, h = 120, gap = 16;
+            float total = offer.Count * w + (offer.Count - 1) * gap;
+            float x0 = (PixelRenderer.Width - total) / 2, y = 100;
+            for (int i = 0; i < offer.Count; i++)
+            {
+                var u = offer[i];
+                float x = x0 + i * (w + gap);
+                bool sel = i == selected;
+                bool rare = u.Rarity == "rare";
+                var edge = sel ? new Color(240, 200, 120) : rare ? new Color(120, 90, 150) : new Color(80, 70, 70);
+                float lift = sel ? -4 : 0;
+                renderer.FillRect(x - 1, y - 1 + lift, w + 2, h + 2, edge);
+                renderer.FillRect(x, y + lift, w, h, sel ? new Color(34, 26, 30) : new Color(22, 18, 24));
+
+                renderer.Text($"{i + 1}", x + 6, y + 6 + lift, new Color(120, 105, 95));
+                if (rare) renderer.Text("RARE", x + w - 22, y + 6 + lift, new Color(170, 130, 210));
+
+                var nameLines = PixelRenderer.Wrap(u.Name, 18);
+                float ty = y + 22 + lift;
+                foreach (var line in nameLines)
+                {
+                    renderer.Text(line, x + (w - PixelRenderer.TextWidth(line, 2)) / 2, ty, sel ? gold : new Color(200, 180, 150), 2);
+                    ty += 14;
+                }
+                ty += 8;
+                foreach (var line in PixelRenderer.Wrap(u.Description, 36))
+                {
+                    renderer.Text(line, x + (w - PixelRenderer.TextWidth(line)) / 2, ty, new Color(170, 160, 150));
+                    ty += 8;
+                }
+                int have = upgrades.Stacks(u.Id);
+                if (have > 0) renderer.Text($"OWNED X{have}", x + (w - PixelRenderer.TextWidth($"OWNED X{have}")) / 2, y + h - 12 + lift, new Color(120, 110, 100));
+            }
+
+            const string hint = "A/D CHOOSE   -   SPACE/ENTER TAKE   -   OR PRESS 1 2 3";
+            renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint)) / 2, y + h + 18, new Color(140, 125, 115));
+        }
 
         private void DrawHud(GameTime gameTime)
         {
@@ -247,6 +344,8 @@ namespace SoulRelease.Game
             renderer.Text("A/D MOVE  SPACE JUMP  S+SPACE DROP  J SLASH  I HEAVY  SHIFT DASH  E SOUL  F1 HITBOXES  R RESTART",
                 22, PixelRenderer.Height - 7, new Color(110, 100, 100));
 
+            DrawUpgradeChoice();
+
             if (!player.Alive && deathTimer > 0.8f)
             {
                 byte a = (byte)(Math.Clamp((deathTimer - 0.8f) / 1.2f, 0f, 1f) * 110);
@@ -257,6 +356,16 @@ namespace SoulRelease.Game
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
                     string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   PRESS R TO RISE AGAIN";
                     renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
+                    if (upgrades.Taken.Count > 0)
+                    {
+                        var names = upgrades.Taken.GroupBy(u => u.Name).Select(g => g.Count() > 1 ? $"{g.Key} X{g.Count()}" : g.Key);
+                        float ly = 210;
+                        foreach (var line in PixelRenderer.Wrap("BOONS: " + string.Join(",  ", names), 70))
+                        {
+                            renderer.Text(line, (PixelRenderer.Width - PixelRenderer.TextWidth(line)) / 2, ly, new Color(150, 135, 120));
+                            ly += 9;
+                        }
+                    }
                 }
             }
         }
@@ -341,7 +450,7 @@ namespace SoulRelease.Game
             private readonly SoulGame game;
             private readonly float[] shots = { 3f, 6f, 9f, 12f, 15f, 20f, 25f, 30f };
             private int nextShot;
-            private bool deathShot, boltShot, soulShot;
+            private bool deathShot, boltShot, soulShot, pickShot;
             private int frame;
 
             public AutoPlay(SoulGame game) => this.game = game;
@@ -386,6 +495,11 @@ namespace SoulRelease.Game
                     game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, "autoplay_soul.png"));
                     soulShot = true;
                 }
+                if (!pickShot && game.offer != null && game.offerTime > 0.5f)
+                {
+                    game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, "autoplay_pick.png"));
+                    pickShot = true;
+                }
                 if (!boltShot && game.projectiles.Active.Any(p => p.Age > 0.4f))
                 {
                     game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, "autoplay_bolt.png"));
@@ -400,7 +514,7 @@ namespace SoulRelease.Game
                 if ((deathShot && nextShot >= shots.Length) || (god && nextShot >= shots.Length) || t > 60f)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "autoplay_result.txt"),
-                        $"time {t:0.0} wave {game.waves.Wave} {game.waves.Current} kills {game.kills} bolts {game.projectiles.TotalFired} health {game.player.Health} alive {game.player.Alive} enemies {game.enemies.Count}");
+                        $"time {t:0.0} wave {game.waves.Wave} {game.waves.Current} kills {game.kills} boons {string.Join("+", game.upgrades.Taken.Select(u => u.Id))} maxhp {game.player.Data.MaxHealth} speed {game.player.Data.RunSpeed:0} bolts {game.projectiles.TotalFired} health {game.player.Health} alive {game.player.Alive} enemies {game.enemies.Count}");
                     game.Exit();
                 }
             }

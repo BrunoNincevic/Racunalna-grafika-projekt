@@ -20,6 +20,13 @@ namespace SoulRelease.Game
         public bool DashPressed { get; private set; }
         public bool SoulPressed { get; private set; }
 
+        // Menus (upgrade cards)
+        public bool MenuLeftPressed { get; private set; }
+        public bool MenuRightPressed { get; private set; }
+        public bool ConfirmPressed { get; private set; }
+        /// <summary>1-3 when a number key was pressed this frame, else 0.</summary>
+        public int NumberPressed { get; private set; }
+
         public bool DebugTogglePressed { get; private set; }
         public bool FullscreenTogglePressed { get; private set; }
         public bool RestartPressed { get; private set; }
@@ -66,6 +73,17 @@ namespace SoulRelease.Game
             HeavyAttackPressed = heavy;
             DashPressed = dash;
             SoulPressed = soul;
+
+            MenuLeftPressed = Pressed(Keys.A) || Pressed(Keys.Left);
+            MenuRightPressed = Pressed(Keys.D) || Pressed(Keys.Right);
+            ConfirmPressed = Pressed(Keys.Enter) || Pressed(Keys.Space) || Pressed(Keys.J) || Pressed(Keys.E);
+            NumberPressed = Pressed(Keys.D1) || Pressed(Keys.NumPad1) ? 1 : Pressed(Keys.D2) || Pressed(Keys.NumPad2) ? 2 : Pressed(Keys.D3) || Pressed(Keys.NumPad3) ? 3 : 0;
+            if (pad != null)
+            {
+                MenuLeftPressed |= pad.IsButtonPressed(GamePadButton.PadLeft);
+                MenuRightPressed |= pad.IsButtonPressed(GamePadButton.PadRight);
+                ConfirmPressed |= pad.IsButtonPressed(GamePadButton.A);
+            }
 
             DebugTogglePressed = Pressed(Keys.F1);
             FullscreenTogglePressed = Pressed(Keys.F11) || (Down(Keys.LeftAlt) && Pressed(Keys.Enter));

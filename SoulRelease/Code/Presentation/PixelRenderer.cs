@@ -144,7 +144,7 @@ namespace SoulRelease.Presentation
             ['8'] = "111101111101111", ['9'] = "111101111001110",
             [':'] = "000010000010000", ['.'] = "000000000000010", ['/'] = "001001010100100", ['-'] = "000000111000000",
             ['+'] = "000010111010000", ['('] = "010100100100010", [')'] = "010001001001010", [','] = "000000000010100",
-            ['!'] = "010010010000010", ['\''] = "010010000000000", ['='] = "000111000111000",
+            ['!'] = "010010010000010", ['\''] = "010010000000000", ['%'] = "101001010100101", ['='] = "000111000111000",
         };
 
         public void Text(string text, float x, float y, Color color, int size = 1)
@@ -164,6 +164,20 @@ namespace SoulRelease.Presentation
         }
 
         public static int TextWidth(string text, int size = 1) => text.Length * 4 * size - size;
+
+        /// <summary>Splits text into lines of at most maxChars, breaking at spaces.</summary>
+        public static List<string> Wrap(string text, int maxChars)
+        {
+            var lines = new List<string>();
+            var line = "";
+            foreach (var word in text.Split(' '))
+            {
+                if (line.Length > 0 && line.Length + 1 + word.Length > maxChars) { lines.Add(line); line = word; }
+                else line = line.Length == 0 ? word : line + " " + word;
+            }
+            if (line.Length > 0) lines.Add(line);
+            return lines;
+        }
 
         /// <summary>Saves any texture (the canvas or the window back buffer) as a PNG.</summary>
         public void SaveTexture(Texture tex, string path)

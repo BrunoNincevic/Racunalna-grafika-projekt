@@ -55,7 +55,18 @@ namespace SoulRelease.Waves
     /// </summary>
     public sealed class WaveDirector
     {
-        public enum Phase { Banner, Fighting, Cleared, Victory }
+        public enum Phase { Banner, Fighting, Cleared, Choosing, AfterPick, Victory }
+
+        /// <summary>When true, a cleared wave stops in Phase.Choosing until PickDone() is called.</summary>
+        public bool UpgradePicks { get; set; }
+        private bool pickDone;
+
+        /// <summary>The game calls this once the player picked an upgrade.</summary>
+        public void PickDone()
+        {
+            pickDone = true;
+            Enter(Phase.AfterPick);
+        }
 
         public readonly struct SpawnRequest
         {
@@ -125,7 +136,18 @@ namespace SoulRelease.Waves
                     break;
 
                 case Phase.Cleared:
-                    if (PhaseTime >= data.BreakTime)
+                    if (UpgradePicks && !pickDone)
+                    {
+                        if (PhaseTime >= 1.2f) Enter(Phase.Choosing);
+                        break;
+                    }
+                    goto case Phase.AfterPick;
+
+                case Phase.Choosing:
+                    break; // waiting for PickDone()
+
+                case Phase.AfterPick:
+                    if (PhaseTime >= (UpgradePicks ? 1.0f : data.BreakTime))
                     {
                         bool finishedCampaign = Wave == data.Waves.Count;
                         Wave++;
@@ -167,6 +189,7 @@ namespace SoulRelease.Waves
             }
 
             IsBossWave = currentWave.Boss;
+            pickDone = false;
             pending.Clear();
             foreach (var g in currentWave.Spawns)
             {

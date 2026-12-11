@@ -1,0 +1,66 @@
+// Upgrades offered after each cleared wave: pick 1 of "choices".
+// Each effect changes one number in player.json by path, e.g. "attacks.light.damage" or "soul.cooldown".
+//   op "add" adds value, op "mul" multiplies by value. Special stat "heal" restores hearts.
+// weight = how often it shows up, maxStacks = how many times it can be taken per run (0 = no limit).
+{
+  "choices": 3,
+  "upgrades": [
+    { "id": "whetted_edge", "name": "Whetted Edge", "rarity": "common", "weight": 1.0, "maxStacks": 3,
+      "description": "Your slash cuts deeper. Light attack +1 damage.",
+      "effects": [ { "stat": "attacks.light.damage", "value": 1 } ] },
+
+    { "id": "executioner", "name": "Executioner's Weight", "rarity": "common", "weight": 1.0, "maxStacks": 3,
+      "description": "Heavy attack +2 damage.",
+      "effects": [ { "stat": "attacks.heavy.damage", "value": 2 } ] },
+
+    { "id": "fleet_foot", "name": "Fleet of Foot", "rarity": "common", "weight": 1.0, "maxStacks": 3,
+      "description": "Run 15% faster.",
+      "effects": [ { "stat": "runSpeed", "op": "mul", "value": 1.15 } ] },
+
+    { "id": "grave_leap", "name": "Grave Leap", "rarity": "common", "weight": 0.8, "maxStacks": 2,
+      "description": "Jump 10% higher.",
+      "effects": [ { "stat": "jumpVelocity", "op": "mul", "value": 1.05 } ] },
+
+    { "id": "second_wind", "name": "Second Wind", "rarity": "common", "weight": 1.0, "maxStacks": 3,
+      "description": "Dash recharges 30% faster.",
+      "effects": [ { "stat": "dashCooldown", "op": "mul", "value": 0.7 } ] },
+
+    { "id": "phantom_step", "name": "Phantom Step", "rarity": "rare", "weight": 0.5, "maxStacks": 2,
+      "description": "One more dash in the air.",
+      "effects": [ { "stat": "airDashes", "value": 1 } ] },
+
+    { "id": "hollow_heart", "name": "Hollow Heart", "rarity": "rare", "weight": 0.6, "maxStacks": 3,
+      "description": "One more heart, full.",
+      "effects": [ { "stat": "maxHealth", "value": 1 } ] },
+
+    { "id": "mending_ember", "name": "Mending Ember", "rarity": "common", "weight": 1.2, "maxStacks": 0,
+      "description": "Restore 2 hearts.",
+      "effects": [ { "stat": "heal", "value": 2 } ] },
+
+    { "id": "lingering_soul", "name": "Lingering Soul", "rarity": "common", "weight": 1.0, "maxStacks": 3,
+      "description": "Enemies chase your released soul 1.5 s longer.",
+      "effects": [ { "stat": "soul.lureTime", "value": 1.5 } ] },
+
+    { "id": "restless_soul", "name": "Restless Soul", "rarity": "common", "weight": 1.0, "maxStacks": 3,
+      "description": "Soul Release recharges 25% faster.",
+      "effects": [ { "stat": "soul.cooldown", "op": "mul", "value": 0.75 } ] },
+
+    { "id": "binding_light", "name": "Binding Light", "rarity": "rare", "weight": 0.5, "maxStacks": 2,
+      "description": "Even bosses chase your soul 1 s longer.",
+      "effects": [ { "stat": "soul.bossLureTime", "value": 1.0 } ] },
+
+    { "id": "heavy_hand", "name": "Heavy Hand", "rarity": "common", "weight": 0.8, "maxStacks": 2,
+      "description": "All your attacks knock enemies back 40% further.",
+      "effects": [ { "stat": "attacks.light.knockback", "op": "mul", "value": 1.4 },
+                   { "stat": "attacks.heavy.knockback", "op": "mul", "value": 1.4 } ] },
+
+    { "id": "quick_hands", "name": "Quick Hands", "rarity": "rare", "weight": 0.6, "maxStacks": 2,
+      "description": "Chain your slashes sooner.",
+      "effects": [ { "stat": "attacks.light.cancelAt", "op": "mul", "value": 0.8 },
+                   { "stat": "attacks.heavy.cancelAt", "op": "mul", "value": 0.85 } ] },
+
+    { "id": "iron_will", "name": "Iron Will", "rarity": "common", "weight": 0.8, "maxStacks": 2,
+      "description": "Stay untouchable 50% longer after being hit.",
+      "effects": [ { "stat": "hurtInvulnerability", "op": "mul", "value": 1.5 } ] }
+  ]
+}

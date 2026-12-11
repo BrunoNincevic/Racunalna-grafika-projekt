@@ -11,3 +11,4 @@ autoplay_*.png
 Thumbs.db
 .DS_Store
 window_grab.*
+upgrade_check.txt

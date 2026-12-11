@@ -37,7 +37,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 | `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop, projectiles (`Content/data/projectiles.json`) |
 | `SoulRelease/Code/Enemies` | Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
-| `SoulRelease/Code/Upgrades` | Coming in milestone 5 |
+| `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path |
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
 | `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
@@ -51,7 +51,7 @@ Art and gameplay are separate. To replace a character's sprites, put the new fra
 
 `SoulRelease.exe --autoplay` lets a simple bot fight for 15 seconds and then stand still until it dies. It saves what the window shows as `autoplay_*.png` (plus `autoplay_result.txt`) next to the exe and quits.
 
-Extra test flags: `--wave 5` starts at wave 5, `--god` keeps the hero at full health. Example: `SoulRelease.exe --autoplay --god --wave 5`.
+Extra test flags: `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 
