@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using SoulRelease.Combat;
 using SoulRelease.Data;
@@ -13,7 +13,7 @@ namespace SoulRelease.Player
     /// The Ashen Duelist. All numbers come from Content/data/player.json and all animation choices
     /// use logical names (idle, run, jump, fall, light, heavy, dash ...) that the JSON maps to sprite folders.
     /// </summary>
-    public sealed class PlayerController
+    public sealed class PlayerController : IHittable
     {
         public enum State { Normal, Attack, Dash, Hurt, Dead }
 
@@ -23,7 +23,9 @@ namespace SoulRelease.Player
         public State Current { get; private set; } = State.Normal;
         public int Facing { get; private set; } = 1;
         public AttackInstance Attack { get; private set; }
-        public bool Invulnerable => Current == State.Dash;
+        public bool Invulnerable => Current == State.Dash || invulnTimer > 0f;
+        public int Health { get; private set; }
+        public bool Alive => Current != State.Dead;
 
         private readonly SpriteSet sprites;
         private float coyoteTimer;
@@ -34,16 +36,45 @@ namespace SoulRelease.Player
         private bool jumpCutDone;
         private string bufferedAttack;
         private float bufferTimer;
+        private float invulnTimer;
+        private float hurtTimer;
 
         public PlayerController(PlayerData data, SpriteSet sprites, Vector2 spawnFeet)
         {
             Data = data;
             this.sprites = sprites;
             Body = new Body2D(data.Body.W, data.Body.H) { Feet = spawnFeet };
+            Health = data.MaxHealth;
             Animator.Play(sprites.Get("idle"));
         }
 
         public Aabb Hurtbox => Body.Box;
+        public bool CanBeHit => Alive && !Invulnerable;
+
+        public void TakeHit(in HitInfo hit, Vector2 knockback)
+        {
+            Health = Math.Max(0, Health - hit.Damage);
+            Attack = null;
+            bufferedAttack = null;
+            Body.Velocity = new Vector2(knockback.X * 1.4f, -160f);
+            if (MathF.Abs(knockback.X) > 1f) Facing = knockback.X > 0 ? -1 : 1; // face the attacker
+            GameClock.Hitstop(0.08f);
+
+            if (Health <= 0)
+            {
+                Current = State.Dead;
+                Animator.Play(sprites.Get("death"), restart: true);
+                GameEvents.RaisePlayerDied();
+            }
+            else
+            {
+                Current = State.Hurt;
+                hurtTimer = Data.HurtStun;
+                invulnTimer = Data.HurtInvulnerability;
+                Animator.Play(sprites.Get("hurt"), restart: true);
+                GameEvents.RaisePlayerHurt(Health);
+            }
+        }
 
         public void Update(GameInput input, TileMap map, IEnumerable<IHittable> targets, float dt)
         {
@@ -55,6 +86,7 @@ namespace SoulRelease.Player
 
             jumpBufferTimer = input.JumpPressed ? Data.JumpBuffer : jumpBufferTimer - dt;
             dashCooldownTimer -= dt;
+            invulnTimer -= dt;
             bufferTimer -= dt;
             if (input.LightAttackPressed) { bufferedAttack = "light"; bufferTimer = 0.25f; }
             if (input.HeavyAttackPressed) { bufferedAttack = "heavy"; bufferTimer = 0.25f; }
@@ -65,6 +97,14 @@ namespace SoulRelease.Player
                 case State.Normal: UpdateNormal(input, dt); break;
                 case State.Attack: UpdateAttack(input, targets, dt); break;
                 case State.Dash: UpdateDash(dt); break;
+                case State.Hurt:
+                    hurtTimer -= dt;
+                    Run(0f, 0f, dt * 0.3f);
+                    if (hurtTimer <= 0f) Current = State.Normal;
+                    break;
+                case State.Dead:
+                    if (Body.Grounded) Body.Velocity.X *= MathF.Pow(0.001f, dt);
+                    break;
             }
 
             // Gravity (heavier when falling, so jumps feel snappy)
@@ -212,6 +252,8 @@ namespace SoulRelease.Player
 
         public void Draw(PixelRenderer r)
         {
+            // Blink while invulnerable after a hit
+            if (invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0) return;
             var tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
             r.DrawSprite(Animator.Current, Animator.Texture, Body.Feet, Facing, tint);
         }

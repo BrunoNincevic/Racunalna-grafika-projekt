@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -125,6 +125,11 @@ namespace SoulRelease.Data
         public float DashCooldown { get; set; } = 0.45f;
         public int AirDashes { get; set; } = 1;
 
+        /// <summary>Seconds of invulnerability after being hit (the hero blinks).</summary>
+        public float HurtInvulnerability { get; set; } = 1.0f;
+        /// <summary>Seconds without control after being hit.</summary>
+        public float HurtStun { get; set; } = 0.3f;
+
         public Dictionary<string, AttackData> Attacks { get; set; } = new();
     }
 
@@ -143,6 +148,20 @@ namespace SoulRelease.Data
         /// <summary>How easily hits push it (0 = immovable brute, 1 = normal).</summary>
         public float KnockbackScale { get; set; } = 1f;
         public float HoverHeight { get; set; }
+
+        /// <summary>Which behaviour to run: "dummy" (stands still) or "chaser" (Ghoul: chase, jump, bite).</summary>
+        public string Brain { get; set; } = "dummy";
+        public float Gravity { get; set; } = 1100f;
+        public float JumpVelocity { get; set; } = 420f;
+        public float Accel { get; set; } = 900f;
+        /// <summary>Starts an attack when the player is this close horizontally.</summary>
+        public float AttackRange { get; set; } = 30f;
+        public float AttackCooldown { get; set; } = 1.0f;
+        /// <summary>Seconds the body stays after the death animation before fading out.</summary>
+        public float CorpseTime { get; set; } = 1.2f;
+        /// <summary>Seconds it takes to rise out of the ground when spawned (cannot act meanwhile).</summary>
+        public float SpawnTime { get; set; } = 0.6f;
+        public AttackData Attack { get; set; }
     }
 
     public sealed class EnemyDataFile

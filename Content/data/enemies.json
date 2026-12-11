@@ -15,7 +15,17 @@
         }
       },
       "body": { "w": 20, "h": 40 },
-      "maxHealth": 3, "moveSpeed": 90, "knockbackScale": 1.0
+      "maxHealth": 3, "moveSpeed": 95, "knockbackScale": 1.0,
+      "brain": "chaser",
+      "accel": 900, "jumpVelocity": 430,
+      "attackRange": 30, "attackCooldown": 0.9,
+      // The bite: hitbox relative to the feet as if facing right; live on animation frames 4-6.
+      "attack": {
+        "id": "ghoul_bite", "anim": "attack",
+        "activeFrames": [4, 6],
+        "hitbox": { "x": 2, "y": -38, "w": 24, "h": 28 },
+        "damage": 1, "knockback": 150, "hitstop": 0.06, "lunge": 70
+      }
     },
     {
       "id": "wraith", "name": "Wraith", "marker": "W",

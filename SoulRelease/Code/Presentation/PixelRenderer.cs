@@ -57,7 +57,8 @@ namespace SoulRelease.Presentation
             float scale = MathF.Min((float)bw / Width, (float)bh / Height);
             if (scale >= 1f) scale = MathF.Floor(scale);
             float w = Width * scale, h = Height * scale;
-            var dest = new RectangleF(MathF.Floor((bw - w) / 2), MathF.Floor((bh - h) / 2), w, h);
+            var shake = ScreenShake.Offset * scale;
+            var dest = new RectangleF(MathF.Floor((bw - w) / 2) + shake.X, MathF.Floor((bh - h) / 2) + shake.Y, w, h);
 
             batch.VirtualResolution = new Vector3(bw, bh, 1f);
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
@@ -137,6 +138,13 @@ namespace SoulRelease.Presentation
         }
 
         public static int TextWidth(string text, int size = 1) => text.Length * 4 * size - size;
+
+        /// <summary>Saves any texture (the canvas or the window back buffer) as a PNG.</summary>
+        public void SaveTexture(Texture tex, string path)
+        {
+            using var stream = System.IO.File.Create(path);
+            tex.Save(context.CommandList, stream, ImageFileType.Png);
+        }
 
         /// <summary>Saves the 640x360 canvas as a PNG (call after EndCanvas).</summary>
         public void SaveCanvas(string path)

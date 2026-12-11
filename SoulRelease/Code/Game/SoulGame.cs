@@ -7,6 +7,7 @@ using SoulRelease.Enemies;
 using SoulRelease.Physics2D;
 using SoulRelease.Player;
 using SoulRelease.Presentation;
+using SoulRelease.Waves;
 using Stride.Core.Mathematics;
 using Stride.Games;
 using Stride.Graphics;
@@ -30,6 +31,10 @@ namespace SoulRelease.Game
         private PlayerController player;
         private readonly List<EnemyActor> enemies = new();
         private bool debugDraw;
+        private EnemyDataFile enemyFile;
+        private PracticeSpawner spawner;
+        private int kills;
+        private float deathTimer;
 
         private AutoPlay autoPlay;
 
@@ -77,12 +82,29 @@ namespace SoulRelease.Game
             player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn);
 
             enemies.Clear();
-            var enemyFile = GameData.Load<EnemyDataFile>("data/enemies.json");
+            enemyFile = GameData.Load<EnemyDataFile>("data/enemies.json");
             foreach (var (id, feet) in map.Markers)
             {
                 var data = enemyFile.Enemies.FirstOrDefault(e => e.Marker == id.ToString());
-                if (data != null) enemies.Add(new EnemyActor(data, library.LoadSet(data.Sprites), feet));
+                if (data != null) SpawnEnemy(data, feet);
             }
+            spawner = new PracticeSpawner(GameData.Load<PracticeSpawnerData>("data/spawner.json"), map);
+            kills = 0;
+            deathTimer = 0f;
+            ScreenShake.Reset();
+
+            GameEvents.EnemyDied += _ => kills++;
+            GameEvents.PlayerHurt += _ => ScreenShake.Add(4f);
+            GameEvents.PlayerDied += () => ScreenShake.Add(6f);
+            GameEvents.Hit += hit =>
+            {
+                if (hit.Attacker == player) ScreenShake.Add(hit.Damage >= 3 ? 3f : 1.5f);
+            };
+        }
+
+        private void SpawnEnemy(EnemyData data, Vector2 feet)
+        {
+            enemies.Add(new EnemyActor(data, library.LoadSet(data.Sprites), feet));
         }
 
         protected override void Update(GameTime gameTime)
@@ -103,8 +125,20 @@ namespace SoulRelease.Game
             GameClock.Tick((float)gameTime.Elapsed.TotalSeconds);
             float dt = GameClock.Delta;
 
+            ScreenShake.Update(GameClock.RawDelta);
+
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
-            foreach (var e in enemies) e.Update(map, player.Body.Feet, dt);
+            foreach (var e in enemies) e.Update(map, player, dt);
+            EnemyActor.Separate(enemies, dt);
+            enemies.RemoveAll(e => e.Remove);
+
+            if (player.Alive)
+            {
+                var spawnAt = spawner.Update(dt, enemies.Count(e => e.Alive), kills, player.Body.Feet);
+                var data = enemyFile.Enemies.FirstOrDefault(e => e.Id == spawner.EnemyId);
+                if (spawnAt.HasValue && data != null) SpawnEnemy(data, spawnAt.Value);
+            }
+            else deathTimer += dt;
         }
 
         protected override void Draw(GameTime gameTime)
@@ -115,12 +149,12 @@ namespace SoulRelease.Game
             arenaArt.Draw(renderer, map);
             foreach (var e in enemies) e.Draw(renderer);
             player.Draw(renderer);
-            if (debugDraw || autoPlay != null) DrawDebug();
+            if (debugDraw) DrawDebug();
             DrawHud(gameTime);
             renderer.EndCanvas();
 
-            autoPlay?.AfterDraw(renderer, (float)gameTime.Total.TotalSeconds);
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
+            autoPlay?.AfterPresent((float)gameTime.Total.TotalSeconds);
 
             if (args.Contains("--grab-window") && gameTime.Total.TotalSeconds > 2 && !grabbed)
             {
@@ -135,8 +169,39 @@ namespace SoulRelease.Game
 
         private void DrawHud(GameTime gameTime)
         {
-            renderer.Text("A/D MOVE  SPACE JUMP  S+SPACE DROP  J SLASH  I HEAVY  L DASH  F1 HITBOXES  R RESTART  F11 FULLSCREEN",
-                22, 4, new Color(150, 140, 130));
+            // Hearts
+            for (int i = 0; i < player.Data.MaxHealth; i++)
+                DrawHeart(22 + i * 10, 8, i < player.Health);
+
+            string k = $"SLAIN {kills}";
+            renderer.Text(k, PixelRenderer.Width - 22 - PixelRenderer.TextWidth(k, 2), 8, new Color(214, 180, 110), 2);
+
+            renderer.Text("A/D MOVE  SPACE JUMP  S+SPACE DROP  J SLASH  I HEAVY  SHIFT DASH  F1 HITBOXES  R RESTART",
+                22, PixelRenderer.Height - 7, new Color(110, 100, 100));
+
+            if (!player.Alive && deathTimer > 0.8f)
+            {
+                byte a = (byte)(Math.Clamp((deathTimer - 0.8f) / 1.2f, 0f, 1f) * 110);
+                renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, (int)a));
+                if (deathTimer > 1.4f)
+                {
+                    const string died = "YOU DIED";
+                    renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
+                    string sub = $"SLAIN {kills}   -   PRESS R TO RISE AGAIN";
+                    renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
+                }
+            }
+        }
+
+        private static readonly string[] Heart = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };
+
+        private void DrawHeart(float x, float y, bool full)
+        {
+            var fill = full ? new Color(190, 40, 46) : new Color(46, 34, 40);
+            for (int row = 0; row < Heart.Length; row++)
+            for (int col = 0; col < Heart[row].Length; col++)
+                if (Heart[row][col] == '#') renderer.FillRect(x + col, y + row, 1, 1, fill);
+            if (full) renderer.FillRect(x + 1, y + 1, 1, 1, new Color(240, 130, 120));
         }
 
         private void DrawDebug()
@@ -156,7 +221,9 @@ namespace SoulRelease.Game
             {
                 renderer.OutlineRect(e.Hurtbox, hurtColor);
                 renderer.FillRect(e.Body.Feet.X - 1, e.Body.Feet.Y - 1, 3, 3, Color.White);
-                renderer.Text($"{e.Data.Name} {Math.Max(0, e.Health)}/{e.Data.MaxHealth}", e.Hurtbox.X - 8, e.Hurtbox.Y - 10, hurtColor);
+                renderer.Text($"{e.Data.Name} {Math.Max(0, e.Health)}/{e.Data.MaxHealth} {e.Current}", e.Hurtbox.X - 8, e.Hurtbox.Y - 16, hurtColor);
+                if (e.Attack != null)
+                    renderer.OutlineRect(e.Attack.HitboxAt(e.Body.Feet, e.Facing), e.Attack.IsActiveOnFrame(e.Animator.Frame) ? hitColor : new Color(110, 40, 40));
             }
 
             renderer.Text($"{player.Current} {player.Animator.Current?.Name} F{player.Animator.Frame}  " +
@@ -175,41 +242,63 @@ namespace SoulRelease.Game
         // ------------------------------------------------------------------ automated test run
 
         /// <summary>
-        /// Run with --autoplay to play a short scripted sequence, save screenshots to the exe folder
-        /// (autoplay_*.png) and quit. Used to check a build without anyone at the keyboard.
+        /// Run with --autoplay: a simple bot fights for a while, then stops so the hero dies.
+        /// It saves what the window shows (autoplay_*.png next to the exe) and quits.
+        /// Used to check a build without anyone at the keyboard.
         /// </summary>
         private sealed class AutoPlay
         {
             private readonly SoulGame game;
-            private readonly float[] shots = { 0.8f, 1.9f, 2.55f, 3.35f, 4.6f, 5.6f };
+            private readonly float[] shots = { 2.5f, 5f, 8f, 11f, 14f };
             private int nextShot;
+            private bool deathShot;
+            private int frame;
 
             public AutoPlay(SoulGame game) => this.game = game;
 
             public void Apply(GameInput input, float t)
             {
-                // time window -> actions
-                float move = 0f; bool jp = false, jh = false, down = false, light = false, heavy = false, dash = false;
-                if (t > 0.5f && t < 1.6f) move = 1f;                           // run right to the ghoul
-                if (t > 1.6f && t < 1.635f) light = true;                       // slash
-                if (t > 1.9f && t < 1.935f) light = true;                       // combo slash
-                if (t > 2.3f && t < 2.335f) heavy = true;                       // heavy
-                if (t > 3.0f && t < 3.6f) move = -1f;                          // turn and run left
-                if (t > 3.1f && t < 3.135f) jp = true;
-                if (t > 3.1f && t < 3.5f) jh = true;                           // full jump
-                if (t > 3.6f && t < 3.635f) dash = true;                        // dash
-                if (t > 4.2f && t < 4.9f) move = -1f;
-                input.Override(move, jp, jh, down, light, heavy, dash);
+                frame++;
+                var p = game.player;
+                float move = 0f; bool jp = false, jh = false, light = false, heavy = false, dash = false;
+                if (t < 15f && p.Alive)
+                {
+                    var target = game.enemies.Where(e => e.CanBeHit)
+                        .OrderBy(e => Vector2.Distance(e.Body.Feet, p.Body.Feet)).FirstOrDefault();
+                    if (target != null)
+                    {
+                        float dx = target.Body.Feet.X - p.Body.Feet.X;
+                        float dy = target.Body.Feet.Y - p.Body.Feet.Y;
+                        if (MathF.Abs(dx) > 34f) move = MathF.Sign(dx);
+                        else if (p.Facing != MathF.Sign(dx)) move = MathF.Sign(dx);
+                        if (MathF.Abs(dx) < 46f && MathF.Abs(dy) < 30f) { if (frame % 40 == 0) heavy = true; else if (frame % 8 == 0) light = true; }
+                        if (dy < -40f && p.Body.Grounded && frame % 30 == 0) { jp = true; }
+                        jh = dy < -40f;
+                    }
+                }
+                input.Override(move, jp, jh, false, light, heavy, dash);
             }
 
-            public void AfterDraw(PixelRenderer r, float t)
+            public void AfterPresent(float t)
             {
+                var bb = game.GraphicsDevice.Presenter.BackBuffer;
+                string dir = AppContext.BaseDirectory;
                 if (nextShot < shots.Length && t >= shots[nextShot])
                 {
-                    r.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"autoplay_{nextShot}.png"));
+                    game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, $"autoplay_{nextShot}.png"));
                     nextShot++;
                 }
-                if (nextShot >= shots.Length) game.Exit();
+                if (!deathShot && game.deathTimer > 3f)
+                {
+                    game.renderer.SaveTexture(bb, System.IO.Path.Combine(dir, "autoplay_death.png"));
+                    deathShot = true;
+                }
+                if ((deathShot && nextShot >= shots.Length) || t > 60f)
+                {
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "autoplay_result.txt"),
+                        $"time {t:0.0} kills {game.kills} health {game.player.Health} alive {game.player.Alive} enemies {game.enemies.Count}");
+                    game.Exit();
+                }
             }
         }
     }

@@ -34,8 +34,9 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 | `SoulRelease/Code/Physics2D` | Boxes, tile map, one-way platforms, movement and collision |
 | `SoulRelease/Code/Player` | The Ashen Duelist controller |
 | `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop |
-| `SoulRelease/Code/Enemies` | Enemies (training dummies for now) |
-| `SoulRelease/Code/Waves`, `Upgrades` | Coming in milestones 3 and 5 |
+| `SoulRelease/Code/Enemies` | Enemies: `brain` in enemies.json picks the behaviour (`chaser` = Ghoul, `dummy` = training target) |
+| `SoulRelease/Code/Waves` | `PracticeSpawner`: endless Ghouls from `Content/data/spawner.json` (real waves in milestone 3) |
+| `SoulRelease/Code/Upgrades` | Coming in milestone 5 |
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
 | `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, letters = spawn points |
@@ -47,7 +48,7 @@ Art and gameplay are separate. To replace a character's sprites, put the new fra
 
 ## Testing without a keyboard
 
-`SoulRelease.exe --autoplay` plays a short scripted run, saves `autoplay_*.png` screenshots next to the exe and quits.
+`SoulRelease.exe --autoplay` lets a simple bot fight for 15 seconds and then stand still until it dies. It saves what the window shows as `autoplay_*.png` (plus `autoplay_result.txt`) next to the exe and quits.
 
 ## Working together
 
