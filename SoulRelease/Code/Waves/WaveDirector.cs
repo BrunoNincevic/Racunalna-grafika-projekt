@@ -202,6 +202,18 @@ namespace SoulRelease.Waves
 
         private Vector2 PickPoint(Pending p, Vector2 playerFeet)
         {
+            if (p.At == "ledge")
+            {
+                // On top of a random one-way ledge tile (Tomb Mites live on ledges)
+                var tops = new List<Vector2>();
+                for (int y = 1; y < map.Height; y++)
+                for (int x = 1; x < map.Width - 1; x++)
+                    if (map.Get(x, y) == TileKind.OneWay && map.Get(x, y - 1) == TileKind.Empty && map.Get(x - 1, y) == TileKind.OneWay && map.Get(x + 1, y) == TileKind.OneWay)
+                        tops.Add(new Vector2(x * TileMap.TileSize + 8, y * TileMap.TileSize));
+                var farTops = tops.Where(pt => Vector2.Distance(pt, playerFeet) > 120f).ToList();
+                if (farTops.Count > 0) return farTops[rng.Next(farTops.Count)];
+                if (tops.Count > 0) return tops[rng.Next(tops.Count)];
+            }
             char marker = !string.IsNullOrEmpty(p.At) ? p.At[0] : isFlier(p.Enemy) ? 'F' : 'S';
             var points = map.Markers.Where(m => m.Id == marker).Select(m => m.Feet).ToList();
             if (points.Count == 0) points = map.Markers.Where(m => m.Id == 'S').Select(m => m.Feet).ToList();

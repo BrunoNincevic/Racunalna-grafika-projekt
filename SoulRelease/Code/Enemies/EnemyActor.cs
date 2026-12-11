@@ -47,6 +47,8 @@ namespace SoulRelease.Enemies
     ///   "chaser" - Ghoul, Husk Brute: runs at the player, jumps up / drops down platforms, melee attack
     ///   "flier"  - Wraith: floats to a spot near the player, then swoops through them
     ///   "caster" - Bone Caster: keeps its distance and fires projectiles
+    ///   "crawler" - Grave Slug: patrols its floor edge to edge; chases only while it can see you
+    ///   "wallcrawler" - Tomb Mite: circles the ledge it lives on (paces the ground); ignores you
     /// </summary>
     public sealed class EnemyActor : IHittable
     {
@@ -76,6 +78,17 @@ namespace SoulRelease.Enemies
         private NavGraph.Link navMove;   // the move we're making toward the target's platform
         private float repathTimer;
         private bool wasGrounded = true;
+
+        // crawler (slug)
+        public bool Aggro { get; private set; }
+        private float lostTimer, spotMark, lostMark;
+        private int patrolDir = 1;
+
+        // wallcrawler (mite): a point on the surface, the surface normal (away from stone), direction around
+        private Vector2 surf;
+        private Int2 normal = new(0, -1);
+        private int around = 1;
+        private bool paceOnly, wallInit;
         /// <summary>For tests: the current path move.</summary>
         public string NavDebug => navMove == null ? "direct" : $"{navMove.Kind} to floor {navMove.To.Floor} [{navMove.To.X0}-{navMove.To.X1}] from x {navMove.FromMin:0}-{navMove.FromMax:0} land {navMove.LandX:0}";
 
@@ -153,6 +166,7 @@ namespace SoulRelease.Enemies
                 case State.Spawning:
                     timer -= dt;
                     if (timer <= 0f) Current = Data.Brain == "dummy" ? State.Idle : State.Chase;
+                    if (Data.Brain == "wallcrawler") UpdateWallCrawler(ctx.Map, 0f); // settle onto its surface
                     break;
 
                 case State.Idle:
@@ -165,6 +179,8 @@ namespace SoulRelease.Enemies
                     {
                         case "flier": UpdateFlier(target, dt); break;
                         case "caster": moveX = UpdateCaster(target); break;
+                        case "crawler": moveX = UpdateCrawler(ctx.Map, target, dt); break;
+                        case "wallcrawler": UpdateWallCrawler(ctx.Map, dt); break;
                         default: moveX = UpdateChaser(ctx, target, dt); break;
                     }
                     break;
@@ -183,7 +199,8 @@ namespace SoulRelease.Enemies
                     break;
             }
 
-            Move(ctx.Map, moveX, dt);
+            spotMark -= dt; lostMark -= dt;
+            if (Data.Brain != "wallcrawler" || Current == State.Dead) Move(ctx.Map, moveX, dt);
             Animator.Update(dt);
         }
 
@@ -343,6 +360,151 @@ namespace SoulRelease.Enemies
             return moveX;
         }
 
+        /// <summary>
+        /// Grave Slug: no legs, no jumping. It patrols its floor from edge to edge. When the hero is inside
+        /// its sight box (wide, but short up and down) it gives chase, and will slide off edges to follow
+        /// downwards. Out of sight for a while, it gives up. Its "attack" is a harmless wave of the arms:
+        /// only touching it hurts.
+        /// </summary>
+        private float UpdateCrawler(TileMap map, Target target, float dt)
+        {
+            if (!Body.Grounded) { Animator.Play(sprites.Get(sprites.Has("fall") ? "fall" : "idle")); return 0f; }
+
+            float dx = target.Feet.X - Body.Feet.X;
+            float dy = target.Feet.Y - Body.Feet.Y; // > 0: target is below
+            float sx = Data.SightRange[0], sy = Data.SightRange.Length > 1 ? Data.SightRange[1] : 40f;
+            bool sees = target.Valid && MathF.Abs(dx) <= sx && MathF.Abs(dy) <= sy;
+            bool stillTracking = target.Valid && MathF.Abs(dx) <= sx * 1.25f && dy > -sy * 1.6f && dy < sy * 3f;
+
+            if (sees)
+            {
+                if (!Aggro) spotMark = 0.7f;
+                Aggro = true; lostTimer = 0f;
+            }
+            else if (Aggro)
+            {
+                lostTimer = stillTracking ? lostTimer + dt * 0.5f : lostTimer + dt;
+                if (lostTimer > Data.LoseAggroTime) { Aggro = false; lostMark = 0.9f; patrolDir = Facing; }
+            }
+
+            float moveX;
+            if (Aggro)
+            {
+                bool sameLevel = MathF.Abs(dy) < 20f;
+                if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Data.Attack != null)
+                {
+                    Facing = dx < 0 ? -1 : 1;
+                    StartAttack(); // just a wave of the arms: no hitbox, contact damage does the hurting
+                    return 0f;
+                }
+                moveX = MathF.Abs(dx) > 6f ? MathF.Sign(dx) : 0f;
+                if (moveX != 0f)
+                {
+                    Facing = (int)moveX;
+                    // Slide off an edge only to follow the hero down; never off into nothing above them
+                    if (EdgeAhead(map, Facing) && dy < 12f) moveX = 0f;
+                    if (Body.WallContact == Facing) moveX = 0f;
+                }
+            }
+            else
+            {
+                // Patrol: crawl to the end of the floor, turn round, repeat
+                if (Body.WallContact == patrolDir || EdgeAhead(map, patrolDir)) patrolDir = -patrolDir;
+                Facing = patrolDir;
+                moveX = patrolDir * Data.PatrolSpeed;
+            }
+
+            Animator.Play(sprites.Get(moveX != 0f ? (sprites.Has("walk") ? "walk" : "run") : "idle"));
+            return moveX;
+        }
+
+        /// <summary>True when the floor ends just ahead of the front of the body.</summary>
+        private bool EdgeAhead(TileMap map, int dir)
+        {
+            float fx = Body.Feet.X + dir * (Body.Width * 0.5f + 2f);
+            int tx = TileMap.ToTile(fx), ty = TileMap.ToTile(Body.Feet.Y + 1f);
+            return map.Get(tx, ty) == TileKind.Empty;
+        }
+
+        /// <summary>
+        /// Tomb Mite: clings to stone and wood. On a ledge or floating block it crawls all the way round
+        /// it (top, end, underside, other end). On ground joined to the arena walls it just paces left and
+        /// right. It never notices the hero.
+        /// </summary>
+        private void UpdateWallCrawler(TileMap map, float dt)
+        {
+            if (!wallInit)
+            {
+                wallInit = true;
+                surf = new Vector2(Body.Feet.X, MathF.Round(Body.Feet.Y / TileMap.TileSize) * TileMap.TileSize);
+                normal = new Int2(0, -1);
+                around = Facing >= 0 ? 1 : -1;
+                paceOnly = IsGround(map, TileMap.ToTile(surf.X), TileMap.ToTile(surf.Y + 1f));
+            }
+
+            float remaining = Data.MoveSpeed * dt;
+            const float T = TileMap.TileSize;
+            for (int guard = 0; guard < 8 && remaining > 0f; guard++)
+            {
+                var t = Tangent;
+                // distance to the next tile corner along the tangent
+                float c = t.X != 0 ? surf.X : surf.Y;
+                int sgn = t.X != 0 ? t.X : t.Y;
+                float next = sgn > 0 ? MathF.Floor(c / T) * T + T : MathF.Ceiling(c / T) * T - T;
+                float d = MathF.Abs(next - c);
+                if (remaining < d) { surf += new Vector2(t.X, t.Y) * remaining; break; }
+                surf += new Vector2(t.X, t.Y) * d;
+                surf = new Vector2(MathF.Round(surf.X), MathF.Round(surf.Y));
+                remaining -= d;
+
+                // At a corner: carry on, turn the inside corner, or wrap round the outside one
+                var aheadOpen = surf + new Vector2(t.X, t.Y) * (T / 2) + new Vector2(normal.X, normal.Y) * (T / 2);
+                var aheadStone = surf + new Vector2(t.X, t.Y) * (T / 2) - new Vector2(normal.X, normal.Y) * (T / 2);
+                bool wall = Clingable(map, aheadOpen), floor = Clingable(map, aheadStone);
+                if (wall || !floor)
+                {
+                    if (paceOnly) around = -around;                         // ground walker: turn back
+                    else if (wall) normal = new Int2(-t.X, -t.Y);           // inside corner: climb the wall ahead
+                    else normal = t;                                        // outside corner: go round it
+                }
+            }
+
+            // The body sits on the surface, centred a little way out along the normal
+            float h = Body.Height;
+            Body.Feet = surf + new Vector2(normal.X, normal.Y) * (h * 0.5f) + new Vector2(0, h * 0.5f);
+            Body.Velocity = Vector2.Zero;
+            Facing = around;
+            if (Current == State.Chase) Animator.Play(sprites.Get(sprites.Has("walk") ? "walk" : "idle"));
+        }
+
+        private Int2 Tangent => new(-normal.Y * around, normal.X * around);
+
+        private static bool Clingable(TileMap map, Vector2 p) =>
+            map.Get(TileMap.ToTile(p.X), TileMap.ToTile(p.Y)) is TileKind.Solid or TileKind.OneWay;
+
+        /// <summary>True when the stone under this tile joins up with the arena's outer walls (big ground).</summary>
+        private static bool IsGround(TileMap map, int tx, int ty)
+        {
+            var seen = new HashSet<(int, int)>();
+            var stack = new Stack<(int, int)>();
+            stack.Push((tx, ty));
+            while (stack.Count > 0)
+            {
+                var (x, y) = stack.Pop();
+                if (x < 0 || y < 0 || x >= map.Width || y >= map.Height) return true;
+                if (map.Get(x, y) is not (TileKind.Solid or TileKind.OneWay) || !seen.Add((x, y))) continue;
+                if (x == 0 || x == map.Width - 1 || y == map.Height - 1 || seen.Count > 160) return true;
+                stack.Push((x + 1, y)); stack.Push((x - 1, y)); stack.Push((x, y + 1)); stack.Push((x, y - 1));
+            }
+            return false;
+        }
+
+        private readonly struct Int2
+        {
+            public readonly int X, Y;
+            public Int2(int x, int y) { X = x; Y = y; }
+        }
+
         private void StartAttack()
         {
             Current = State.Attack;
@@ -416,6 +578,7 @@ namespace SoulRelease.Enemies
             {
                 var a = list[i]; var b = list[j];
                 if (!a.Alive || !b.Alive || a.Body.Flying != b.Body.Flying) continue;
+                if (a.Data.Brain == "wallcrawler" || b.Data.Brain == "wallcrawler") continue;
                 float dx = b.Body.Feet.X - a.Body.Feet.X;
                 float minGap = (a.Body.Width + b.Body.Width) * 0.45f;
                 if (MathF.Abs(dx) >= minGap || MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
@@ -446,8 +609,19 @@ namespace SoulRelease.Enemies
                 byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / 0.5f, 0f, 1f));
                 tint = new Color(a, a, a, a);
             }
-            r.DrawSprite(Animator, Body.Feet, Facing, tint);
+            if (Data.Brain == "wallcrawler" && Current != State.Dead)
+            {
+                float angle = MathF.Atan2(normal.X, -normal.Y);
+                r.DrawRotated(Animator.Current, Animator.Frame, surf, angle, tint, flip: Facing != Animator.Current.Facing);
+            }
+            else r.DrawSprite(Animator, Body.Feet, Facing, tint);
 
+            // Grave Slug: "!" when it spots you, "?" when it loses you
+            if (Alive && (spotMark > 0f || lostMark > 0f))
+            {
+                var top = Hurtbox;
+                r.Text(spotMark > 0f ? "!" : "?", top.Center.X - 1, top.Top - 12, spotMark > 0f ? new Color(255, 210, 90) : new Color(170, 170, 190));
+            }
             // Small health bar once damaged (bosses use the big bar at the top instead)
             if (Alive && Health < MaxHealth && !Data.Boss)
             {

@@ -590,7 +590,7 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
-            private bool dashTest, climbTest;
+            private bool dashTest, climbTest, crawlTest;
             private readonly Dictionary<EnemyActor, float> reached = new();
             private float dashStartX;
 
@@ -598,6 +598,19 @@ namespace SoulRelease.Game
             {
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
+                crawlTest = game.args.Contains("--crawl-test");
+                if (crawlTest)
+                {
+                    // Slugs on the floor and on a high ledge, mites on a ledge and on the ground. Hero waits at the start.
+                    var slug = file.Enemies.First(e => e.Id == "grave_slug");
+                    var mite = file.Enemies.First(e => e.Id == "tomb_mite");
+                    slug.ContactDamage = 0; mite.ContactDamage = 0; slug.SpawnTime = mite.SpawnTime = 0.05f;
+                    game.SpawnEnemy(slug, new Vector2(100, 336));
+                    game.SpawnEnemy(slug, new Vector2(90, 128));
+                    game.SpawnEnemy(mite, new Vector2(130, 256));
+                    game.SpawnEnemy(mite, new Vector2(520, 336));
+                    return;
+                }
                 climbTest = game.args.Contains("--climb-test");
                 if (climbTest)
                 {
@@ -627,6 +640,16 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (crawlTest)
+                {
+                    input.Override(0f, false, false, false, false, false, false, false, false);
+                    if (At(8f)) game.player.Body.Feet = new Vector2(504, 128); // hop up out of sight
+                    if (At(MathF.Floor(t * 2f) / 2f)) foreach (var e in game.enemies) trace.AppendLine($"{t:0.0} {e.Data.Id}{game.enemies.IndexOf(e)} {e.Body.Feet.X:0},{e.Body.Feet.Y:0} aggro {e.Aggro} {e.Current} anim {e.Animator.Current?.Name}");
+                    var cdir = AppContext.BaseDirectory;
+                    if (At(3f) || At(5.2f) || At(6.4f) || At(13f)) game.renderer.SaveCanvas(System.IO.Path.Combine(cdir, $"crawl_{t:0.0}.png"));
+                    if (t > 14f) { System.IO.File.WriteAllText(System.IO.Path.Combine(cdir, "crawl_test.txt"), trace.ToString()); game.Exit(); }
+                    return;
+                }
                 if (climbTest)
                 {
                     input.Override(0f, false, false, false, false, false, false, false, false);
@@ -700,7 +723,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f && !climbTest && !dashTest)
+                if (time > 15.5f && !climbTest && !dashTest && !crawlTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();

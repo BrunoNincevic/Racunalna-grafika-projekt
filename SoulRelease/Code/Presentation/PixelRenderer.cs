@@ -98,12 +98,13 @@ namespace SoulRelease.Presentation
         }
 
         /// <summary>Draws a frame rotated around its pivot (projectiles, effects). angle in radians, 0 = art direction.</summary>
-        public void DrawRotated(SpriteAnim anim, int frame, Vector2 center, float angle, Color tint)
+        public void DrawRotated(SpriteAnim anim, int frame, Vector2 center, float angle, Color tint, bool flip = false)
         {
             var tex = anim.Frames[frame];
             var src = anim.SourceOf(frame);
+            var pivot = flip ? new Vector2(src.Width - anim.Pivot.X, anim.Pivot.Y) : anim.Pivot;
             batch.Draw(tex, new Vector2(MathF.Round(center.X), MathF.Round(center.Y)), src, Multiply(tint, anim.Tint), angle,
-                anim.Pivot, new Vector2(anim.Scale), SpriteEffects.None, ImageOrientation.AsIs, 0f);
+                pivot, new Vector2(anim.Scale), flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, ImageOrientation.AsIs, 0f);
         }
 
         private static Color Multiply(Color a, Color b) =>

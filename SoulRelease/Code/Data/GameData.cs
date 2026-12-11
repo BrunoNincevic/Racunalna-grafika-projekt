@@ -293,6 +293,12 @@ namespace SoulRelease.Data
         public float AttackRange { get; set; } = 30f;
         /// <summary>Sideways speed when leaping to another platform while pathfinding (0 = 1.7x moveSpeed).</summary>
         public float LeapSpeed { get; set; }
+        /// <summary>Crawler: how far it sees [sideways, up/down] in px. It only notices the hero inside this box.</summary>
+        public float[] SightRange { get; set; } = { 170f, 40f };
+        /// <summary>Crawler: seconds out of sight before it gives up and goes back to patrolling.</summary>
+        public float LoseAggroTime { get; set; } = 1.8f;
+        /// <summary>Patrol speed as a fraction of moveSpeed.</summary>
+        public float PatrolSpeed { get; set; } = 0.6f;
         public float AttackCooldown { get; set; } = 1.0f;
         /// <summary>Seconds the body stays after the death animation before fading out.</summary>
         public float CorpseTime { get; set; } = 1.2f;

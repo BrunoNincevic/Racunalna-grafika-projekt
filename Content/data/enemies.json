@@ -1,10 +1,51 @@
 // Enemy types. Art ("sprites") and gameplay (body, stats, attack) are separate, so new sprites only touch "sprites".
 // Missing animations fall back to "idle" (Ghoul run, Wraith move and Brute walk are not drawn yet).
-// brain: "chaser" (runs at you, melee), "flier" (hovers, swoops), "caster" (keeps distance, shoots), "dummy".
+// brain: "chaser" (runs at you, melee, pathfinds up/down platforms), "flier" (hovers, swoops), "caster" (keeps distance, shoots),
+// "crawler" (patrols, chases only while it sees you), "wallcrawler" (circles its ledge, ignores you), "dummy".
 // Attack hitboxes are relative to the feet as if facing right; activeFrames count animation frames from 0.
 {
   "enemies": [
     {
+      // Easy enemy. No legs, can't jump. Patrols its floor edge to edge; chases you only while you're in
+      // its sight box (wide, but short up and down). Slides off edges to follow you down, gives up when
+      // it loses you. Its arm wave is just for show: only touching it hurts.
+      "id": "grave_slug", "name": "Grave Slug",
+      "sprites": {
+        "folder": "grave_slug", "facing": 1, "pivot": [24, 32],
+        "animations": {
+          "idle":   { "folder": "idle",   "fps": 5,  "loop": true },
+          "walk":   { "folder": "walk",   "fps": 8,  "loop": true },
+          "attack": { "folder": "attack", "fps": 10, "loop": false },
+          "hurt":   { "folder": "hurt",   "fps": 12, "loop": false },
+          "death":  { "folder": "death",  "fps": 10, "loop": false }
+        }
+      },
+      "body": { "w": 26, "h": 18 },
+      "maxHealth": 2, "moveSpeed": 42, "accel": 500, "knockbackScale": 0.8,
+      "contactDamage": 1,
+      "brain": "crawler", "canJump": false,
+      "sightRange": [170, 40], "loseAggroTime": 1.8, "patrolSpeed": 0.6,
+      "attackRange": 22, "attackCooldown": 1.4,
+      "attack": { "id": "slug_wave", "anim": "attack" }
+    },
+    {
+      // Easy enemy. Lives on a ledge and crawls round and round it (paces left-right on the ground).
+      // Never notices you; it's just in the way. Touching it costs a heart.
+      "id": "tomb_mite", "name": "Tomb Mite",
+      "sprites": {
+        "folder": "tomb_mite", "facing": 1, "pivot": [12, 16],
+        "animations": {
+          "idle":  { "folder": "idle",  "fps": 4,  "loop": true },
+          "walk":  { "folder": "walk",  "fps": 10, "loop": true },
+          "hurt":  { "folder": "hurt",  "fps": 12, "loop": false },
+          "death": { "folder": "death", "fps": 10, "loop": false }
+        }
+      },
+      "body": { "w": 14, "h": 14 },
+      "maxHealth": 1, "moveSpeed": 30, "knockbackScale": 0.0,
+      "contactDamage": 1, "contactKnockback": 140,
+      "brain": "wallcrawler", "canJump": false, "spawnTime": 0.6
+    },    {
       "id": "ghoul", "name": "Ghoul", "marker": "G",
       "sprites": {
         "folder": "ghoul", "facing": -1, "pivot": [31, 57],
