@@ -17,6 +17,17 @@ namespace SoulRelease.Enemies
         public PlayerController Player;
         public ProjectileSystem Projectiles;
         public SoulOrb Soul;
+
+        private readonly Dictionary<(float, float, float), NavGraph> navs = new();
+        private TileMap navMap;
+        /// <summary>Path graph for walkers with this jump (built once per map and kind of jumper).</summary>
+        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed)
+        {
+            if (navMap != Map) { navs.Clear(); navMap = Map; }
+            var key = (jumpVelocity, gravity, leapSpeed);
+            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed);
+            return g;
+        }
     }
 
     /// <summary>What an enemy is going after this frame: the hero, or the released soul.</summary>
@@ -62,6 +73,11 @@ namespace SoulRelease.Enemies
         private bool fired;
         private Vector2 swoopDir;
         private float lureTimer;
+        private NavGraph.Link navMove;   // the move we're making toward the target's platform
+        private float repathTimer;
+        private bool wasGrounded = true;
+        /// <summary>For tests: the current path move.</summary>
+        public string NavDebug => navMove == null ? "direct" : $"{navMove.Kind} to floor {navMove.To.Floor} [{navMove.To.X0}-{navMove.To.X1}] from x {navMove.FromMin:0}-{navMove.FromMax:0} land {navMove.LandX:0}";
 
         /// <summary>True while this enemy is chasing the released soul instead of the hero.</summary>
         public bool Lured { get; private set; }
@@ -149,7 +165,7 @@ namespace SoulRelease.Enemies
                     {
                         case "flier": UpdateFlier(target, dt); break;
                         case "caster": moveX = UpdateCaster(target); break;
-                        default: moveX = UpdateChaser(target); break;
+                        default: moveX = UpdateChaser(ctx, target, dt); break;
                     }
                     break;
 
@@ -173,44 +189,104 @@ namespace SoulRelease.Enemies
 
         // ------------------------------------------------------------------ brains
 
-        private float UpdateChaser(Target target)
+        /// <summary>Sideways speed of a path jump (a leap, faster than walking).</summary>
+        private float LeapSpeed => Data.LeapSpeed > 0f ? Data.LeapSpeed : Data.MoveSpeed * 1.7f;
+
+        private float UpdateChaser(EnemyContext ctx, Target target, float dt)
         {
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
 
             float dx = target.Feet.X - Body.Feet.X;
             float dy = target.Feet.Y - Body.Feet.Y; // > 0: player is below
-            Facing = dx < 0 ? -1 : 1;
+            bool landed = Body.Grounded && !wasGrounded;
+            wasGrounded = Body.Grounded;
+
+            // In the air (jumping or falling): steer to where the current move lands, else keep going
+            if (!Body.Grounded)
+            {
+                float airX = navMove != null ? navMove.LandX - Body.Feet.X : dx;
+                float m = MathF.Abs(airX) > 4f ? MathF.Sign(airX) : 0f;
+                if (navMove != null && navMove.Kind == NavGraph.Move.Jump)
+                {
+                    // a leap: carry straight to the landing spot, slowing as it gets close
+                    Body.Velocity.X = MathF.Sign(airX) * MathF.Min(LeapSpeed, MathF.Abs(airX) * 6f);
+                    if (m != 0f) Facing = (int)m;
+                    Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
+                    return 0f;
+                }
+                if (m != 0f) Facing = (int)m;
+                Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
+                return m;
+            }
+            if (landed) { navMove = null; repathTimer = 0f; if (sprites.Has("land")) { Animator.Play(sprites.Get("land"), restart: true); } }
 
             bool sameLevel = MathF.Abs(dy) < 24f;
-            if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Body.Grounded && Data.Attack != null)
+            if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Data.Attack != null)
             {
+                Facing = dx < 0 ? -1 : 1;
                 StartAttack();
                 Body.Velocity.X = Facing * Data.Attack.Lunge;
                 return 0f;
             }
 
-            float moveX = MathF.Abs(dx) > Data.AttackRange * 0.7f ? MathF.Sign(dx) : 0f;
-
-            if (Body.Grounded && jumpCooldown <= 0f)
+            // Find the way: which platform are we on, which is the target on, what's the next move?
+            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed);
+            var mine = nav.SegmentAt(Body.Feet, true);
+            var theirs = nav.SegmentAt(target.Feet, false);
+            repathTimer -= dt;
+            if (repathTimer <= 0f || navMove == null)
             {
-                bool playerAbove = dy < -40f && MathF.Abs(dx) < 110f;
-                bool blocked = Body.WallContact != 0 && moveX != 0f;
-                if (Data.CanJump && (playerAbove || blocked))
+                navMove = nav.NextMove(mine, theirs);
+                repathTimer = 0.3f;
+            }
+
+            float moveX;
+            if (navMove == null || mine == null)
+            {
+                // Same platform (or no known way): run straight at it
+                moveX = MathF.Abs(dx) > Data.AttackRange * 0.7f ? MathF.Sign(dx) : 0f;
+                if (mine == null && Body.WallContact != 0 && moveX != 0f && Data.CanJump && jumpCooldown <= 0f)
                 {
-                    Body.Velocity.Y = -Data.JumpVelocity;
+                    Body.Velocity.Y = -Data.JumpVelocity; // unknown spot: hop over the obstacle
                     jumpCooldown = 0.6f;
                 }
-                else if (dy > 40f && Body.OnOneWay)
+            }
+            else
+            {
+                float x = Body.Feet.X;
+                if (x < navMove.FromMin - 2f) moveX = 1f;
+                else if (x > navMove.FromMax + 2f) moveX = -1f;
+                else
                 {
-                    Body.DropThroughTimer = 0.25f;
-                    jumpCooldown = 0.4f;
+                    // At the take-off spot: make the move
+                    moveX = 0f;
+                    switch (navMove.Kind)
+                    {
+                        case NavGraph.Move.WalkOff:
+                            moveX = MathF.Sign(navMove.LandX - x);
+                            break;
+                        case NavGraph.Move.DropThrough:
+                            if (jumpCooldown <= 0f) { Body.DropThroughTimer = 0.25f; jumpCooldown = 0.4f; }
+                            break;
+                        case NavGraph.Move.Jump:
+                            if (jumpCooldown <= 0f)
+                            {
+                                Body.Velocity.Y = -Data.JumpVelocity;
+                                jumpCooldown = 0.5f;
+                                if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
+                            }
+                            moveX = MathF.Sign(navMove.LandX - x);
+                            break;
+                    }
                 }
             }
 
+            if (moveX != 0f) Facing = moveX < 0 ? -1 : 1;
+            else Facing = dx < 0 ? -1 : 1;
+            if (Animator.Current?.Name == "land" && !Animator.Finished && moveX == 0f) return 0f;
             Animator.Play(sprites.Get(moveX != 0f ? "run" : "idle"));
             return moveX;
         }
-
         /// <summary>Wraith: drift to a hover spot beside the player, then swoop straight through them.</summary>
         private void UpdateFlier(Target t, float dt)
         {
@@ -316,10 +392,11 @@ namespace SoulRelease.Enemies
             }
             else
             {
-                if (Current == State.Chase)
+                bool leaping = !Body.Grounded && navMove != null && navMove.Kind == NavGraph.Move.Jump;
+                if (Current == State.Chase && !leaping)
                 {
                     float target = moveX * Data.MoveSpeed;
-                    float accel = Body.Grounded ? Data.Accel : Data.Accel * 0.5f;
+                    float accel = Body.Grounded || navMove != null ? Data.Accel : Data.Accel * 0.5f;
                     Body.Velocity.X = Approach(Body.Velocity.X, target, accel * dt);
                 }
                 else if (Body.Grounded)

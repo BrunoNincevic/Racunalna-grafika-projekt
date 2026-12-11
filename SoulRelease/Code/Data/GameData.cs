@@ -291,6 +291,8 @@ namespace SoulRelease.Data
         public float Accel { get; set; } = 900f;
         /// <summary>Starts an attack when the player is this close horizontally.</summary>
         public float AttackRange { get; set; } = 30f;
+        /// <summary>Sideways speed when leaping to another platform while pathfinding (0 = 1.7x moveSpeed).</summary>
+        public float LeapSpeed { get; set; }
         public float AttackCooldown { get; set; } = 1.0f;
         /// <summary>Seconds the body stays after the death animation before fading out.</summary>
         public float CorpseTime { get; set; } = 1.2f;

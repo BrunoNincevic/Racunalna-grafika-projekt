@@ -19,7 +19,7 @@
       "maxHealth": 3, "moveSpeed": 95, "knockbackScale": 1.0,
     "contactDamage": 1, // touching it costs a heart (Hollow Knight style)
       "brain": "chaser",
-      "accel": 900, "jumpVelocity": 430,
+      "accel": 900, "jumpVelocity": 470, // ~100 px: climbs ledges up to 5 tiles higher
       "attackRange": 30, "attackCooldown": 0.9,
       "attack": {
         "id": "ghoul_bite", "anim": "attack",

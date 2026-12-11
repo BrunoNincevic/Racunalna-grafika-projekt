@@ -590,13 +590,29 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
-            private bool dashTest;
+            private bool dashTest, climbTest;
+            private readonly Dictionary<EnemyActor, float> reached = new();
             private float dashStartX;
 
             public MoveTest(SoulGame game)
             {
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
+                climbTest = game.args.Contains("--climb-test");
+                if (climbTest)
+                {
+                    // Hero parked up high; ghouls start on the ground and must find their way up
+                    int ci = Array.IndexOf(game.args, "--climb-test");
+                    var spot = ci + 2 < game.args.Length ? game.args[ci + 1].Split(',') : new[] { "3", "6" };
+                    game.player.Body.Feet = new Vector2(int.Parse(spot[0]) * 16 + 8, int.Parse(spot[1]) * 16);
+                    var ghoul = file.Enemies.First(e => e.Id == "ghoul");
+                    ghoul.ContactDamage = 0; ghoul.SpawnTime = 0.05f;
+                    foreach (float gx in new[] { 120f, 330f, 560f }) game.SpawnEnemy(ghoul, new Vector2(gx, 336));
+                    var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.MoveSpeed * 1.7f);
+                    foreach (var s in nav.Segments) { trace.AppendLine($"seg {s.Id} floor {s.Floor} x {s.X0}-{s.X1} oneway {s.OneWay}"); foreach (var l in s.Links) trace.AppendLine($"   {l.Kind} -> seg {l.To.Id} from {l.FromMin:0}-{l.FromMax:0} land {l.LandX:0}"); }
+                    trace.AppendLine($"hero seg {nav.SegmentAt(game.player.Body.Feet, false)?.Id} ghoul seg {nav.SegmentAt(new Vector2(120, 336), true)?.Id}");
+                    return;
+                }
                 dashTest = game.args.Contains("--dash-test");
                 var dummy = file.Enemies.First(e => e.Id == (dashTest ? "husk_elder" : "ghoul"));
                 dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.SpawnTime = 0.05f;
@@ -611,6 +627,23 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (climbTest)
+                {
+                    input.Override(0f, false, false, false, false, false, false, false, false);
+                    var hero = game.player.Body.Feet;
+                    if (At(MathF.Floor(t * 2f) / 2f) ) foreach (var e in game.enemies) trace.AppendLine($"{t:0.0} g{game.enemies.IndexOf(e)} {e.Body.Feet.X:0},{e.Body.Feet.Y:0} gr {e.Body.Grounded} {e.Current} {e.NavDebug}");
+                    foreach (var e in game.enemies)
+                        if (!reached.ContainsKey(e) && MathF.Abs(e.Body.Feet.Y - hero.Y) < 20f && MathF.Abs(e.Body.Feet.X - hero.X) < 70f) reached[e] = t;
+                    if (t > 20f || reached.Count == game.enemies.Count)
+                    {
+                        var dir = AppContext.BaseDirectory;
+                        game.renderer.SaveCanvas(System.IO.Path.Combine(dir, "climb_test.png"));
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "climb_test.txt"),
+                            trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"ghoul {i} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")}")));
+                        game.Exit();
+                    }
+                    return;
+                }
                 if (dashTest)
                 {
                     // stand left of a boss, then dash right through it
@@ -667,7 +700,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f)
+                if (time > 15.5f && !climbTest && !dashTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();

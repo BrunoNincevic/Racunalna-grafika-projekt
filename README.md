@@ -44,7 +44,7 @@ The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a figh
 | `SoulRelease/Code/Physics2D` | Boxes, tile map, one-way platforms, movement and collision |
 | `SoulRelease/Code/Player` | The hero controller and `SoulOrb` (Soul Release; tune it in the `soul` block of player.json) |
 | `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop, projectiles (`Content/data/projectiles.json`) |
-| `SoulRelease/Code/Enemies` | Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
+| `SoulRelease/Code/Enemies` | `NavGraph`: platform pathfinding (walk off, drop through, jump/leap up) used by jumping chasers. Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
 | `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path |
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
@@ -62,7 +62,7 @@ The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a figh
 
 `SoulRelease.exe --autoplay` lets a simple bot fight for 15 seconds and then stand still until it dies. It saves what the window shows as `autoplay_*.png` (plus `autoplay_result.txt`) next to the exe and quits.
 
-Extra test flags: `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
+Extra test flags: `--moves --climb-test 3,6 x --map crypt` parks the hero on tile (3,6) and checks that three ghouls find their way up (`climb_test.txt`), `--moves --dash-test` dashes through a boss (`dash_test.txt`), `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 

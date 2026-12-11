@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using SoulRelease.Physics2D;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Enemies
+{
+    /// <summary>
+    /// Platform pathfinding for walking enemies. The map is cut into "segments": runs of tiles you can
+    /// stand on (a stone top or a one-way ledge with room above). Segments are linked by the moves a
+    /// walker can make: walk off an edge, drop through a ledge, or jump up to a higher one. An enemy asks
+    /// for the next move toward the hero's segment and steers to it.
+    /// </summary>
+    public sealed class NavGraph
+    {
+        public sealed class Segment
+        {
+            public int Id;
+            public int Floor;        // row of the tiles you stand ON; feet are at Floor * 16
+            public int X0, X1;       // first and last standable column
+            public bool OneWay;      // all ledge: you can jump up through it and drop down through it
+            public readonly List<Link> Links = new();
+            public float FeetY => Floor * TileMap.TileSize;
+            public float Left => X0 * TileMap.TileSize;
+            public float Right => (X1 + 1) * TileMap.TileSize;
+        }
+
+        public enum Move { WalkOff, DropThrough, Jump }
+
+        public sealed class Link
+        {
+            public Move Kind;
+            public Segment To;
+            /// <summary>Where to stand (pixel x range) before making the move.</summary>
+            public float FromMin, FromMax;
+            /// <summary>Where to aim for while in the air (pixel x).</summary>
+            public float LandX;
+            public float Cost;
+        }
+
+        public readonly List<Segment> Segments = new();
+        private readonly TileMap map;
+        private readonly Segment[,] byTile; // [x, floor] -> segment standing there
+
+        private readonly float jumpV, gravity, leapSpeed;
+
+        /// <param name="jumpVelocity">Walker's jump speed (0: can't jump), with its gravity and sideways leap speed.</param>
+        public NavGraph(TileMap map, float jumpVelocity, float gravity, float leapSpeed)
+        {
+            this.map = map;
+            jumpV = jumpVelocity; this.gravity = gravity; this.leapSpeed = leapSpeed;
+            int maxJumpTiles = jumpVelocity <= 0f ? 0 : Math.Max(0, (int)((jumpVelocity * jumpVelocity / (2f * gravity) - 8f) / TileMap.TileSize));
+            byTile = new Segment[map.Width, map.Height + 1];
+            BuildSegments();
+            foreach (var s in Segments) BuildLinks(s, maxJumpTiles);
+        }
+
+        private bool Supports(int x, int y) => map.Get(x, y) is TileKind.Solid or TileKind.OneWay;
+        private bool Free(int x, int y) => map.Get(x, y) != TileKind.Solid;
+        private bool Standable(int x, int floor) => Supports(x, floor) && Free(x, floor - 1) && Free(x, floor - 2);
+
+        private void BuildSegments()
+        {
+            for (int f = 1; f < map.Height; f++)
+            {
+                int x = 0;
+                while (x < map.Width)
+                {
+                    if (!Standable(x, f)) { x++; continue; }
+                    var s = new Segment { Id = Segments.Count, Floor = f, X0 = x, OneWay = true };
+                    while (x < map.Width && Standable(x, f))
+                    {
+                        if (map.Get(x, f) == TileKind.Solid) s.OneWay = false;
+                        byTile[x, f] = s;
+                        x++;
+                    }
+                    s.X1 = x - 1;
+                    Segments.Add(s);
+                }
+            }
+        }
+
+        /// <summary>First segment you land on falling straight down column x from just above row 'fromRow'.</summary>
+        private Segment LandingBelow(int x, int fromRow)
+        {
+            if (x < 0 || x >= map.Width) return null;
+            for (int f = Math.Max(1, fromRow); f < map.Height; f++)
+            {
+                if (map.Get(x, f - 1) == TileKind.Solid) return null; // fell into a wall
+                if (byTile[x, f] != null) return byTile[x, f];
+            }
+            return null;
+        }
+
+        private void BuildLinks(Segment s, int maxUp)
+        {
+            const int T = TileMap.TileSize;
+            // Walk off either end and fall
+            foreach (int dir in new[] { -1, 1 })
+            {
+                int col = dir < 0 ? s.X0 - 1 : s.X1 + 1;
+                if (col < 0 || col >= map.Width || !Free(col, s.Floor - 1) || Supports(col, s.Floor)) continue;
+                var to = LandingBelow(col, s.Floor + 1);
+                if (to == null || to == s) continue;
+                float edge = dir < 0 ? s.Left : s.Right;
+                Add(s, new Link
+                {
+                    Kind = Move.WalkOff, To = to,
+                    FromMin = edge - dir * 10f, FromMax = edge - dir * 10f,
+                    LandX = edge + dir * 12f,
+                    Cost = (to.Floor - s.Floor) * 0.5f + 1f,
+                });
+            }
+
+            // Drop through a ledge
+            if (s.OneWay)
+            {
+                var seen = new HashSet<Segment>();
+                for (int x = s.X0; x <= s.X1; x++)
+                {
+                    var to = LandingBelow(x, s.Floor + 1);
+                    if (to == null || !seen.Add(to)) continue;
+                    // stand over the part of the ledge that is above the target
+                    float min = Math.Max(s.Left, to.Left) + 6f, max = Math.Min(s.Right, to.Right) - 6f;
+                    if (min > max) { min = max = (x + 0.5f) * T; }
+                    Add(s, new Link { Kind = Move.DropThrough, To = to, FromMin = min, FromMax = max, LandX = (min + max) / 2f, Cost = (to.Floor - s.Floor) * 0.5f + 1.5f });
+                }
+            }
+
+            // Jump up to a higher segment
+            foreach (var to in Segments)
+            {
+                int up = s.Floor - to.Floor;
+                if (up <= 0 || up > maxUp) continue;
+                float cost = up * 1.2f + 2f;
+                float reach = Reach(up);
+                if (to.OneWay)
+                {
+                    // ledges can be jumped through from below: take off under it, or leap to it from the side
+                    float min = Math.Max(s.Left, to.Left - reach) + 6f, max = Math.Min(s.Right, to.Right + reach) - 6f;
+                    if (min > max) continue;
+                    float land = Math.Clamp((min + max) / 2f, to.Left + 10f, to.Right - 10f);
+                    if (!ClearAbove(s, to, land)) continue;
+                    Add(s, new Link { Kind = Move.Jump, To = to, FromMin = Math.Clamp(land - 16f, min, max), FromMax = Math.Clamp(land + 16f, min, max), LandX = land, Cost = cost });
+                }
+                else
+                {
+                    // a solid top: jump from beside it and land just over its edge
+                    if (s.Left < to.Left - 4 && to.Left - s.Right < reach)
+                    {
+                        float take = Math.Min(s.Right - 8f, to.Left - 12f);
+                        if (take >= s.Left + 4f && to.Left + 12f - take < reach)
+                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take - 6f, FromMax = take, LandX = to.Left + 12f, Cost = cost });
+                    }
+                    if (s.Right > to.Right + 4 && s.Left - to.Right < reach)
+                    {
+                        float take = Math.Max(s.Left + 8f, to.Right + 12f);
+                        if (take <= s.Right - 4f && take - (to.Right - 12f) < reach)
+                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take, FromMax = take + 6f, LandX = to.Right - 12f, Cost = cost });
+                    }
+                }
+            }
+        }
+
+        /// <summary>How far sideways (px) a jump can carry while landing 'up' tiles higher.</summary>
+        private float Reach(int up)
+        {
+            float apex = jumpV * jumpV / (2f * gravity);
+            float drop = MathF.Max(0f, apex - up * TileMap.TileSize);
+            float air = jumpV / gravity + MathF.Sqrt(2f * drop / gravity);
+            return leapSpeed * air * 0.85f; // keep a margin
+        }
+
+        /// <summary>No solid tile in the way going straight up at x from s to 'to'.</summary>
+        private bool ClearAbove(Segment s, Segment to, float x)
+        {
+            int col = (int)(x / TileMap.TileSize);
+            for (int r = to.Floor - 2; r < s.Floor; r++)
+                if (map.Get(col, r) == TileKind.Solid) return false;
+            return true;
+        }
+
+        private static void Add(Segment s, Link l)
+        {
+            if (l.FromMin > l.FromMax) (l.FromMin, l.FromMax) = (l.FromMax, l.FromMin);
+            s.Links.Add(l);
+        }
+
+        /// <summary>The segment someone with these feet stands on, or would land on if falling now.</summary>
+        public Segment SegmentAt(Vector2 feet, bool grounded)
+        {
+            int x = Math.Clamp((int)(feet.X / TileMap.TileSize), 0, map.Width - 1);
+            if (grounded)
+            {
+                int f = (int)MathF.Round(feet.Y / TileMap.TileSize);
+                if (f >= 0 && f <= map.Height && byTile[x, Math.Min(f, map.Height)] is { } s) return s;
+            }
+            return LandingBelow(x, (int)((feet.Y + 2f) / TileMap.TileSize));
+        }
+
+        /// <summary>The first move on the cheapest path from one segment to another (null: same segment or no way).</summary>
+        public Link NextMove(Segment from, Segment to)
+        {
+            if (from == null || to == null || from == to) return null;
+            var dist = new Dictionary<Segment, float> { [from] = 0f };
+            var first = new Dictionary<Segment, Link>();
+            var open = new PriorityQueue<Segment, float>();
+            open.Enqueue(from, 0f);
+            while (open.TryDequeue(out var s, out float d))
+            {
+                if (s == to) return first[s];
+                if (d > dist[s]) continue;
+                foreach (var l in s.Links)
+                {
+                    float nd = d + l.Cost;
+                    if (dist.TryGetValue(l.To, out float old) && old <= nd) continue;
+                    dist[l.To] = nd;
+                    first[l.To] = s == from ? l : first[s];
+                    open.Enqueue(l.To, nd);
+                }
+            }
+            return null;
+        }
+    }
+}
