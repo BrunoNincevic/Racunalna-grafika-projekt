@@ -98,7 +98,10 @@ namespace SoulRelease.Game
             GameEvents.Clear();
             map = TileMap.Load(GameData.PathOf("levels/arena.txt"));
 
-            var playerData = GameData.Load<PlayerData>("data/player.json");
+            // --skin duelist / --skin knight tries another look without editing player.json
+            int si = Array.IndexOf(args, "--skin");
+            var skin = si >= 0 && si + 1 < args.Length ? args[si + 1] : null;
+            var playerData = GameData.LoadWithSkin<PlayerData>("data/player.json", skin);
             var spawn = map.FindMarker('P', new Vector2(map.PixelWidth / 2, map.PixelHeight - 32));
             player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn,
                 playerData.Soul?.Sprites != null ? library.LoadSet(playerData.Soul.Sprites) : null,

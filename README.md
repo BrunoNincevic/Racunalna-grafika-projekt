@@ -33,25 +33,27 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 |---|---|
 | `SoulRelease/Code/Game` | Game loop (`SoulGame`), `GameClock` (use `GameClock.Delta` for all gameplay), `GameEvents`, input |
 | `SoulRelease/Code/Physics2D` | Boxes, tile map, one-way platforms, movement and collision |
-| `SoulRelease/Code/Player` | The Ashen Duelist controller and `SoulOrb` (Soul Release; tune it in the `soul` block of player.json) |
+| `SoulRelease/Code/Player` | The hero controller and `SoulOrb` (Soul Release; tune it in the `soul` block of player.json) |
 | `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop, projectiles (`Content/data/projectiles.json`) |
 | `SoulRelease/Code/Enemies` | Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
 | `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path |
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
-| `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes |
+| `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes. `skins/`: the hero's looks (`knight`, `duelist`) |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
-| `Content/sprites` | PixelLab frames, one folder per animation |
+| `Content/sprites` | PixelLab frames (one folder per animation) and `knight/` (CraftPix strips, 3 colour variants; see its LICENSE.txt) |
 
 ## Swapping in new sprites
 
-Art and gameplay are separate. To replace a character's sprites, put the new frame folders under `Content/sprites/<character>/` and edit only the `sprites` block in its JSON (folder names, fps, and `pivot` = the feet point inside a frame). Collision boxes (`body`, `hitbox`) are their own rectangles and don't change with the art. Attack `activeFrames` may need a nudge if the new swing hits on a different frame.
+**The hero** wears a skin: `"skin": "knight"` in `player.json` loads `Content/data/skins/knight.json`, which holds everything that depends on the art (sprites, body box, attack frames and hitboxes, soul cast frame). Change that one word to `duelist` to go back, or try one without editing anything: `SoulRelease.exe --skin duelist`. A new hero look = new sprites under `Content/sprites/` + a new skin file. Animations can be a folder of frames or a strip/sheet (`sheet`, `frameSize`, and `frames: [first, last]` to use part of a strip).
+
+**Other characters:** art and gameplay are separate. To replace a character's sprites, put the new frame folders under `Content/sprites/<character>/` and edit only the `sprites` block in its JSON (folder names, fps, and `pivot` = the feet point inside a frame). Collision boxes (`body`, `hitbox`) are their own rectangles and don't change with the art. Attack `activeFrames` may need a nudge if the new swing hits on a different frame.
 
 ## Testing without a keyboard
 
 `SoulRelease.exe --autoplay` lets a simple bot fight for 15 seconds and then stand still until it dies. It saves what the window shows as `autoplay_*.png` (plus `autoplay_result.txt`) next to the exe and quits.
 
-Extra test flags: `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
+Extra test flags: `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 

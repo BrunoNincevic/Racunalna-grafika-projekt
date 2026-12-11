@@ -56,7 +56,27 @@ namespace SoulRelease.Presentation
         {
             if (textures.TryGetValue(path, out var t)) return t;
             using var stream = File.OpenRead(path);
-            t = Texture.Load(device, stream);
+            using var image = Image.Load(stream);
+            // The sprite batch blends premultiplied alpha. Many PNGs store colour under fully
+            // transparent pixels (often white), which would then show as boxes, so premultiply here.
+            var pb = image.PixelBuffer[0];
+            if (pb.Format is PixelFormat.R8G8B8A8_UNorm or PixelFormat.B8G8R8A8_UNorm
+                or PixelFormat.R8G8B8A8_UNorm_SRgb or PixelFormat.B8G8R8A8_UNorm_SRgb)
+            {
+                for (int m = 0; m < image.PixelBuffer.Count; m++)
+                {
+                    var buf = image.PixelBuffer[m];
+                    var px = buf.GetPixels<Color>();
+                    for (int i = 0; i < px.Length; i++)
+                    {
+                        var c = px[i];
+                        if (c.A == 255) continue;
+                        px[i] = new Color((byte)(c.R * c.A / 255), (byte)(c.G * c.A / 255), (byte)(c.B * c.A / 255), c.A);
+                    }
+                    buf.SetPixels(px);
+                }
+            }
+            t = Texture.New(device, image);
             textures[path] = t;
             return t;
         }
@@ -92,15 +112,31 @@ namespace SoulRelease.Presentation
                 if (!string.IsNullOrEmpty(anim.Sheet))
                 {
                     // One PNG holding a grid of equal frames
-                    var tex = LoadTexture(GameData.PathOf(Path.Combine("sprites", anim.Sheet)));
+                    // Path is relative to the set's folder if the file is there, else to Content/sprites.
+                    var sheetPath = GameData.PathOf(Path.Combine("sprites", anim.Sheet));
+                    if (!string.IsNullOrEmpty(data.Folder))
+                    {
+                        var inSet = Path.Combine(root, anim.Sheet);
+                        if (File.Exists(inSet)) sheetPath = inSet;
+                    }
+                    var tex = LoadTexture(sheetPath);
                     int fw = anim.FrameSize[0], fh = anim.FrameSize[1];
                     int cols = Math.Max(1, tex.Width / fw);
                     int count = anim.Count > 0 ? anim.Count : cols * Math.Max(1, tex.Height / fh);
+                    var indices = Enumerable.Range(0, count).ToList();
+                    if (anim.Frames is { Length: >= 1 })
+                    {
+                        int first = Math.Clamp(anim.Frames[0], 0, count - 1);
+                        int last = Math.Clamp(anim.Frames.Length > 1 ? anim.Frames[1] : first, first, count - 1);
+                        indices = Enumerable.Range(first, last - first + 1).ToList();
+                    }
+                    else if (anim.HoldFrame is int held) indices = new List<int> { Math.Clamp(held, 0, count - 1) };
+                    else if (anim.SkipFirst && count > 1) indices.RemoveAt(0);
                     set.Anims[name] = new SpriteAnim
                     {
                         Name = name,
-                        Frames = Enumerable.Repeat(tex, count).ToArray(),
-                        Sources = Enumerable.Range(0, count).Select(i => new RectangleF(i % cols * fw, i / cols * fh, fw, fh)).ToArray(),
+                        Frames = Enumerable.Repeat(tex, indices.Count).ToArray(),
+                        Sources = indices.Select(i => new RectangleF(i % cols * fw, i / cols * fh, fw, fh)).ToArray(),
                         Fps = anim.Fps, Loop = anim.Loop,
                         Pivot = new Vector2(pivot[0], pivot[1]),
                         Facing = data.Facing >= 0 ? 1 : -1,

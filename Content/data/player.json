@@ -1,30 +1,10 @@
-// The Ashen Duelist. Tune numbers here; no code changes needed.
+// The hero. Tune numbers here; no code changes needed.
 // Distances are in game pixels (the 640x360 canvas), speeds in pixels per second.
 {
-  "name": "Ashen Duelist",
+  // LOOK. Which skin (data/skins/<name>.json) to wear: it holds the sprites, the body box that fits
+  // them and the attack frames/hitboxes. "knight" or "duelist". Try one with: SoulRelease.exe --skin duelist
+  "skin": "knight",
 
-  // ART. When new sprites arrive, only this block changes.
-  // pivot = the feet point inside a frame (x, y from the top-left).
-  "sprites": {
-    "folder": "ashen_duelist",
-    "facing": 1,
-    "pivot": [43, 76],
-    "animations": {
-      "idle":  { "folder": "idle",  "fps": 9,  "loop": true },
-      "run":   { "folder": "run",   "fps": 14, "loop": true, "skipFirst": true },
-      "jump":  { "folder": "run",   "holdFrame": 3 },  // placeholder until there is a jump animation
-      "fall":  { "folder": "run",   "holdFrame": 6 },  // placeholder until there is a fall animation
-      "light": { "folder": "attack_1_slash", "fps": 20, "loop": false },
-      "heavy": { "folder": "attack_2_heavy", "fps": 15, "loop": false, "pivot": [51, 76] },
-      "dash":  { "folder": "dash",  "fps": 36, "loop": false },
-      "hurt":  { "folder": "hurt",  "fps": 18, "loop": false },
-      "death": { "folder": "death", "fps": 12, "loop": false },
-      "soul":  { "folder": "give_up_soul", "fps": 18, "loop": false }
-    }
-  },
-
-  // GAMEPLAY. The collision box, independent of the art: width x height above the feet.
-  "body": { "w": 18, "h": 42 },
   "maxHealth": 5,
 
   "runSpeed": 150,
@@ -47,9 +27,6 @@
 
   // SOUL RELEASE (E key / LB). The hero kneels and lets the soul go as an orb; enemies hunt it instead of him.
   "soul": {
-    "castAnim": "soul",
-    "releaseFrame": 5,            // animation frame on which the orb leaves
-    "spawnOffset": [4, -64],      // where it appears, from the feet
     "launchVelocity": [140, -40], // drifts forward and up, then slows down
     "drag": 3,
     "lureTime": 4.0,              // seconds normal enemies chase it
@@ -64,20 +41,15 @@
     }
   },
 
-  // Hitboxes are relative to the feet as if facing right (x forward, y negative = up).
-  // activeFrames = animation frames (counting from 0) on which the hitbox can hit.
+  // Attack numbers. Which frames hit and the hitbox shape depend on the art, so they live in the skin.
   "attacks": {
     "light": {
       "id": "light", "anim": "light",
-      "activeFrames": [4, 5],
-      "hitbox": { "x": 2, "y": -62, "w": 40, "h": 60 },
       "damage": 1, "knockback": 110, "hitstop": 0.045,
       "lunge": 40, "moveControl": 0.15, "allowedInAir": true, "cancelAt": 0.6
     },
     "heavy": {
       "id": "heavy", "anim": "heavy",
-      "activeFrames": [6, 7],
-      "hitbox": { "x": -18, "y": -68, "w": 56, "h": 66 },
       "damage": 3, "knockback": 240, "hitstop": 0.09,
       "lunge": 90, "moveControl": 0.0, "allowedInAir": false, "cancelAt": 0.85
     }

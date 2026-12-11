@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using SoulRelease.Physics2D;
 
@@ -47,6 +49,65 @@ namespace SoulRelease.Data
                 throw new InvalidDataException($"{relative}: {e.Message}", e);
             }
         }
+
+        private static readonly JsonDocumentOptions DocOptions = new()
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+        };
+
+        /// <summary>
+        /// Loads a character file whose art lives in a separate "skin" file: if the file has
+        /// "skin": "knight", data/skins/knight.json is laid over it (skin values win), then the result
+        /// is read as T. Swapping a character's look is then one line.
+        /// </summary>
+        public static T LoadWithSkin<T>(string relative, string skinOverride = null)
+        {
+            try
+            {
+                var baseNode = JsonNode.Parse(File.ReadAllText(PathOf(relative)), null, DocOptions).AsObject();
+                var skin = skinOverride ?? Find(baseNode, "skin")?.GetValue<string>();
+                if (!string.IsNullOrEmpty(skin))
+                {
+                    var skinPath = PathOf($"data/skins/{skin}.json");
+                    if (!File.Exists(skinPath)) throw new FileNotFoundException($"Skin '{skin}' not found: {skinPath}");
+                    var skinNode = JsonNode.Parse(File.ReadAllText(skinPath), null, DocOptions).AsObject();
+                    Merge(baseNode, skinNode);
+                    baseNode["skin"] = skin;
+                }
+                return baseNode.Deserialize<T>(Json);
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidDataException($"{relative} (+skin): {e.Message}", e);
+            }
+        }
+
+        private static JsonNode Find(JsonObject obj, string key)
+        {
+            foreach (var kv in obj)
+                if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) return kv.Value;
+            return null;
+        }
+
+        /// <summary>Deep merge: objects merge key by key (case-insensitive), anything else is replaced.</summary>
+        private static void Merge(JsonObject target, JsonObject overlay)
+        {
+            foreach (var kv in overlay.ToList())
+            {
+                string existingKey = null;
+                foreach (var t in target)
+                    if (string.Equals(t.Key, kv.Key, StringComparison.OrdinalIgnoreCase)) { existingKey = t.Key; break; }
+
+                if (existingKey != null && target[existingKey] is JsonObject to && kv.Value is JsonObject oo)
+                {
+                    Merge(to, oo);
+                    continue;
+                }
+                if (existingKey != null) target.Remove(existingKey);
+                target[kv.Key] = kv.Value?.DeepClone();
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -86,6 +147,9 @@ namespace SoulRelease.Data
         public string Sheet { get; set; }
         public int[] FrameSize { get; set; } = { 16, 16 };
         public int Count { get; set; }
+        /// <summary>Only use frames [first, last] (inclusive, counting from 0) of a sheet, e.g. split one
+        /// "Jump" strip into a rising and a falling animation.</summary>
+        public int[] Frames { get; set; }
     }
 
     public sealed class AttackData

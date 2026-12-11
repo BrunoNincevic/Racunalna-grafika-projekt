@@ -1,0 +1,43 @@
+// SKIN: Knight (CraftPix "Free Knight Character Sprites Pixel Art", see sprites/knight/LICENSE.txt).
+// Every animation is one horizontal strip of 128x128 frames, facing right, feet on the bottom row.
+// Colour variants: change "folder" to knight/Knight_2 or knight/Knight_3.
+{
+  "name": "Knight",
+
+  "sprites": {
+    "folder": "knight/Knight_1",
+    "facing": 1,
+    "pivot": [34, 128],
+    "animations": {
+      "idle":  { "sheet": "Idle.png",     "frameSize": [128, 128], "fps": 6,  "loop": true },
+      "run":   { "sheet": "Run.png",      "frameSize": [128, 128], "fps": 12, "loop": true, "pivot": [37, 128] },
+      // The Jump strip: frame 0 crouch, 1-2 rising, 3 falling, 4-5 landing. The airborne frames are
+      // drawn higher up in the frame, so their feet point is higher too.
+      "jump":  { "sheet": "Jump.png",     "frameSize": [128, 128], "frames": [1, 2], "fps": 8, "loop": false, "pivot": [35, 111] },
+      "fall":  { "sheet": "Jump.png",     "frameSize": [128, 128], "frames": [3, 3], "pivot": [36, 122] },
+      "light": { "sheet": "Attack 1.png", "frameSize": [128, 128], "fps": 14, "loop": false, "pivot": [55, 128] },
+      "heavy": { "sheet": "Attack 3.png", "frameSize": [128, 128], "fps": 9,  "loop": false, "pivot": [45, 128] },
+      "dash":  { "sheet": "Run.png",      "frameSize": [128, 128], "fps": 34, "loop": false, "pivot": [37, 128] },
+      "hurt":  { "sheet": "Hurt.png",     "frameSize": [128, 128], "fps": 8,  "loop": false, "pivot": [40, 128] },
+      "death": { "sheet": "Dead.png",     "frameSize": [128, 128], "fps": 8,  "loop": false, "pivot": [36, 128] },
+      // No "give up soul" animation in this pack: the shield-raise (Defend) stands in for now.
+      "soul":  { "sheet": "Defend.png",   "frameSize": [128, 128], "fps": 7,  "loop": false, "pivot": [42, 128] }
+    }
+  },
+
+  // The knight is ~64 px tall (the Duelist ~46), so a taller box.
+  "body": { "w": 20, "h": 56 },
+
+  "soul": {
+    "castAnim": "soul",
+    "releaseFrame": 2,
+    "spawnOffset": [8, -56]
+  },
+
+  "attacks": {
+    // Attack 1: wind-up, then a wide slash on the last frame (reaches ~66 px forward).
+    "light": { "anim": "light", "activeFrames": [4, 4], "hitbox": { "x": 0, "y": -72, "w": 66, "h": 72 }, "cancelAt": 0.9 },
+    // Attack 3: heavy thrust/overhead, frames 2-3 reach ~58 px forward.
+    "heavy": { "anim": "heavy", "activeFrames": [2, 3], "hitbox": { "x": -6, "y": -66, "w": 66, "h": 66 } }
+  }
+}
