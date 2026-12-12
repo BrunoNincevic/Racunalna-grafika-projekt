@@ -50,7 +50,7 @@ The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a figh
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
 | `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes. `skins/`: the hero's looks (`knight`, `duelist`) |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
-| `Content/sprites` | PixelLab frames (one folder per animation) and `knight/` (CraftPix strips, 3 colour variants; see its LICENSE.txt) |
+| `Content/sprites` | PixelLab frames (one folder per animation) . `knight/` (CraftPix strips) is not in this repo because its license forbids sharing the raw files; `--skin knight` needs the free pack downloaded from craftpix.net |
 
 ## Swapping in new sprites
 

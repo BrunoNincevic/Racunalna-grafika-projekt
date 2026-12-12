@@ -12,3 +12,6 @@ Thumbs.db
 .DS_Store
 window_grab.*
 upgrade_check.txt
+
+# CraftPix knight pack: its license does not allow sharing the raw sprites, so they stay on this PC
+Content/sprites/knight/
