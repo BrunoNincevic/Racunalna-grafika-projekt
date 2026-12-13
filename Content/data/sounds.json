@@ -10,9 +10,10 @@
 
   "sounds": {
     // --- hero. slash_<attack id> is used when it exists, otherwise "slash"
-    "slash":       { "files": ["audio/sfx/slash_1.ogg", "audio/sfx/slash_2.ogg", "audio/sfx/slash_3.ogg"], "volume": 0.4, "pitch": [0.95, 1.08] },
-    "slash_light3":{ "files": ["audio/sfx/slash_4.ogg"], "volume": 0.45, "pitch": [0.95, 1.05] },
-    "slash_heavy": { "files": ["audio/sfx/heavy_1.ogg", "audio/sfx/heavy_2.ogg"], "volume": 0.5, "pitch": [0.95, 1.05] },
+    // air being cut, no metal
+    "slash":       { "files": ["audio/sfx/swing_1.ogg", "audio/sfx/swing_2.ogg", "audio/sfx/swing_3.ogg"], "volume": 0.5, "pitch": [0.92, 1.1] },
+    "slash_light3":{ "files": ["audio/sfx/swing_thrust.ogg"], "volume": 0.5, "pitch": [0.95, 1.05] },
+    "slash_heavy": { "files": ["audio/sfx/swing_heavy_1.ogg", "audio/sfx/swing_heavy_2.ogg"], "volume": 0.65, "pitch": [0.95, 1.05] },
     "hit":         { "files": ["audio/sfx/hit_1.ogg", "audio/sfx/hit_2.ogg", "audio/sfx/hit_3.ogg"], "volume": 0.6, "pitch": [0.92, 1.1] },
     "hit_heavy":   { "files": ["audio/sfx/hit_heavy_1.ogg", "audio/sfx/hit_heavy_2.ogg"], "volume": 0.75, "pitch": [0.92, 1.05] },
     "jump":        { "files": ["audio/sfx/jump_1.ogg", "audio/sfx/jump_2.ogg"], "volume": 0.35, "pitch": [1.0, 1.15] },

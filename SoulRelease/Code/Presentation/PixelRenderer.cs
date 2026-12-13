@@ -18,6 +18,9 @@ namespace SoulRelease.Presentation
         private readonly GraphicsDevice device;
         private readonly SpriteBatch batch;
         private readonly Texture canvas;
+        private readonly SpriteBatch backBatch;
+        private Texture backdrop;  // the game area in real window pixels: background first, then the canvas on top
+        private int backdropScale; // window pixels per canvas pixel
         private readonly Texture white;
         private GraphicsContext context;
 
@@ -27,6 +30,7 @@ namespace SoulRelease.Presentation
         {
             this.device = device;
             batch = new SpriteBatch(device);
+            backBatch = new SpriteBatch(device);
             canvas = Texture.New2D(device, Width, Height, PixelFormat.R8G8B8A8_UNorm,
                 TextureFlags.ShaderResource | TextureFlags.RenderTarget);
             white = Texture.New2D(device, 1, 1, PixelFormat.R8G8B8A8_UNorm, new[] { Color.White });
@@ -34,17 +38,55 @@ namespace SoulRelease.Presentation
 
         // ------------------------------------------------------------------ frame
 
-        public void BeginCanvas(GraphicsContext ctx, Color clear)
+        public void BeginCanvas(GraphicsContext ctx, Texture backBuffer, Color clear)
         {
             context = ctx;
             var cl = ctx.CommandList;
+            int scale = Math.Clamp((int)MathF.Ceiling(MathF.Min((float)backBuffer.Width / Width, (float)backBuffer.Height / Height)), 1, 6);
+            if (backdrop == null || scale != backdropScale)
+            {
+                backdrop?.Dispose();
+                backdropScale = scale;
+                backdrop = Texture.New2D(device, Width * scale, Height * scale, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            }
+            cl.SetRenderTargetAndViewport(null, backdrop);
+            cl.Clear(backdrop, clear);
             cl.SetRenderTargetAndViewport(null, canvas);
-            cl.Clear(canvas, clear);
+            cl.Clear(canvas, Color.Transparent);
             batch.VirtualResolution = new Vector3(Width, Height, 1f);
             batch.Begin(ctx, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
         }
 
-        public void EndCanvas() => batch.End();
+        public void EndCanvas()
+        {
+            batch.End();
+            // lay the pixel canvas over the background
+            context.CommandList.SetRenderTargetAndViewport(null, backdrop);
+            batch.VirtualResolution = new Vector3(Width, Height, 1f);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+            batch.Draw(canvas, new RectangleF(0, 0, Width, Height), Color.White);
+            batch.End();
+        }
+
+        /// <summary>
+        /// Starts drawing background layers straight at window resolution, so they can glide by a fraction of a
+        /// canvas pixel. Use DrawSmooth, then EndBackdrop. They always end up behind everything on the canvas.
+        /// </summary>
+        public void BeginBackdrop()
+        {
+            context.CommandList.SetRenderTargetAndViewport(null, backdrop);
+            backBatch.VirtualResolution = new Vector3(Width, Height, 1f);
+            backBatch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.LinearClamp);
+        }
+
+        /// <summary>Draws a texture at an exact, unrounded position (in canvas pixels).</summary>
+        public void DrawSmooth(Texture tex, float x, float y, float w, float h) => backBatch.Draw(tex, new RectangleF(x, y, w, h), Color.White);
+
+        public void EndBackdrop()
+        {
+            backBatch.End();
+            context.CommandList.SetRenderTargetAndViewport(null, canvas);
+        }
 
         /// <summary>Copies the canvas to the window, scaled up and centred with black bars.</summary>
         public void Present(Texture backBuffer, Texture depthBuffer)
@@ -62,7 +104,7 @@ namespace SoulRelease.Presentation
 
             batch.VirtualResolution = new Vector3(bw, bh, 1f);
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
-            batch.Draw(canvas, dest, Color.White);
+            batch.Draw(backdrop, dest, Color.White);
             batch.End();
         }
 
@@ -188,16 +230,18 @@ namespace SoulRelease.Presentation
             tex.Save(context.CommandList, stream, ImageFileType.Png);
         }
 
-        /// <summary>Saves the 640x360 canvas as a PNG (call after EndCanvas).</summary>
+        /// <summary>Saves the finished picture (without window borders or shake) as a PNG (call after EndCanvas).</summary>
         public void SaveCanvas(string path)
         {
             using var stream = System.IO.File.Create(path);
-            canvas.Save(context.CommandList, stream, ImageFileType.Png);
+            backdrop.Save(context.CommandList, stream, ImageFileType.Png);
         }
 
         public void Dispose()
         {
             batch.Dispose();
+            backBatch.Dispose();
+            backdrop?.Dispose();
             canvas.Dispose();
             white.Dispose();
         }

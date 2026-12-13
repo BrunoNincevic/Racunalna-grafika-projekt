@@ -204,7 +204,7 @@ namespace SoulRelease.Data
     public sealed class MapLayerData
     {
         public string Image { get; set; }
-        /// <summary>Pixels it slides when the hero is at the map edge: 0 = sky, 40 = close. Negative + front = in front.</summary>
+        /// <summary>Pixels it slides when the hero is at the map edge: 0 = fixed sky, 7 = close.</summary>
         public float Depth { get; set; }
         /// <summary>Pixels per second it floats sideways by itself (mist).</summary>
         public float Drift { get; set; }
@@ -239,6 +239,8 @@ namespace SoulRelease.Data
         public float DashSpeed { get; set; } = 380f;
         public float DashTime { get; set; } = 0.18f;
         public float DashCooldown { get; set; } = 0.45f;
+        /// <summary>A dash pressed up to this many seconds too early (cooldown, hitstop) still happens.</summary>
+        public float DashBuffer { get; set; } = 0.12f;
         public int AirDashes { get; set; } = 1;
         /// <summary>If a dash would end inside an enemy (a big boss), it keeps going up to this many extra seconds.</summary>
         public float DashPhaseExtra { get; set; } = 0.25f;

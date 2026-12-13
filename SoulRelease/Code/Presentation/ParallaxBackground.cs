@@ -6,8 +6,9 @@ using Stride.Graphics;
 namespace SoulRelease.Presentation
 {
     /// <summary>
-    /// A background made of layers at different distances. As the hero moves, far layers barely slide and
-    /// near ones slide a lot, so the flat picture reads as depth. Layers are painted in code per theme
+    /// A background made of layers at different distances. As the hero moves, far layers stay put and
+    /// near ones glide a few pixels, so the flat picture reads as depth. They are drawn at window resolution and
+    /// move by fractions of a pixel, slowly, so it feels calm. Layers are painted in code per theme
     /// ("graveyard", "crypt") or come from maps.json "layers" (PNGs, 736x384 with the visible 640x360 centred).
     /// </summary>
     public sealed class ParallaxBackground : IDisposable
@@ -15,10 +16,15 @@ namespace SoulRelease.Presentation
         /// <summary>Extra painted pixels on each side, so a sliding layer never shows its edge.</summary>
         public const int MarginX = 48, MarginY = 12;
         private const int W = PixelRenderer.Width, H = PixelRenderer.Height;
+        /// <summary>Textures are stored this many times bigger, so pixels keep sharp edges while gliding.</summary>
+        private const int Sharp = 3;
+        /// <summary>About how many seconds the background takes to catch up with the hero.</summary>
+        private const float Settle = 0.9f;
 
         private sealed class Layer
         {
             public Texture Tex;
+            public int W, H;        // size in canvas pixels
             public float Depth;     // how many pixels it slides when the hero is at the edge of the map
             public float Drift;     // pixels per second it floats sideways by itself (mist, clouds), tiled
             public bool Front;      // drawn over the fight (only the bottom strip)
@@ -27,7 +33,7 @@ namespace SoulRelease.Presentation
         private readonly List<Layer> layers = new();
         private readonly List<Texture> owned = new();
         private readonly GraphicsDevice device;
-        private Vector2 camera; // -1..1 on both axes, follows the hero softly
+        private Vector2 camera, cameraSpeed; // camera.X is -1..1, follows the hero softly
         private float time;
 
         public ParallaxBackground(GraphicsDevice device, string theme)
@@ -38,7 +44,7 @@ namespace SoulRelease.Presentation
 
         public ParallaxBackground(IEnumerable<(Texture Tex, float Depth, float Drift, bool Front)> art)
         {
-            foreach (var a in art) layers.Add(new Layer { Tex = a.Tex, Depth = a.Depth, Drift = a.Drift, Front = a.Front });
+            foreach (var a in art) layers.Add(new Layer { Tex = a.Tex, W = a.Tex.Width, H = a.Tex.Height, Depth = a.Depth, Drift = a.Drift, Front = a.Front });
         }
 
         /// <summary>Call every frame with where the action is (the hero).</summary>
@@ -46,21 +52,31 @@ namespace SoulRelease.Presentation
         {
             time += dt;
             var target = new Vector2(Math.Clamp((focus.X - W / 2f) / (W / 2f), -1f, 1f), Math.Clamp((focus.Y - H / 2f) / (H / 2f), -1f, 1f));
-            camera += (target - camera) * (1f - MathF.Exp(-5f * dt));
+            target.Y = 0f; // jumping never moves the background
+            // critically damped spring: starts gently, stops gently, never overshoots
+            float k = 2f / Settle;
+            for (int i = 0; i < 4; i++)
+            {
+                cameraSpeed += (k * k * (target - camera) - 2f * k * cameraSpeed) * (dt / 4f);
+                camera += cameraSpeed * (dt / 4f);
+            }
         }
 
         public void Draw(PixelRenderer r, bool front)
         {
+            if (!front) r.BeginBackdrop();
             foreach (var l in layers)
             {
                 if (l.Front != front) continue;
-                float x = -MarginX - camera.X * l.Depth, y = -MarginY - camera.Y * MathF.Min(MarginY, l.Depth * 0.25f);
-                if (l.Drift == 0f) { r.Draw(l.Tex, x, y, Color.White); continue; }
+                float x = -MarginX - camera.X * l.Depth, y = -MarginY;
+                if (front) { r.DrawStretched(l.Tex, x, y, l.W, l.H, Color.White); continue; } // on the canvas, over the fight
+                if (l.Drift == 0f) { r.DrawSmooth(l.Tex, x, y, l.W, l.H); continue; }
                 // drifting layers repeat sideways
-                float w = l.Tex.Width, off = (x + time * l.Drift) % w;
-                if (off > 0f) off -= w;
-                for (; off < W; off += w) r.Draw(l.Tex, off, y, Color.White);
+                float off = (x + time * l.Drift) % l.W;
+                if (off > 0f) off -= l.W;
+                for (; off < W; off += l.W) r.DrawSmooth(l.Tex, off, y, l.W, l.H);
             }
+            if (!front) r.EndBackdrop();
         }
 
         // ------------------------------------------------------------------ painting helpers
@@ -72,9 +88,14 @@ namespace SoulRelease.Presentation
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 px[y * w + x] = paint(x - MarginX, y - MarginY);
-            var tex = Texture.New2D(device, w, h, PixelFormat.R8G8B8A8_UNorm, px);
+            int s = front ? 1 : Sharp;
+            var big = new Color[w * s * h * s];
+            for (int y = 0; y < h * s; y++)
+            for (int x = 0; x < w * s; x++)
+                big[y * w * s + x] = px[y / s * w + x / s];
+            var tex = Texture.New2D(device, w * s, h * s, PixelFormat.R8G8B8A8_UNorm, big);
             owned.Add(tex);
-            layers.Add(new Layer { Tex = tex, Depth = depth, Drift = drift, Front = front });
+            layers.Add(new Layer { Tex = tex, W = w, H = h, Depth = depth, Drift = drift, Front = front });
         }
 
         private static float Hash(int x, int y)
@@ -119,7 +140,7 @@ namespace SoulRelease.Presentation
                 return c;
             });
             // Moon and its halo
-            Add(3f, (x, y) =>
+            Add(0.4f, (x, y) =>
             {
                 float dx = x - 470, dy = y - 76, d = MathF.Sqrt(dx * dx + dy * dy);
                 if (d < 26)
@@ -129,18 +150,18 @@ namespace SoulRelease.Presentation
                 }
                 return d < 84 ? Veil(new Color(150, 122, 104), MathF.Floor((84 - d) / 58f * 8f) / 8f * 0.3f) : Color.Transparent;
             });
-            Add(5f, Mist(new Color(84, 70, 96), 96, 44, 0.42f), drift: 2.5f); // thin cloud
+            Add(0.8f, Mist(new Color(84, 70, 96), 96, 44, 0.42f), drift: 0.8f); // thin cloud
             // Far mountains
-            Add(8f, (x, y) =>
+            Add(1f, (x, y) =>
             {
                 float top = 226 + MathF.Sin(x * 0.011f + 1f) * 22 + MathF.Sin(x * 0.037f) * 9 + MathF.Abs(Mod(x, 46) - 23) * 0.35f;
                 return y < top ? Color.Transparent : Lerp(new Color(50, 40, 62), new Color(64, 50, 72), (y - top) / 90f);
             });
             // Ruined cathedral
-            Add(15f, (x, y) => Cathedral(x, y, ground));
-            Add(19f, Mist(new Color(88, 72, 98), ground - 14, 40, 0.5f), drift: -4f);
+            Add(2.5f, (x, y) => Cathedral(x, y, ground));
+            Add(3f, Mist(new Color(88, 72, 98), ground - 14, 40, 0.5f), drift: -1.2f);
             // Dead trees and crosses on a middle hill
-            Add(26f, (x, y) =>
+            Add(4.5f, (x, y) =>
             {
                 float hill = ground - 4 + MathF.Sin(x * 0.016f + 2f) * 9 + MathF.Sin(x * 0.045f) * 3;
                 bool on = y > hill;
@@ -153,7 +174,7 @@ namespace SoulRelease.Presentation
                 return on ? Lerp(new Color(31, 25, 40), new Color(24, 19, 31), (y - hill) / 30f) : Color.Transparent;
             });
             // Near graves
-            Add(40f, (x, y) =>
+            Add(7f, (x, y) =>
             {
                 float hill = ground + 20 + MathF.Sin(x * 0.02f) * 5 + MathF.Sin(x * 0.051f) * 3;
                 bool on = y > hill - (Hash(x, 77) > 0.6f ? 2 : 0);
@@ -164,9 +185,9 @@ namespace SoulRelease.Presentation
                 }
                 return on ? Lerp(new Color(15, 12, 20), new Color(9, 7, 13), (y - hill) / 30f) : Color.Transparent;
             });
-            Add(44f, Mist(new Color(62, 52, 72), H - 30, 34, 0.45f), drift: 7f);
+            Add(7.5f, Mist(new Color(62, 52, 72), H - 30, 34, 0.45f), drift: 1.8f);
             // In front of the fight: weeds and a broken fence, only over the stone floor strip
-            Add(-MarginX, (x, y) => Weeds(x, y, new Color(7, 6, 10)), front: true);
+            Add(0f, (x, y) => Weeds(x, y, new Color(7, 6, 10)), front: true);
         }
 
         private static bool Grave(float dx, float up, int h, int half)
@@ -255,12 +276,12 @@ namespace SoulRelease.Presentation
                 float d = MathF.Sqrt((x - 320) * (x - 320) * 0.35f + (y - 230) * (y - 230));
                 return Lerp(c, new Color(66, 104, 78), (170 - d) / 170f * 0.5f); // a sick light at the end of the halls
             });
-            Add(6f, (x, y) => Arcade(x, y, 54, 15, 120, new Color(25, 40, 37), new Color(31, 49, 44), false));
-            Add(9f, Mist(new Color(70, 110, 86), 250, 60, 0.4f), drift: 3f);
-            Add(17f, (x, y) => Arcade(x + 20, y, 106, 32, 84, new Color(19, 29, 28), new Color(26, 38, 35), true));
-            Add(21f, Mist(new Color(52, 86, 68), 300, 44, 0.42f), drift: -5f);
+            Add(1f, (x, y) => Arcade(x, y, 54, 15, 120, new Color(25, 40, 37), new Color(31, 49, 44), false));
+            Add(1.5f, Mist(new Color(70, 110, 86), 250, 60, 0.4f), drift: 0.9f);
+            Add(3f, (x, y) => Arcade(x + 20, y, 106, 32, 84, new Color(19, 29, 28), new Color(26, 38, 35), true));
+            Add(3.5f, Mist(new Color(52, 86, 68), 300, 44, 0.42f), drift: -1.3f);
             // Nearest hall: huge pillars, chains, a few candles
-            Add(36f, (x, y) =>
+            Add(6.5f, (x, y) =>
             {
                 int px = Mod(x + 84, 236) - 118; int ax = Math.Abs(px);
                 bool pillar = ax < 15 || ax < 22 && (y < 34 || y > H - 50) || ax < 19 && (y < 42 || y > H - 56);
@@ -285,8 +306,8 @@ namespace SoulRelease.Presentation
                 if (ch < 3 && y < len && (Mod(y, 6) < 4 ? ch != 1 || Mod(y, 6) == 0 : ch == 1)) return new Color(11, 15, 15);
                 return Color.Transparent;
             });
-            Add(42f, Mist(new Color(44, 72, 56), H - 28, 36, 0.48f), drift: 8f);
-            Add(-MarginX, (x, y) =>
+            Add(7f, Mist(new Color(44, 72, 56), H - 28, 36, 0.48f), drift: 1.8f);
+            Add(0f, (x, y) =>
             {
                 // rubble, skulls and roots over the floor strip
                 float up = H - y, pile = 4 + MathF.Max(0f, MathF.Sin(x * 0.027f + 2f) * 9f) + Hash(x / 5, 3) * 5f;

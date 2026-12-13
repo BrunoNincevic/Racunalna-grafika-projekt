@@ -28,7 +28,7 @@ The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a figh
 | Air slash / down-air pogo (bounce off what you hit) | J / S + J in the air | Square / Down + Square (X) |
 | Wall slide / wall jump | Hold toward a wall while falling, then Jump | same |
 | Heavy attack | I or right mouse | Triangle / Y |
-| Dash (passes through enemies, even bosses) | L or Shift | Circle, R1 or R2 (B, RB, RT) |
+| Dash (passes through enemies, even bosses; cuts off any attack at any moment) | L or Shift | Circle, R1 or R2 (B, RB, RT) |
 | Soul Release | E or O | L1 or L2 (LB, LT) |
 | Pause (resume, restart, choose map, music and effects volume, quit) | P | Options / Menu |
 | Menus | W/S, A/D, Enter | Stick or D-pad, Cross / A picks, Circle / B goes back |
@@ -52,7 +52,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
 | `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path |
 | `SoulRelease/Code/Audio` | `SoundSystem` (plays names from `Content/data/sounds.json`), `Mixer`, `SoundDirector` (turns game events into sounds) |
-| `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, arena art, and `ParallaxBackground`: 8 to 9 layers per map that slide by distance as the hero moves (painted in code; swap in PNGs with `"layers"` in maps.json) |
+| `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, arena art, and `ParallaxBackground`: 8 to 9 layers per map that glide a few pixels at most as the hero moves, drawn at window resolution so they never jump by a pixel (painted in code; swap in PNGs with `"layers"` in maps.json) |
 | `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes. `skins/`: the hero's looks (`duelist`) |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
 | `Content/sprites` | PixelLab frames (one folder per animation) |
@@ -73,7 +73,7 @@ Everything is listed in `Content/data/sounds.json`: which file plays for which a
 
 `sound_report.txt` lists every sound that played and any missing file. `--offscreen` tests are silent (add `--sound` to hear them); `--mute` silences a normal run.
 
-Extra test flags: `--moves --crawl-test` checks the Grave Crawler's patrol/aggro and the Tomb Mite's crawling (`crawl_test.txt`, `crawl_*.png`), `--moves --climb-test 3,6 x --map crypt` parks the hero on tile (3,6) and checks that three ghouls find their way up (`climb_test.txt`), `--moves --soul-test` checks that the hero is safe and cannot attack while his soul is out (`soul_test.txt`), `--moves --dash-test` dashes through a boss (`dash_test.txt`), `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
+Extra test flags: `--moves --crawl-test` checks the Grave Crawler's patrol/aggro and the Tomb Mite's crawling (`crawl_test.txt`, `crawl_*.png`), `--moves --climb-test 3,6 x --map crypt` parks the hero on tile (3,6) and checks that three ghouls find their way up (`climb_test.txt`), `--moves --soul-test` checks that the hero is safe and cannot attack while his soul is out (`soul_test.txt`), `--moves --dodge-test` dashes out of attacks at many moments (`dodge_test.txt`), `--moves --dash-test` dashes through a boss (`dash_test.txt`), `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 

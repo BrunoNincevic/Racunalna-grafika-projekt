@@ -40,6 +40,7 @@ namespace SoulRelease.Player
         private float jumpBufferTimer;
         private float dashTimer;
         private float dashCooldownTimer;
+        private float dashBufferTimer; // a dash pressed a moment too early still comes out
         private float dashExtra;
         private int airDashesLeft;
         private bool jumpCutDone;
@@ -102,6 +103,7 @@ namespace SoulRelease.Player
 
         public void Update(GameInput input, TileMap map, IEnumerable<IHittable> targets, float dt)
         {
+            if (input.DashPressed) dashBufferTimer = Data.DashBuffer; // also heard during hitstop, when nothing else moves
             if (dt <= 0f) return;
 
             bool wasGrounded = Body.Grounded;
@@ -110,6 +112,7 @@ namespace SoulRelease.Player
 
             jumpBufferTimer = input.JumpPressed ? Data.JumpBuffer : jumpBufferTimer - dt;
             dashCooldownTimer -= dt;
+            dashBufferTimer -= dt;
             invulnTimer -= dt;
             bufferTimer -= dt;
             wallJumpLockTimer -= dt;
@@ -197,7 +200,7 @@ namespace SoulRelease.Player
                 jumpCutDone = true;
             }
 
-            if (input.DashPressed && dashCooldownTimer <= 0f && (Body.Grounded || airDashesLeft > 0))
+            if (WantsDash)
             {
                 StartDash(input.MoveX);
                 return;
@@ -249,7 +252,7 @@ namespace SoulRelease.Player
                 Current = State.Normal;
                 return;
             }
-            if (input.DashPressed && dashCooldownTimer <= 0f)
+            if (WantsDash)
             {
                 Current = State.Normal;
                 StartDash(Facing);
@@ -340,6 +343,13 @@ namespace SoulRelease.Player
 
         private void UpdateAttack(GameInput input, IEnumerable<IHittable> targets, float dt)
         {
+            // A dash cuts off any attack at any moment, so you can always dodge
+            if (WantsDash)
+            {
+                EndAttack();
+                StartDash(input.MoveX);
+                return;
+            }
             Run(input.MoveX, Attack.Data.MoveControl, dt);
 
             if (Attack.IsActiveOnFrame(Animator.Frame))
@@ -355,12 +365,6 @@ namespace SoulRelease.Player
             }
 
             bool canCancel = Animator.Progress >= Attack.Data.CancelAt;
-            if (canCancel && input.DashPressed && dashCooldownTimer <= 0f && (Body.Grounded || airDashesLeft > 0))
-            {
-                EndAttack();
-                StartDash(input.MoveX);
-                return;
-            }
             if (canCancel && bufferedAttack != null)
             {
                 EndAttack();
@@ -378,8 +382,12 @@ namespace SoulRelease.Player
             comboTimer = Data.ComboWindow; // a press soon after continues the chain
         }
 
+        private bool WantsDash => dashBufferTimer > 0f && dashCooldownTimer <= 0f && (Body.Grounded || airDashesLeft > 0);
+
         private void StartDash(float moveX)
         {
+            dashBufferTimer = 0f;
+            bufferedAttack = null; // a swing queued before the dodge is dropped
             if (moveX != 0f) Facing = moveX > 0 ? 1 : -1;
             if (!Body.Grounded) airDashesLeft--;
             Current = State.Dash;

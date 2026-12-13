@@ -25,6 +25,7 @@
   "dashPhaseExtra": 0.25,    // a dash never stops inside an enemy: it carries on until clear
   "dashAfterInvulnerability": 0.12,
   "dashCooldown": 0.45,
+  "dashBuffer": 0.12,       // pressed this much too early still counts; a dash also cuts off any attack
   "airDashes": 1,
 
   // SOUL RELEASE (E key / LB). The hero kneels and lets the soul go as an orb; enemies hunt it instead of him.

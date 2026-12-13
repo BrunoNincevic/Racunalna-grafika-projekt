@@ -248,7 +248,7 @@ namespace SoulRelease.Game
             if (args.Contains("--god")) player.Heal(99); // testing only
 
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
-            arenaArt.Update(player.Body.Box.Center, dt);
+            arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
             projectiles.Update(map, player, player.Body.Box.Center, dt);
             EnemyActor.Separate(enemies, dt);
@@ -271,7 +271,7 @@ namespace SoulRelease.Game
         {
             base.Draw(gameTime);
 
-            renderer.BeginCanvas(GraphicsContext, new Color(14, 12, 24));
+            renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
             if (inMenu)
             {
                 DrawMenu();
@@ -691,7 +691,8 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
-            private bool dashTest, climbTest, crawlTest, soulTest;
+            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest;
+            private int dodges, dodgeTries; private string dodgeFrom;
             private readonly Dictionary<EnemyActor, float> reached = new();
             private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
             private float dashStartX;
@@ -738,6 +739,7 @@ namespace SoulRelease.Game
                     return;
                 }
                 dashTest = game.args.Contains("--dash-test");
+                dodgeTest = game.args.Contains("--dodge-test");
                 var dummy = file.Enemies.First(e => e.Id == (dashTest ? "husk_elder" : "ghoul"));
                 dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.SpawnTime = 0.05f;
                 if (!dashTest) dummy.ContactDamage = 0; // the dash test needs it to hurt
@@ -751,6 +753,27 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (dodgeTest)
+                {
+                    // every 0.85 s: a swing (light, heavy, light in the air), then a dash after 0, 0.05 ... 0.4 s
+                    const float each = 0.85f; t = MathF.Max(0f, t - 1f); int n = (int)(t / each), kind = n % 3; float u = t - n * each, wait = 0.03f + n / 3 * 0.06f;
+                    bool Now(float a) => u >= a && u - dt < a;
+                    bool air = kind == 2; float swing = air ? 0.15f : 0.05f;
+                    if (n >= 21)
+                    {
+                        trace.AppendLine($"{dodges} of {dodgeTries} dashes came out");
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "dodge_test.txt"), trace.ToString());
+                        game.Exit(); return;
+                    }
+                    if (Now(swing + wait)) dodgeFrom = $"{game.player.Current} {game.player.Animator.Current?.Name} frame {game.player.Animator.Frame}{(GameClock.InHitstop ? " (hitstop)" : "")}";
+                    if (Now(swing + wait + 0.12f))
+                    {
+                        bool ok = game.player.Current == PlayerController.State.Dash; dodgeTries++; if (ok) dodges++;
+                        trace.AppendLine($"{(ok ? "ok  " : "FAIL")} {wait:0.00} s into: {dodgeFrom}");
+                    }
+                    input.Override(0f, air && Now(0.02f), air, false, kind != 1 && Now(swing), kind == 1 && Now(swing), Now(swing + wait), false, false);
+                    return;
+                }
                 if (crawlTest)
                 {
                     input.Override(0f, false, false, false, false, false, false, false, false);
@@ -855,7 +878,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest)
+                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();
