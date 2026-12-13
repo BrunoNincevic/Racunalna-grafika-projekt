@@ -197,6 +197,18 @@ namespace SoulRelease.Data
         public string SolidTile { get; set; }
         public string SolidTopTile { get; set; }
         public string LedgeTile { get; set; }
+        /// <summary>... or real art for a layered background, far to near (see ParallaxBackground).</summary>
+        public List<MapLayerData> Layers { get; set; }
+    }
+
+    public sealed class MapLayerData
+    {
+        public string Image { get; set; }
+        /// <summary>Pixels it slides when the hero is at the map edge: 0 = sky, 40 = close. Negative + front = in front.</summary>
+        public float Depth { get; set; }
+        /// <summary>Pixels per second it floats sideways by itself (mist).</summary>
+        public float Drift { get; set; }
+        public bool Front { get; set; }
     }
 
     public sealed class MapFile

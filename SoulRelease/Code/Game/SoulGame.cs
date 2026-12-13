@@ -241,6 +241,7 @@ namespace SoulRelease.Game
             if (args.Contains("--god")) player.Heal(99); // testing only
 
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
+            arenaArt.Update(player.Body.Box.Center, dt);
             foreach (var e in enemies) e.Update(enemyContext, dt);
             projectiles.Update(map, player, player.Body.Box.Center, dt);
             EnemyActor.Separate(enemies, dt);
@@ -276,6 +277,7 @@ namespace SoulRelease.Game
             player.Draw(renderer);
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
+            arenaArt.DrawFront(renderer);
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
             DrawPause();
@@ -380,6 +382,8 @@ namespace SoulRelease.Game
         private void DrawMenu()
         {
             var data = maps.Maps[mapIndex];
+            // the view sways slowly, which shows off the depth of the background
+            ArtFor(data).Update(new Vector2(PixelRenderer.Width * (0.5f + 0.5f * MathF.Sin(menuTime * 0.4f)), PixelRenderer.Height * 0.7f), 1f / 60f);
             ArtFor(data).Draw(renderer, LayoutFor(data)); // the chosen map is the backdrop
             renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 150));
 
@@ -547,8 +551,9 @@ namespace SoulRelease.Game
             string keys = input.UsingPad
                 ? $"STICK MOVE  {pad.Label(pad.Map.Jump)} JUMP  {pad.Label(pad.Map.LightAttack)} SLASH (+UP, +DOWN IN AIR)  {pad.Label(pad.Map.HeavyAttack)} HEAVY  {pad.Label(pad.Map.Dash)} DASH  {pad.Label(pad.Map.Soul)} SOUL  {pad.Label(pad.Map.Pause)} PAUSE"
                 : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P PAUSE  R RESTART";
+            renderer.FillRect(16, PixelRenderer.Height - 10, PixelRenderer.Width - 32, 10, new Color(0, 0, 0, 150)); // readable over the weeds in front
             renderer.Text(keys,
-                22, PixelRenderer.Height - 7, new Color(110, 100, 100));
+                22, PixelRenderer.Height - 7, new Color(140, 128, 126));
 
             DrawUpgradeChoice();
 
@@ -594,7 +599,7 @@ namespace SoulRelease.Game
                     : new Color(50, 42, 40);
                 renderer.FillRect(x + col, y + row, 1, 1, color);
             }
-            string label = ready ? $"{(input.UsingPad ? input.Pad.Label(input.Pad.Map.Soul) : "E")}  SOUL READY" : soul.Current == SoulOrb.State.Held ? $"{MathF.Ceiling(soul.CooldownLeft)}" : "SOUL AWAY";
+            string label = ready ? $"{(input.UsingPad ? input.Pad.Label(input.Pad.Map.Soul) : "E")}  SOUL READY" : soul.Current == SoulOrb.State.Held ? $"{MathF.Ceiling(soul.CooldownLeft)}" : "SOUL AWAY - SAFE, CAN'T ATTACK";
             renderer.Text(label, x + 11, y + 2, ready ? new Color(230, 190, 110) : new Color(130, 115, 100));
         }
 
@@ -659,10 +664,11 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
-            private bool dashTest, climbTest, crawlTest;
+            private bool dashTest, climbTest, crawlTest, soulTest;
             private readonly Dictionary<EnemyActor, float> reached = new();
             private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
             private float dashStartX;
+            private bool soulWasAway; private int awayMinHp = 99, awayAttacks, awayTouches, backAttacks;
 
             public MoveTest(SoulGame game)
             {
@@ -672,7 +678,7 @@ namespace SoulRelease.Game
                 if (crawlTest)
                 {
                     // Slugs on the floor and on a high ledge, mites on a ledge and on the ground. Hero waits at the start.
-                    var slug = file.Enemies.First(e => e.Id == "grave_slug");
+                    var slug = file.Enemies.First(e => e.Id == "grave_crawler");
                     var mite = file.Enemies.First(e => e.Id == "tomb_mite");
                     slug.ContactDamage = 0; mite.ContactDamage = 0; slug.SpawnTime = mite.SpawnTime = 0.05f;
                     game.SpawnEnemy(slug, new Vector2(100, 336));
@@ -696,6 +702,14 @@ namespace SoulRelease.Game
                     trace.AppendLine($"hero seg {nav.SegmentAt(game.player.Body.Feet, false)?.Id} ghoul seg {nav.SegmentAt(new Vector2(120, 336), true)?.Id}");
                     return;
                 }
+                soulTest = game.args.Contains("--soul-test");
+                if (soulTest)
+                {
+                    // Two ghouls that really hurt. The hero gives up his soul and swings the whole time it is away.
+                    var g = file.Enemies.First(e => e.Id == "ghoul"); g.SpawnTime = 0.05f; g.MaxHealth = 99;
+                    game.SpawnEnemy(g, game.player.Body.Feet + new Vector2(110, 0)); game.SpawnEnemy(g, game.player.Body.Feet - new Vector2(110, 0));
+                    return;
+                }
                 dashTest = game.args.Contains("--dash-test");
                 var dummy = file.Enemies.First(e => e.Id == (dashTest ? "husk_elder" : "ghoul"));
                 dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.SpawnTime = 0.05f;
@@ -713,6 +727,7 @@ namespace SoulRelease.Game
                 if (crawlTest)
                 {
                     input.Override(0f, false, false, false, false, false, false, false, false);
+                    if (t % 1f < dt && t < 14f) game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"crawl_s{(int)t}.png"));
                     if (At(8f)) game.player.Body.Feet = new Vector2(504, 128); // hop up out of sight
                     if (At(MathF.Floor(t * 2f) / 2f)) foreach (var e in game.enemies) trace.AppendLine($"{t:0.0} {e.Data.Id}{game.enemies.IndexOf(e)} {e.Body.Feet.X:0},{e.Body.Feet.Y:0} aggro {e.Aggro} {e.Current} anim {e.Animator.Current?.Name}");
                     var cdir = AppContext.BaseDirectory;
@@ -743,6 +758,18 @@ namespace SoulRelease.Game
                             trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"ghoul {i} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")} turns {(flips.TryGetValue(e, out var fl) ? fl.flips : 0)}")));
                         game.Exit();
                     }
+                    return;
+                }
+                if (soulTest)
+                {
+                    var h = game.player;
+                    input.Override(h.SoulAway && t > 2f ? MathF.Sign(game.enemies[0].Body.Feet.X - h.Body.Feet.X) : 0f, false, false, false, t > 1.2f && t % 0.3f < dt, t > 1.2f && t % 0.7f < dt, false, At(0.15f), false);
+                    if (h.SoulAway != soulWasAway) { soulWasAway = h.SoulAway; trace.AppendLine($"{t:0.00} soul {(soulWasAway ? "AWAY" : "back")} hp {h.Health}"); }
+                    if (h.SoulAway) { awayMinHp = Math.Min(awayMinHp, h.Health); if (h.Current == PlayerController.State.Attack) awayAttacks++; if (game.enemies.Any(e => e.Hurtbox.Intersects(h.Hurtbox))) awayTouches++; }
+                    else if (t > 2f && h.Current == PlayerController.State.Attack) backAttacks++;
+                    string d = AppContext.BaseDirectory;
+                    if (At(2.5f)) game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_test.png"));
+                    if (t > 9f) { System.IO.File.WriteAllText(System.IO.Path.Combine(d, "soul_test.txt"), trace + $"while away: lowest hp {awayMinHp}, attack frames {awayAttacks}, frames touching a ghoul {awayTouches}\nafter: attack frames {backAttacks}, hp {h.Health}"); game.Exit(); }
                     return;
                 }
                 if (dashTest)
@@ -801,7 +828,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f && !climbTest && !dashTest && !crawlTest)
+                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();

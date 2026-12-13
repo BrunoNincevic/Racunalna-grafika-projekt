@@ -24,7 +24,9 @@ namespace SoulRelease.Player
         public State Current { get; private set; } = State.Normal;
         public int Facing { get; private set; } = 1;
         public AttackInstance Attack { get; private set; }
-        public bool Invulnerable => Current == State.Dash || invulnTimer > 0f;
+        public bool Invulnerable => Current == State.Dash || invulnTimer > 0f || SoulAway && Soul.Data.ProtectsHero;
+        /// <summary>True from the start of the soul cast until the soul is back inside the hero.</summary>
+        public bool SoulAway => Alive && Soul != null && (Current == State.SoulCast || Soul.Current != SoulOrb.State.Held);
         public int Health { get; private set; }
         public bool Alive => Current != State.Dead;
         /// <summary>The hero's soul (null if player.json has no "soul" block).</summary>
@@ -116,6 +118,7 @@ namespace SoulRelease.Player
             if (input.LightAttackPressed) { bufferedAttack = "light"; bufferedUp = input.UpHeld; bufferedDown = input.DownHeld; bufferTimer = 0.25f; }
             if (input.HeavyAttackPressed) { bufferedAttack = "heavy"; bufferTimer = 0.25f; }
             if (bufferTimer <= 0f && Current != State.Attack) bufferedAttack = null; // a press during a swing waits for it (combo)
+            if (SoulAway && Soul.Data.BlocksAttacks) bufferedAttack = null; // no soul, no strength to strike
 
             switch (Current)
             {
@@ -154,7 +157,9 @@ namespace SoulRelease.Player
 
             UpdateAnimation(input);
             Animator.Update(dt);
+            bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
+            if (wasAway && !SoulAway && Soul.Data.ProtectsHero) invulnTimer = MathF.Max(invulnTimer, Soul.Data.ReturnGrace); // blinks: protection is ending
         }
 
         // ------------------------------------------------------------------ states
@@ -485,6 +490,7 @@ namespace SoulRelease.Player
             // Blink while invulnerable after a hit
             if (invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0) return;
             var tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
+            if (SoulAway && Current != State.SoulCast && Current != State.Dash) tint = new Stride.Core.Mathematics.Color(120, 150, 165, 165); // a hollow, see-through shell
             int facing = moveAnim == "turn" && drawFacing != 0 ? drawFacing : Facing;
             r.DrawSprite(Animator, Body.Feet, facing, tint);
         }

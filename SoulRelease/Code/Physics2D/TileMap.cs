@@ -15,6 +15,8 @@ namespace SoulRelease.Physics2D
     public sealed class TileMap
     {
         public const int TileSize = 16;
+        /// <summary>How much of a one-way ledge tile is really wood, from the top (what crawlers cling to).</summary>
+        public const float LedgeThickness = 4f;
 
         public int Width { get; }
         public int Height { get; }

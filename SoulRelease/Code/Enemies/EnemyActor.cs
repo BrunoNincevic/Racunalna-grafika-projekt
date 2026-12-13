@@ -47,7 +47,7 @@ namespace SoulRelease.Enemies
     ///   "chaser" - Ghoul, Husk Brute: runs at the player, jumps up / drops down platforms, melee attack
     ///   "flier"  - Wraith: floats to a spot near the player, then swoops through them
     ///   "caster" - Bone Caster: keeps its distance and fires projectiles
-    ///   "crawler" - Grave Slug: patrols its floor edge to edge; chases only while it can see you
+    ///   "crawler" - Grave Crawler: patrols its floor edge to edge; chases only while it can see you
     ///   "wallcrawler" - Tomb Mite: circles the ledge it lives on (paces the ground); ignores you
     /// </summary>
     public sealed class EnemyActor : IHittable
@@ -80,13 +80,14 @@ namespace SoulRelease.Enemies
         private bool wasGrounded = true;
         private float stuckBelowTimer; // how long the target has stayed out of reach above us
 
-        // crawler (slug)
+        // crawler
         public bool Aggro { get; private set; }
         private float lostTimer, spotMark, lostMark;
         private int patrolDir = 1;
 
         // wallcrawler (mite): a point on the surface, the surface normal (away from stone), direction around
-        private Vector2 surf;
+        private Vector2 surf;   // where it is on the tile grid
+        private Vector2 cling;  // the same spot on the drawn surface
         private Int2 normal = new(0, -1);
         private int around = 1;
         private bool paceOnly, wallInit;
@@ -384,9 +385,9 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>
-        /// Grave Slug: no legs, no jumping. It patrols its floor from edge to edge. When the hero is inside
+        /// Grave Crawler: no legs, no jumping. It patrols its floor from edge to edge. When the hero is inside
         /// its sight box (wide, but short up and down) it gives chase, and will slide off edges to follow
-        /// downwards. Out of sight for a while, it gives up. Its "attack" is a harmless wave of the arms:
+        /// downwards. Out of sight for a while, it gives up. Its "attack" is a harmless swipe at the air:
         /// only touching it hurts.
         /// </summary>
         private float UpdateCrawler(TileMap map, Target target, float dt)
@@ -417,7 +418,7 @@ namespace SoulRelease.Enemies
                 if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Data.Attack != null)
                 {
                     Facing = dx < 0 ? -1 : 1;
-                    StartAttack(); // just a wave of the arms: no hitbox, contact damage does the hurting
+                    StartAttack(); // just a swipe at the air: no hitbox, contact damage does the hurting
                     return 0f;
                 }
                 moveX = MathF.Abs(dx) > 6f ? MathF.Sign(dx) : 0f;
@@ -466,6 +467,7 @@ namespace SoulRelease.Enemies
             }
 
             float remaining = Data.MoveSpeed * dt;
+            if (normal.Y == 0 && TryThinLedge(map, out _)) remaining *= TileMap.TileSize / TileMap.LedgeThickness; // the end of a thin ledge is short
             const float T = TileMap.TileSize;
             for (int guard = 0; guard < 8 && remaining > 0f; guard++)
             {
@@ -494,10 +496,31 @@ namespace SoulRelease.Enemies
 
             // The body sits on the surface, centred a little way out along the normal
             float h = Body.Height;
-            Body.Feet = surf + new Vector2(normal.X, normal.Y) * (h * 0.5f) + new Vector2(0, h * 0.5f);
+            cling = surf;
+            if (TryThinLedge(map, out float top)) cling.Y = top + (surf.Y - top) * TileMap.LedgeThickness / TileMap.TileSize;
+            Body.Feet = cling + new Vector2(normal.X, normal.Y) * (h * 0.5f) + new Vector2(0, h * 0.5f);
             Body.Velocity = Vector2.Zero;
             Facing = around;
             if (Current == State.Chase) Animator.Play(sprites.Get(sprites.Has("walk") ? "walk" : "idle"));
+        }
+
+        /// <summary>
+        /// Clinging to a one-way ledge? Its tile is 16 px tall but only the top few are drawn wood, so the path
+        /// round it is squeezed to that thickness (otherwise the mite hangs in the air below it).
+        /// </summary>
+        private bool TryThinLedge(TileMap map, out float top)
+        {
+            var t = Tangent;
+            foreach (float s in new[] { 0.01f, -0.01f }) // at a corner: the tile ahead, else the one behind
+            {
+                var p = surf + new Vector2(t.X, t.Y) * s - new Vector2(normal.X, normal.Y) * (TileMap.TileSize / 2f);
+                int tx = TileMap.ToTile(p.X), ty = TileMap.ToTile(p.Y);
+                if (map.Get(tx, ty) != TileKind.OneWay) continue;
+                top = ty * TileMap.TileSize;
+                return true;
+            }
+            top = 0f;
+            return false;
         }
 
         private Int2 Tangent => new(-normal.Y * around, normal.X * around);
@@ -635,11 +658,11 @@ namespace SoulRelease.Enemies
             if (Data.Brain == "wallcrawler" && Current != State.Dead)
             {
                 float angle = MathF.Atan2(normal.X, -normal.Y);
-                r.DrawRotated(Animator.Current, Animator.Frame, surf, angle, tint, flip: Facing != Animator.Current.Facing);
+                r.DrawRotated(Animator.Current, Animator.Frame, cling, angle, tint, flip: Facing != Animator.Current.Facing);
             }
             else r.DrawSprite(Animator, Body.Feet, Facing, tint);
 
-            // Grave Slug: "!" when it spots you, "?" when it loses you
+            // Grave Crawler: "!" when it spots you, "?" when it loses you
             if (Alive && (spotMark > 0f || lostMark > 0f))
             {
                 var top = Hurtbox;

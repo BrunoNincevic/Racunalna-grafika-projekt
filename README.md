@@ -46,12 +46,12 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 |---|---|
 | `SoulRelease/Code/Game` | Game loop (`SoulGame`), `GameClock` (use `GameClock.Delta` for all gameplay), `GameEvents`, input |
 | `SoulRelease/Code/Physics2D` | Boxes, tile map, one-way platforms, movement and collision |
-| `SoulRelease/Code/Player` | The hero controller and `SoulOrb` (Soul Release; tune it in the `soul` block of player.json) |
+| `SoulRelease/Code/Player` | The hero controller and `SoulOrb` (Soul Release; tune it in the `soul` block of player.json: while it is out the hero is safe but cannot attack) |
 | `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop, projectiles (`Content/data/projectiles.json`) |
-| `SoulRelease/Code/Enemies` | Easy enemies: Grave Slug (`crawler`: patrols its floor, chases only while it sees you, harmless arm wave) and Tomb Mite (`wallcrawler`: circles its ledge, ignores you); their art is placeholder from `tools/make_placeholder_crawlers.ps1`. `NavGraph`: platform pathfinding (walk off, drop through, jump/leap up) used by jumping chasers. Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
+| `SoulRelease/Code/Enemies` | Easy enemies: Grave Crawler (`crawler`: patrols its floor, chases only while it sees you, harmless swipe) and Tomb Mite (`wallcrawler`: circles its ledge, ignores you); the Mite's art is placeholder from `tools/make_placeholder_crawlers.ps1`. The Grave Crawler is PixelLab art, a state of the Ghoul character with its eyes lit afterwards. `NavGraph`: platform pathfinding (walk off, drop through, jump/leap up) used by jumping chasers. Enemies: `brain` in enemies.json picks the behaviour (`chaser` Ghoul/Brute, `flier` Wraith, `caster` Bone Caster, `dummy`) |
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
 | `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path |
-| `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
+| `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, arena art, and `ParallaxBackground`: 8 to 9 layers per map that slide by distance as the hero moves (painted in code; swap in PNGs with `"layers"` in maps.json) |
 | `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes. `skins/`: the hero's looks (`duelist`) |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
 | `Content/sprites` | PixelLab frames (one folder per animation) |
@@ -66,7 +66,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 
 `SoulRelease.exe --autoplay` lets a simple bot fight for 15 seconds and then stand still until it dies. It saves what the window shows as `autoplay_*.png` (plus `autoplay_result.txt`) next to the exe and quits.
 
-Extra test flags: `--moves --crawl-test` checks the Grave Slug's patrol/aggro and the Tomb Mite's crawling (`crawl_test.txt`, `crawl_*.png`), `--moves --climb-test 3,6 x --map crypt` parks the hero on tile (3,6) and checks that three ghouls find their way up (`climb_test.txt`), `--moves --dash-test` dashes through a boss (`dash_test.txt`), `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
+Extra test flags: `--moves --crawl-test` checks the Grave Crawler's patrol/aggro and the Tomb Mite's crawling (`crawl_test.txt`, `crawl_*.png`), `--moves --climb-test 3,6 x --map crypt` parks the hero on tile (3,6) and checks that three ghouls find their way up (`climb_test.txt`), `--moves --soul-test` checks that the hero is safe and cannot attack while his soul is out (`soul_test.txt`), `--moves --dash-test` dashes through a boss (`dash_test.txt`), `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 

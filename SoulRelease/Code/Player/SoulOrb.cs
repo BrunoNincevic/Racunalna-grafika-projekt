@@ -22,6 +22,12 @@ namespace SoulRelease.Player
         public float ReturnSpeed { get; set; } = 260f;
         /// <summary>Seconds from release until it can be used again.</summary>
         public float Cooldown { get; set; } = 12f;
+        /// <summary>While the soul is away (from the start of the cast until it is back) the hero can't be hurt...</summary>
+        public bool ProtectsHero { get; set; } = true;
+        /// <summary>... and can't attack.</summary>
+        public bool BlocksAttacks { get; set; } = true;
+        /// <summary>Seconds he stays safe after the soul is back.</summary>
+        public float ReturnGrace { get; set; } = 0.5f;
         public SpriteSetData Sprites { get; set; }
     }
 
