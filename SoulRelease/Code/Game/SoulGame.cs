@@ -287,9 +287,11 @@ namespace SoulRelease.Game
             player.Soul?.Draw(renderer);
             arenaArt.DrawFront(renderer);
             if (debugDraw) DrawDebug();
-            DrawHud(gameTime);
+            if (!args.Contains("--boon-shot")) DrawHud(gameTime);
+            string boonShot = BoonMockup((float)gameTime.Total.TotalSeconds);
             DrawPause();
             renderer.EndCanvas();
+            if (boonShot != null) renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, boonShot));
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
             autoPlay?.AfterPresent((float)gameTime.Total.TotalSeconds);
@@ -305,6 +307,24 @@ namespace SoulRelease.Game
             }
         }
         private bool grabbed;
+
+        private BoonScreen boonScreen;
+        private int boonShots;
+
+        /// <summary>--boon-shot: saves each boon screen design as boon_<style>.png over the running fight, then quits.</summary>
+        private string BoonMockup(float t)
+        {
+            if (!args.Contains("--boon-shot") || t < 2f) return null;
+            string[] styles = { "relic", "lantern", "window" };
+            if (boonShots >= styles.Length * 2) { Exit(); return null; }
+            boonScreen ??= new BoonScreen(GraphicsDevice);
+            var all = GameData.Load<UpgradeFileData>("data/upgrades.json").Upgrades;
+            var three = new[] { "whetted_edge", "hollow_heart", "restless_soul" }.Select(id => all.First(u => u.Id == id)).ToList();
+            int s = boonShots / 2, sel = boonShots % 2 == 0 ? 1 : 0;
+            boonScreen.Draw(renderer, styles[s], three, sel, t, id => id == "whetted_edge" ? 1 : 0, "A/D CHOOSE   -   SPACE OR ENTER TAKE");
+            boonShots++;
+            return $"boon_{styles[s]}_{sel}.png";
+        }
 
         // ------------------------------------------------------------------ map menu
 
