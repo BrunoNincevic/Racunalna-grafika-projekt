@@ -1,0 +1,76 @@
+// Every sound in the game. To change one: drop an .ogg into Content/audio/sfx (or music, ambience) and
+// write its path here. Nothing else needs changing. A missing file just stays silent.
+//   files  = one is picked at random each time     volume = 1 is as recorded
+//   pitch  = random speed range (0.5 = an octave lower, 2 = an octave higher)
+//   gap    = shortest seconds between two of them  with   = another sound played on top
+// Where the files come from: CREDITS.md.
+{
+  // Balance of the whole game. Players have their own Music / Effects volume in the pause screen.
+  "volume": { "master": 1.0, "effects": 0.7, "music": 0.5, "ambience": 0.5 },
+
+  "sounds": {
+    // --- hero. slash_<attack id> is used when it exists, otherwise "slash"
+    "slash":       { "files": ["audio/sfx/slash_1.ogg", "audio/sfx/slash_2.ogg", "audio/sfx/slash_3.ogg"], "volume": 0.4, "pitch": [0.95, 1.08] },
+    "slash_light3":{ "files": ["audio/sfx/slash_4.ogg"], "volume": 0.45, "pitch": [0.95, 1.05] },
+    "slash_heavy": { "files": ["audio/sfx/heavy_1.ogg", "audio/sfx/heavy_2.ogg"], "volume": 0.5, "pitch": [0.95, 1.05] },
+    "hit":         { "files": ["audio/sfx/hit_1.ogg", "audio/sfx/hit_2.ogg", "audio/sfx/hit_3.ogg"], "volume": 0.6, "pitch": [0.92, 1.1] },
+    "hit_heavy":   { "files": ["audio/sfx/hit_heavy_1.ogg", "audio/sfx/hit_heavy_2.ogg"], "volume": 0.75, "pitch": [0.92, 1.05] },
+    "jump":        { "files": ["audio/sfx/jump_1.ogg", "audio/sfx/jump_2.ogg"], "volume": 0.35, "pitch": [1.0, 1.15] },
+    "land":        { "files": ["audio/sfx/land_1.ogg", "audio/sfx/land_2.ogg"], "volume": 0.35, "pitch": [0.95, 1.1], "gap": 0.12 },
+    "footstep":    { "files": ["audio/sfx/step_1.ogg", "audio/sfx/step_2.ogg", "audio/sfx/step_3.ogg", "audio/sfx/step_4.ogg"], "volume": 0.16, "pitch": [0.9, 1.1] },
+    "dash":        { "files": ["audio/sfx/dash.ogg"], "volume": 0.4, "pitch": [0.95, 1.1] },
+    "hurt":        { "files": ["audio/sfx/hurt_1.ogg", "audio/sfx/hurt_2.ogg"], "volume": 0.8, "pitch": [0.95, 1.05] },
+    "defeat":      { "files": ["audio/sfx/defeat.ogg"], "volume": 0.8 },
+
+    // --- the soul
+    "soul_cast":    { "files": ["audio/sfx/soul_cast.ogg"], "volume": 0.4 },
+    "soul_release": { "files": ["audio/sfx/soul_release.ogg"], "volume": 0.65 },
+    "soul_return":  { "files": ["audio/sfx/soul_return.ogg"], "volume": 0.6 },
+
+    // --- enemies (who uses which: "enemies" below)
+    "growl":       { "files": ["audio/sfx/growl_2.ogg", "audio/sfx/growl_3.ogg", "audio/sfx/growl_7.ogg", "audio/sfx/growl_22.ogg"], "volume": 0.22, "pitch": [0.9, 1.1], "gap": 0.35 },
+    "enemy_attack":{ "files": ["audio/sfx/growl_4.ogg", "audio/sfx/growl_5.ogg", "audio/sfx/growl_6.ogg", "audio/sfx/growl_24.ogg"], "volume": 0.3, "pitch": [0.9, 1.1], "gap": 0.15 },
+    "enemy_hurt":  { "files": ["audio/sfx/growl_11.ogg", "audio/sfx/growl_12.ogg", "audio/sfx/growl_13.ogg", "audio/sfx/growl_14.ogg"], "volume": 0.22, "pitch": [0.9, 1.15], "gap": 0.12 },
+    "enemy_death": { "files": ["audio/sfx/growl_1.ogg", "audio/sfx/growl_15.ogg", "audio/sfx/growl_18.ogg", "audio/sfx/growl_21.ogg"], "volume": 0.4, "pitch": [0.85, 1.0], "gap": 0.08 },
+    "roar":        { "files": ["audio/sfx/growl_16.ogg", "audio/sfx/growl_17.ogg"], "volume": 0.55, "pitch": [0.95, 1.05], "gap": 0.3 },
+    "whisper":     { "files": ["audio/sfx/growl_8.ogg", "audio/sfx/growl_9.ogg", "audio/sfx/growl_10.ogg", "audio/sfx/growl_20.ogg"], "volume": 0.2, "pitch": [0.95, 1.1], "gap": 0.2 },
+    "bones":       { "files": ["audio/sfx/bolt_hit_1.ogg", "audio/sfx/bolt_hit_2.ogg"], "volume": 0.35, "pitch": [0.7, 0.9] },
+    "bolt_fire":   { "files": ["audio/sfx/bolt_fire_1.ogg", "audio/sfx/bolt_fire_2.ogg"], "volume": 0.4, "pitch": [0.95, 1.1] },
+    "bolt_hit":    { "files": ["audio/sfx/bolt_hit_1.ogg", "audio/sfx/bolt_hit_2.ogg"], "volume": 0.4, "pitch": [0.95, 1.15] },
+
+    // --- waves and menus
+    "wave_start":  { "files": ["audio/sfx/wave_start.ogg"], "volume": 0.5 },
+    "boss_start":  { "files": ["audio/sfx/boss_start.ogg"], "volume": 0.8 },
+    "wave_clear":  { "files": ["audio/sfx/wave_clear.ogg"], "volume": 0.5 },
+    "boon":        { "files": ["audio/sfx/boon.ogg"], "volume": 0.5 },
+    "ui_move":     { "files": ["audio/sfx/ui_move.ogg"], "volume": 0.35, "pitch": [0.97, 1.03] },
+    "ui_pick":     { "files": ["audio/sfx/ui_pick.ogg"], "volume": 0.45 },
+    "ui_back":     { "files": ["audio/sfx/ui_back.ogg"], "volume": 0.6 },
+    "pause":       { "files": ["audio/sfx/pause.ogg"], "volume": 0.6 }
+  },
+
+  // Which sound each enemy makes. pitch: big ones use the same growls, slower and deeper.
+  "enemies": {
+    "grave_crawler": { "spot": "growl", "attack": "growl", "hurt": "enemy_hurt", "death": "enemy_death", "pitch": 0.9 },
+    "tomb_mite":     { "death": "bones", "pitch": 1.6 },
+    "ghoul":         { "spot": "growl", "attack": "enemy_attack", "hurt": "enemy_hurt", "death": "enemy_death", "pitch": 1.0 },
+    "wraith":        { "spot": "whisper", "attack": "whisper", "hurt": "whisper", "death": "whisper", "pitch": 1.35 },
+    "husk_brute":    { "spot": "growl", "attack": "roar", "hurt": "enemy_hurt", "death": "enemy_death", "pitch": 0.72 },
+    "bone_caster":   { "attack": "whisper", "hurt": "bones", "death": "bones", "pitch": 0.8 },
+    "husk_elder":    { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "pitch": 0.6 }
+  },
+
+  // Loops that fade into each other: "menu", "boss", and one per map id.
+  "music": {
+    "menu":      { "file": "audio/music/menu.ogg", "volume": 0.8 },
+    "graveyard": { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
+    "crypt":     { "file": "audio/music/crypt.ogg", "volume": 0.6 },
+    "boss":      { "file": "audio/music/boss.ogg", "volume": 0.6 }
+  },
+
+  // Background noise under the music, by map id.
+  "ambience": {
+    "graveyard": { "file": "audio/ambience/wind.ogg", "volume": 0.35 },
+    "crypt":     { "file": "audio/ambience/crypt_air.ogg", "volume": 0.45 }
+  }
+}

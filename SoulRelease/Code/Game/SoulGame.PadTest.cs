@@ -104,7 +104,14 @@ namespace SoulRelease.Game
                 Check("options pauses", game.paused);
                 float t0 = GameClock.Time; yield return 0.3f;
                 Check("the fight stands still while paused", GameClock.Time == t0);
+                int musicWas = game.sound.User.Music, down = musicWas > 0 ? -1 : 1;
+                for (int i = 0; i < 3; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
+                var change = down < 0 ? GamePadButton.PadLeft : GamePadButton.PadRight;
+                Set(change, true); yield return Tap; Set(change, false); yield return Tap;
+                Check("left / right changes the music volume", game.sound.User.Music == musicWas + down);
                 Shot("pad_pause.png");
+                game.sound.ChangeVolume(musicOne: true, -down);
+                for (int i = 0; i < 3; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
                 Set(GamePadButton.A, true); yield return Tap;
                 Check("confirm on RESUME resumes", !game.paused);
                 Check($"resuming does not also jump (state {p.Current}, vy {p.Body.Velocity.Y:0})", p.Body.Grounded || p.Current == PlayerController.State.Hurt); // an enemy may bump him
@@ -156,6 +163,8 @@ namespace SoulRelease.Game
             {
                 if (b == GamePadButton.PadDown) HandleDirection(0, down ? Direction.Down : Direction.None);
                 else if (b == GamePadButton.PadLeft) HandleDirection(0, down ? Direction.Left : Direction.None);
+                else if (b == GamePadButton.PadUp) HandleDirection(0, down ? Direction.Up : Direction.None);
+                else if (b == GamePadButton.PadRight) HandleDirection(0, down ? Direction.Right : Direction.None);
                 else HandleButton(Array.IndexOf(Order, b), down);
             }
         }

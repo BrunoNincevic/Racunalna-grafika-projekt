@@ -13,6 +13,9 @@
   <ItemGroup>
     <PackageReference Include="Stride.Engine" Version="4.4.3" />
     <!-- Must keep IncludeAssets like this, or the exe crashes on start. -->
+    <!-- Sound: ogg decoding and Windows audio output (both small and MIT licensed). -->
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Stride.AssetCompiler" Version="4.4.3" IncludeAssets="build;buildTransitive" />
   </ItemGroup>
 

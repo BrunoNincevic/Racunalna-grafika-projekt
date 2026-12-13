@@ -32,6 +32,10 @@ namespace SoulRelease.Game
         public static event Action PlayerDied;
         public static event Action<object> EnemyDied;    // the EnemyActor
         public static event Action SoulReleased;
+        public static event Action<object> EnemyAttackStarted; // the EnemyActor
+        public static event Action<object> EnemySpotted;       // it noticed the hero
+        public static event Action<Vector2> ProjectileFired;
+        public static event Action<Vector2> ProjectileLanded;
 
         public static void RaiseHit(in HitInfo hit) => Hit?.Invoke(hit);
         public static void RaisePlayerAttackStarted(string attackId) => PlayerAttackStarted?.Invoke(attackId);
@@ -42,6 +46,10 @@ namespace SoulRelease.Game
         public static void RaisePlayerDied() => PlayerDied?.Invoke();
         public static void RaiseEnemyDied(object enemy) => EnemyDied?.Invoke(enemy);
         public static void RaiseSoulReleased() => SoulReleased?.Invoke();
+        public static void RaiseEnemyAttackStarted(object enemy) => EnemyAttackStarted?.Invoke(enemy);
+        public static void RaiseEnemySpotted(object enemy) => EnemySpotted?.Invoke(enemy);
+        public static void RaiseProjectileFired(Vector2 at) => ProjectileFired?.Invoke(at);
+        public static void RaiseProjectileLanded(Vector2 at) => ProjectileLanded?.Invoke(at);
 
         /// <summary>Drops every listener, for restarting a run.</summary>
         public static void Clear()
@@ -55,6 +63,10 @@ namespace SoulRelease.Game
             PlayerDied = null;
             EnemyDied = null;
             SoulReleased = null;
+            EnemyAttackStarted = null;
+            EnemySpotted = null;
+            ProjectileFired = null;
+            ProjectileLanded = null;
         }
     }
 }

@@ -39,6 +39,7 @@ namespace SoulRelease.Combat
             if (direction.LengthSquared() < 0.0001f) direction = Vector2.UnitX;
             direction.Normalize();
             TotalFired++;
+            GameEvents.RaiseProjectileFired(from);
             Active.Add(new Projectile { Data = t.Data, Sprites = t.Sprites, Position = from, Velocity = direction * t.Data.Speed, Owner = owner });
         }
 
@@ -60,7 +61,7 @@ namespace SoulRelease.Combat
                 p.Position += p.Velocity * dt;
 
                 if (p.Age > p.Data.Lifetime) { p.Dead = true; continue; }
-                if (map.Get(TileMap.ToTile(p.Position.X), TileMap.ToTile(p.Position.Y)) == TileKind.Solid) { p.Dead = true; continue; }
+                if (map.Get(TileMap.ToTile(p.Position.X), TileMap.ToTile(p.Position.Y)) == TileKind.Solid) { p.Dead = true; GameEvents.RaiseProjectileLanded(p.Position); continue; }
 
                 if (target.CanBeHit && p.Box.Intersects(target.Hurtbox))
                 {
@@ -68,6 +69,7 @@ namespace SoulRelease.Combat
                     var push = p.Velocity; push.Normalize();
                     target.TakeHit(hit, new Vector2(MathF.Sign(push.X) * p.Data.Knockback, -p.Data.Knockback * 0.35f));
                     GameEvents.RaiseHit(hit);
+                    GameEvents.RaiseProjectileLanded(p.Position);
                     p.Dead = true;
                 }
             }

@@ -402,7 +402,7 @@ namespace SoulRelease.Enemies
 
             if (sees)
             {
-                if (!Aggro) spotMark = 0.7f;
+                if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
                 Aggro = true; lostTimer = 0f;
             }
             else if (Aggro)
@@ -555,6 +555,7 @@ namespace SoulRelease.Enemies
         {
             Current = State.Attack;
             Attack = new AttackInstance(Data.Attack, this);
+            GameEvents.RaiseEnemyAttackStarted(this);
             fired = false;
             Animator.Play(sprites.Get(Data.Attack.Anim), restart: true);
         }

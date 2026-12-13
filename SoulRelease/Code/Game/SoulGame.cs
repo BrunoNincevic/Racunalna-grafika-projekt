@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SoulRelease.Audio;
 using SoulRelease.Combat;
 using SoulRelease.Data;
 using SoulRelease.Enemies;
@@ -52,9 +53,12 @@ namespace SoulRelease.Game
         private int kills;
         private float deathTimer;
 
+        private SoundSystem sound;
+        private SoundDirector soundDirector;
+
         private bool paused;
         private int pauseChoice;
-        private static readonly string[] PauseItems = { "RESUME", "RESTART", "CHOOSE MAP", "QUIT GAME" };
+        private static readonly string[] PauseItems = { "RESUME", "RESTART", "CHOOSE MAP", "MUSIC", "EFFECTS", "QUIT GAME" };
 
         private AutoPlay autoPlay;
         private MoveTest moveTest;
@@ -91,6 +95,7 @@ namespace SoulRelease.Game
             renderer = new PixelRenderer(GraphicsDevice);
             library = new SpriteLibrary(GraphicsDevice);
             maps = GameData.Load<MapFile>("data/maps.json");
+            sound = new SoundSystem(silent: args.Contains("--offscreen") && !args.Contains("--sound") || args.Contains("--mute"));
             // --map crypt starts straight on that map (skips the menu)
             int mi = Array.IndexOf(args, "--map");
             if (mi >= 0 && mi + 1 < args.Length) mapIndex = Math.Max(0, maps.Maps.FindIndex(m => m.Id == args[mi + 1]));
@@ -147,6 +152,7 @@ namespace SoulRelease.Game
             waves.UpgradePicks = true;
             offer = null;
             GameClock.Paused = false;
+            soundDirector = new SoundDirector(sound, player, waves, mapData.Id);
             enemyContext.Map = map;
             enemyContext.Player = player;
             enemyContext.Projectiles = projectiles;
@@ -207,6 +213,7 @@ namespace SoulRelease.Game
             base.Update(gameTime);
             padTest?.Step((float)gameTime.Elapsed.TotalSeconds);
             input.Update();
+            sound.Update((float)gameTime.Elapsed.TotalSeconds, quiet: paused || offer != null);
             autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
             moveTest?.Apply(input, (float)gameTime.Elapsed.TotalSeconds);
 
@@ -257,6 +264,7 @@ namespace SoulRelease.Game
                 }
             }
             else deathTimer += dt;
+            soundDirector.Update(dt);
         }
 
         protected override void Draw(GameTime gameTime)
@@ -325,19 +333,27 @@ namespace SoulRelease.Game
                 // Also pause when the controller being played with disconnects
                 bool lost = input.Pad.JustLost && autoPlay == null && moveTest == null;
                 if (!player.Alive || !(input.PausePressed || lost)) return false;
-                paused = true; pauseChoice = 0;
+                paused = true; pauseChoice = 0; sound.Play("pause");
                 return true;
             }
             int n = PauseItems.Length;
             if (input.MenuUpPressed) pauseChoice = (pauseChoice + n - 1) % n;
             if (input.MenuDownPressed) pauseChoice = (pauseChoice + 1) % n;
-            if (input.PausePressed || input.PadBackPressed) { paused = false; return true; }
-            if (input.ConfirmPressed)
+            if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
+            if (input.PausePressed || input.PadBackPressed) { paused = false; sound.Play("ui_back"); return true; }
+            bool volumeLine = pauseChoice is 3 or 4;
+            if (volumeLine && (input.MenuLeftPressed || input.MenuRightPressed))
             {
+                sound.ChangeVolume(musicOne: pauseChoice == 3, input.MenuRightPressed ? 1 : -1);
+                sound.Play("ui_move");
+            }
+            if (input.ConfirmPressed && !volumeLine)
+            {
+                sound.Play("ui_pick");
                 paused = false;
                 if (pauseChoice == 1) StartRun();
                 else if (pauseChoice == 2) ToMapMenu();
-                else if (pauseChoice == 3) Exit();
+                else if (pauseChoice == 5) Exit();
             }
             return true;
         }
@@ -348,11 +364,15 @@ namespace SoulRelease.Game
             var gold = new Color(214, 180, 110);
             var dim = new Color(150, 136, 120);
             renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 160));
-            Centered("PAUSED", 90, gold, 5);
+            Centered("PAUSED", 82, gold, 5);
             for (int i = 0; i < PauseItems.Length; i++)
-                Centered(i == pauseChoice ? $"> {PauseItems[i]} <" : PauseItems[i], 150 + i * 24, i == pauseChoice ? gold : dim, 3);
+            {
+                string item = i == 3 ? Volume(PauseItems[i], sound.User.Music) : i == 4 ? Volume(PauseItems[i], sound.User.Effects) : PauseItems[i];
+                Centered(i == pauseChoice ? $"> {item} <" : item, 138 + i * 22, i == pauseChoice ? gold : dim, 3);
+            }
+            static string Volume(string name, int v) => $"{name} {(v == 0 ? "OFF" : v * 10 + "%")}";
             var p = input.Pad;
-            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   P RESUME", 262, dim, 1);
+            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME   -   P RESUME", 280, dim, 1);
         }
 
         private void Centered(string text, float y, Color color, int size) =>
@@ -362,6 +382,8 @@ namespace SoulRelease.Game
         {
             menuTime += dt;
             int n = maps.Maps.Count;
+            sound.SetLoops("menu", maps.Maps[mapIndex].Id);
+            if (input.MenuUpPressed || input.MenuLeftPressed || input.MenuDownPressed || input.MenuRightPressed) sound.Play("ui_move");
             if (input.MenuUpPressed || input.MenuLeftPressed) { mapIndex = (mapIndex + n - 1) % n; menuTime = Math.Min(menuTime, 0.3f); }
             if (input.MenuDownPressed || input.MenuRightPressed) { mapIndex = (mapIndex + 1) % n; menuTime = Math.Min(menuTime, 0.3f); }
             if (input.NumberPressed >= 1 && input.NumberPressed <= n) mapIndex = input.NumberPressed - 1;
@@ -369,6 +391,7 @@ namespace SoulRelease.Game
             if (input.ConfirmPressed || input.PausePressed || input.NumberPressed >= 1 && input.NumberPressed <= n)
             {
                 inMenu = false;
+                sound.Play("ui_pick");
                 StartRun();
             }
             // --menu-shot: flip through the maps for screenshots, then quit
@@ -418,7 +441,8 @@ namespace SoulRelease.Game
 
             string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   {input.Pad.Label(input.Pad.Map.Confirm)} TO START"
                 : "W/S OR A/D CHOOSE   -   ENTER, SPACE OR J TO START   -   ESC QUIT";
-            renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint, 1)) / 2, PixelRenderer.Height - 24, dim, 1);
+            renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint, 1)) / 2, PixelRenderer.Height - 30, dim, 1);
+            Centered("MUSIC: NORTH FANTASY MUSIC, TORONE, CONGUSBONGUS (CC BY 4.0, CC0)", PixelRenderer.Height - 16, new Color(105, 95, 88), 1);
         }
 
         // ------------------------------------------------------------------ upgrade picks
@@ -440,12 +464,14 @@ namespace SoulRelease.Game
             if (offerTime < 0.4f) return; // ignore button mashing from the fight
             if (input.MenuLeftPressed) selected = (selected + offer.Count - 1) % offer.Count;
             if (input.MenuRightPressed) selected = (selected + 1) % offer.Count;
+            if (input.MenuLeftPressed || input.MenuRightPressed) sound.Play("ui_move");
             int pick = -1;
             if (input.NumberPressed > 0 && input.NumberPressed <= offer.Count) pick = input.NumberPressed - 1;
             else if (input.ConfirmPressed) pick = selected;
             if (autoPlay != null && offerTime > 0.8f) pick = selected;
             if (pick < 0) return;
 
+            sound.Play("boon");
             upgrades.Apply(offer[pick], player);
             offer = null;
             GameClock.Paused = false;
@@ -643,6 +669,7 @@ namespace SoulRelease.Game
 
         protected override void Destroy()
         {
+            sound?.Dispose();
             renderer?.Dispose();
             library?.Dispose();
             foreach (var a in arts.Values) a.Dispose();
@@ -877,8 +904,10 @@ namespace SoulRelease.Game
                 input.Override(move, jp, jh, false, light, heavy, dash, soulKey);
             }
 
+            private float soundPeak;
             public void AfterPresent(float t)
             {
+                soundPeak = MathF.Max(soundPeak, game.sound.Peak);
                 var bb = game.GraphicsDevice.Presenter.BackBuffer;
                 string dir = AppContext.BaseDirectory;
                 if (nextShot < shots.Length && t >= shots[nextShot])
@@ -909,6 +938,8 @@ namespace SoulRelease.Game
                 bool god = game.args.Contains("--god");
                 if ((deathShot && nextShot >= shots.Length) || (god && nextShot >= shots.Length) || t > 60f)
                 {
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "sound_report.txt"),
+                        $"output: {game.sound.Output}\npeak {soundPeak:0.00}\nmissing: {string.Join(", ", game.sound.Missing)}\n" + string.Join("\n", game.sound.Played.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "autoplay_result.txt"),
                         $"time {t:0.0} wave {game.waves.Wave} {game.waves.Current} kills {game.kills} boons {string.Join("+", game.upgrades.Taken.Select(u => u.Id))} maxhp {game.player.Data.MaxHealth} speed {game.player.Data.RunSpeed:0} bolts {game.projectiles.TotalFired} health {game.player.Health} alive {game.player.Alive} contactHits {game.contactHits} enemies {game.enemies.Count}");
                     game.Exit();
