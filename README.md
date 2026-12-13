@@ -21,18 +21,22 @@ The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a figh
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Move | A / D or arrows | Left stick / D-pad |
-| Jump (hold for higher) | Space or K | A |
-| Drop through a platform | S + Jump | Down + A |
-| Light slash: press again to chain down slash > up slash > thrust | J or left mouse | X |
-| Up slash | W / Up + J | Stick up + X |
-| Air slash / down-air pogo (bounce off what you hit) | J / S + J in the air | X / Down + X |
+| Jump (hold for higher) | Space or K | Cross / A |
+| Drop through a platform | S + Jump | Down + Cross / A |
+| Light slash: press again to chain down slash > up slash > thrust | J or left mouse | Square / X |
+| Up slash | W / Up + J | Up + Square / X |
+| Air slash / down-air pogo (bounce off what you hit) | J / S + J in the air | Square / Down + Square (X) |
 | Wall slide / wall jump | Hold toward a wall while falling, then Jump | same |
-| Heavy attack | I or right mouse | Y |
-| Dash (passes through enemies, even bosses) | L or Shift | B or RB |
-| Soul Release | E or O | LB |
+| Heavy attack | I or right mouse | Triangle / Y |
+| Dash (passes through enemies, even bosses) | L or Shift | Circle, R1 or R2 (B, RB, RT) |
+| Soul Release | E or O | L1 or L2 (LB, LT) |
+| Pause (resume, restart, choose map, quit) | P | Options / Menu |
+| Menus | W/S, A/D, Enter | Stick or D-pad, Cross / A picks, Circle / B goes back |
 | Show hitboxes | F1 | |
 | Restart | R | |
 | Fullscreen | F11 or Alt+Enter | |
+
+PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). Change their buttons in `Content/data/controls.json`. On-screen hints switch to the controller button names when you use one. `--pad-test --offscreen` checks every button with a pretend controller (`pad_test.txt`).
 
 **Touching enemies hurts** (Hollow Knight style): bumping into any enemy costs `contactDamage` hearts (1 for all of them now, set per enemy in `enemies.json`). Their real attacks can hit harder (Husk Brute slam 2, Husk Elder slam 3). Dashing through enemies is safe, and so is the short blink after a hit.
 

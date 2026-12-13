@@ -1,4 +1,5 @@
 using System;
+using SoulRelease.Data;
 using Stride.Input;
 
 namespace SoulRelease.Game
@@ -6,10 +7,14 @@ namespace SoulRelease.Game
     /// <summary>
     /// Turns keys, mouse and gamepad into game actions, once per frame.
     /// Gameplay code reads these actions, never raw keys, so rebinding stays in one place.
+    /// Controller buttons come from Content/data/controls.json (see PadInput).
     /// </summary>
     public sealed class GameInput
     {
         private readonly InputManager input;
+        public readonly PadInput Pad;
+        /// <summary>The player last used the controller, so on-screen hints name its buttons.</summary>
+        public bool UsingPad { get; private set; }
 
         public float MoveX { get; private set; }
         public bool DownHeld { get; private set; }
@@ -35,8 +40,16 @@ namespace SoulRelease.Game
         public bool FullscreenTogglePressed { get; private set; }
         public bool RestartPressed { get; private set; }
         public bool QuitPressed { get; private set; }
+        public bool PausePressed { get; private set; }
+        /// <summary>Controller confirm / back only (the keyboard has its own keys for these screens).</summary>
+        public bool PadConfirmPressed { get; private set; }
+        public bool PadBackPressed { get; private set; }
 
-        public GameInput(InputManager input) => this.input = input;
+        public GameInput(InputManager input)
+        {
+            this.input = input;
+            Pad = new PadInput(input, GameData.Load<ControlsData>("data/controls.json").Gamepad);
+        }
 
         public void Update()
         {
@@ -53,23 +66,19 @@ namespace SoulRelease.Game
             bool dash = Pressed(Keys.L) || Pressed(Keys.LeftShift) || Pressed(Keys.RightShift);
             bool soul = Pressed(Keys.E) || Pressed(Keys.O);
 
-            var pad = input.DefaultGamePad;
-            if (pad != null)
-            {
-                var state = pad.State;
-                if (MathF.Abs(state.LeftThumb.X) > 0.3f) x = MathF.Sign(state.LeftThumb.X);
-                if (state.LeftThumb.Y < -0.5f) down = true;
-                if (state.LeftThumb.Y > 0.5f || (state.Buttons & GamePadButton.PadUp) != 0) up = true;
-                if ((state.Buttons & GamePadButton.PadLeft) != 0) x = -1f;
-                if ((state.Buttons & GamePadButton.PadRight) != 0) x = 1f;
-                if ((state.Buttons & GamePadButton.PadDown) != 0) down = true;
-                jumpPressed |= pad.IsButtonPressed(GamePadButton.A);
-                jumpHeld |= pad.IsButtonDown(GamePadButton.A);
-                light |= pad.IsButtonPressed(GamePadButton.X);
-                heavy |= pad.IsButtonPressed(GamePadButton.Y);
-                dash |= pad.IsButtonPressed(GamePadButton.B) || pad.IsButtonPressed(GamePadButton.RightShoulder);
-                soul |= pad.IsButtonPressed(GamePadButton.LeftShoulder);
-            }
+            Pad.Update();
+            var map = Pad.Map;
+            if (Pad.MoveX != 0f) x = Pad.MoveX;
+            down |= Pad.DownHeld;
+            up |= Pad.UpHeld;
+            jumpPressed |= Pad.Pressed(map.Jump);
+            jumpHeld |= Pad.Down(map.Jump);
+            light |= Pad.Pressed(map.LightAttack);
+            heavy |= Pad.Pressed(map.HeavyAttack);
+            dash |= Pad.Pressed(map.Dash);
+            soul |= Pad.Pressed(map.Soul);
+            if (Pad.Active) UsingPad = true;
+            else if (input.PressedKeys.Count > 0 || !Pad.Connected) UsingPad = false;
 
             MoveX = x;
             DownHeld = down;
@@ -87,14 +96,14 @@ namespace SoulRelease.Game
             MenuDownPressed = Pressed(Keys.S) || Pressed(Keys.Down);
             ConfirmPressed = Pressed(Keys.Enter) || Pressed(Keys.Space) || Pressed(Keys.J) || Pressed(Keys.E);
             NumberPressed = Pressed(Keys.D1) || Pressed(Keys.NumPad1) ? 1 : Pressed(Keys.D2) || Pressed(Keys.NumPad2) ? 2 : Pressed(Keys.D3) || Pressed(Keys.NumPad3) ? 3 : 0;
-            if (pad != null)
-            {
-                MenuLeftPressed |= pad.IsButtonPressed(GamePadButton.PadLeft);
-                MenuRightPressed |= pad.IsButtonPressed(GamePadButton.PadRight);
-                MenuUpPressed |= pad.IsButtonPressed(GamePadButton.PadUp);
-                MenuDownPressed |= pad.IsButtonPressed(GamePadButton.PadDown);
-                ConfirmPressed |= pad.IsButtonPressed(GamePadButton.A);
-            }
+            PadConfirmPressed = Pad.Pressed(map.Confirm);
+            PadBackPressed = Pad.Pressed(map.Back);
+            MenuLeftPressed |= Pad.LeftPressed;
+            MenuRightPressed |= Pad.RightPressed;
+            MenuUpPressed |= Pad.UpPressed;
+            MenuDownPressed |= Pad.DownPressed;
+            ConfirmPressed |= PadConfirmPressed;
+            PausePressed = Pressed(Keys.P) || Pad.Pressed(map.Pause);
 
             DebugTogglePressed = Pressed(Keys.F1);
             FullscreenTogglePressed = Pressed(Keys.F11) || (Down(Keys.LeftAlt) && Pressed(Keys.Enter));

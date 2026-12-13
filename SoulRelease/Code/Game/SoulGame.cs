@@ -12,6 +12,7 @@ using SoulRelease.Upgrades;
 using Stride.Core.Mathematics;
 using Stride.Games;
 using Stride.Graphics;
+using Stride.Input;
 
 namespace SoulRelease.Game
 {
@@ -19,7 +20,7 @@ namespace SoulRelease.Game
     /// Entry point of the game: loads data and art, runs the update loop and draws everything.
     /// Kept thin on purpose; real logic lives in the Player, Enemies, Combat ... folders.
     /// </summary>
-    public sealed class SoulGame : Stride.Engine.Game
+    public sealed partial class SoulGame : Stride.Engine.Game
     {
         private readonly string[] args;
 
@@ -51,13 +52,19 @@ namespace SoulRelease.Game
         private int kills;
         private float deathTimer;
 
+        private bool paused;
+        private int pauseChoice;
+        private static readonly string[] PauseItems = { "RESUME", "RESTART", "CHOOSE MAP", "QUIT GAME" };
+
         private AutoPlay autoPlay;
         private MoveTest moveTest;
+        private PadTest padTest;
         private int contactHits; // for the autoplay report
 
         public SoulGame(string[] args)
         {
             this.args = args ?? Array.Empty<string>();
+            GamePadLayouts.AddLayout(new DualSenseLayout()); // PS5 pad: before the engine looks for controllers
             GraphicsDeviceManager.PreferredBackBufferWidth = 1280;
             GraphicsDeviceManager.PreferredBackBufferHeight = 720;
             GraphicsDeviceManager.PreferredColorSpace = ColorSpace.Gamma; // pixel art colours as painted
@@ -77,6 +84,7 @@ namespace SoulRelease.Game
             Window.Title = "Soul Release";
             Window.AllowUserResizing = true;
             IsMouseVisible = true;
+            if (args.Contains("--offscreen")) Window.Position = new Int2(-6000, -6000); // tests that stay out of the way
 
             GameData.Init();
             input = new GameInput(Input);
@@ -90,6 +98,7 @@ namespace SoulRelease.Game
             inMenu = !testRun;
 
             if (args.Contains("--autoplay")) autoPlay = new AutoPlay(this);
+            if (args.Contains("--pad-test")) padTest = new PadTest(this);
             int wi = Array.IndexOf(args, "--wave");
             if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int sw)) startWave = Math.Max(1, sw);
             StartRun();
@@ -196,6 +205,7 @@ namespace SoulRelease.Game
         protected override void Update(GameTime gameTime)
         {
             base.Update(gameTime);
+            padTest?.Step((float)gameTime.Elapsed.TotalSeconds);
             input.Update();
             autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
             moveTest?.Apply(input, (float)gameTime.Elapsed.TotalSeconds);
@@ -210,8 +220,15 @@ namespace SoulRelease.Game
             {
                 // Esc: back to the map menu (quits from a test run)
                 if (autoPlay != null || moveTest != null) { Exit(); return; }
-                inMenu = true; menuTime = 0f; GameClock.Paused = false;
+                ToMapMenu();
                 return;
+            }
+            if (UpdatePause()) return;
+            if (!player.Alive && deathTimer > 1.4f)
+            {
+                // Dead: confirm rises again, back goes to the map menu (the keyboard uses R and Esc)
+                if (input.PadConfirmPressed) { StartRun(); return; }
+                if (input.PadBackPressed) { ToMapMenu(); return; }
             }
             if (input.DebugTogglePressed) debugDraw = !debugDraw;
             if (input.RestartPressed) StartRun();
@@ -261,6 +278,7 @@ namespace SoulRelease.Game
             player.Soul?.Draw(renderer);
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
+            DrawPause();
             renderer.EndCanvas();
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
@@ -292,6 +310,52 @@ namespace SoulRelease.Game
             return m;
         }
 
+        private void ToMapMenu()
+        {
+            paused = false; inMenu = true; menuTime = 0f; GameClock.Paused = false;
+        }
+
+        /// <summary>Pause screen (Options on the pad, P on the keyboard). True while it is open.</summary>
+        private bool UpdatePause()
+        {
+            if (!paused)
+            {
+                // Also pause when the controller being played with disconnects
+                bool lost = input.Pad.JustLost && autoPlay == null && moveTest == null;
+                if (!player.Alive || !(input.PausePressed || lost)) return false;
+                paused = true; pauseChoice = 0;
+                return true;
+            }
+            int n = PauseItems.Length;
+            if (input.MenuUpPressed) pauseChoice = (pauseChoice + n - 1) % n;
+            if (input.MenuDownPressed) pauseChoice = (pauseChoice + 1) % n;
+            if (input.PausePressed || input.PadBackPressed) { paused = false; return true; }
+            if (input.ConfirmPressed)
+            {
+                paused = false;
+                if (pauseChoice == 1) StartRun();
+                else if (pauseChoice == 2) ToMapMenu();
+                else if (pauseChoice == 3) Exit();
+            }
+            return true;
+        }
+
+        private void DrawPause()
+        {
+            if (!paused) return;
+            var gold = new Color(214, 180, 110);
+            var dim = new Color(150, 136, 120);
+            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 160));
+            Centered("PAUSED", 90, gold, 5);
+            for (int i = 0; i < PauseItems.Length; i++)
+                Centered(i == pauseChoice ? $"> {PauseItems[i]} <" : PauseItems[i], 150 + i * 24, i == pauseChoice ? gold : dim, 3);
+            var p = input.Pad;
+            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   P RESUME", 262, dim, 1);
+        }
+
+        private void Centered(string text, float y, Color color, int size) =>
+            renderer.Text(text, (PixelRenderer.Width - PixelRenderer.TextWidth(text, size)) / 2, y, color, size);
+
         private void UpdateMenu(float dt)
         {
             menuTime += dt;
@@ -300,7 +364,7 @@ namespace SoulRelease.Game
             if (input.MenuDownPressed || input.MenuRightPressed) { mapIndex = (mapIndex + 1) % n; menuTime = Math.Min(menuTime, 0.3f); }
             if (input.NumberPressed >= 1 && input.NumberPressed <= n) mapIndex = input.NumberPressed - 1;
             if (input.QuitPressed) { Exit(); return; }
-            if (input.ConfirmPressed || input.NumberPressed >= 1 && input.NumberPressed <= n)
+            if (input.ConfirmPressed || input.PausePressed || input.NumberPressed >= 1 && input.NumberPressed <= n)
             {
                 inMenu = false;
                 StartRun();
@@ -348,7 +412,8 @@ namespace SoulRelease.Game
             string sub = (data.Subtitle ?? "").ToUpperInvariant();
             renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, y + 8, new Color(200, 180, 150), 2);
 
-            const string hint = "W/S OR A/D CHOOSE   -   ENTER, SPACE OR J TO START   -   ESC QUIT";
+            string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   {input.Pad.Label(input.Pad.Map.Confirm)} TO START"
+                : "W/S OR A/D CHOOSE   -   ENTER, SPACE OR J TO START   -   ESC QUIT";
             renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint, 1)) / 2, PixelRenderer.Height - 24, dim, 1);
         }
 
@@ -425,7 +490,7 @@ namespace SoulRelease.Game
                 if (have > 0) renderer.Text($"OWNED X{have}", x + (w - PixelRenderer.TextWidth($"OWNED X{have}")) / 2, y + h - 12 + lift, new Color(120, 110, 100));
             }
 
-            const string hint = "A/D CHOOSE   -   SPACE/ENTER TAKE   -   OR PRESS 1 2 3";
+            string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   {input.Pad.Label(input.Pad.Map.Confirm)} TAKE" : "A/D CHOOSE   -   SPACE/ENTER TAKE   -   OR PRESS 1 2 3";
             renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint)) / 2, y + h + 18, new Color(140, 125, 115));
         }
 
@@ -478,7 +543,11 @@ namespace SoulRelease.Game
                 renderer.Text(small, (PixelRenderer.Width - PixelRenderer.TextWidth(small, 2)) / 2, 150, new Color(170, 150, 140), 2);
             }
 
-            renderer.Text("A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  F1 HITBOXES  R RESTART",
+            var pad = input.Pad;
+            string keys = input.UsingPad
+                ? $"STICK MOVE  {pad.Label(pad.Map.Jump)} JUMP  {pad.Label(pad.Map.LightAttack)} SLASH (+UP, +DOWN IN AIR)  {pad.Label(pad.Map.HeavyAttack)} HEAVY  {pad.Label(pad.Map.Dash)} DASH  {pad.Label(pad.Map.Soul)} SOUL  {pad.Label(pad.Map.Pause)} PAUSE"
+                : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P PAUSE  R RESTART";
+            renderer.Text(keys,
                 22, PixelRenderer.Height - 7, new Color(110, 100, 100));
 
             DrawUpgradeChoice();
@@ -491,7 +560,7 @@ namespace SoulRelease.Game
                 {
                     const string died = "YOU DIED";
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
-                    string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   PRESS R TO RISE AGAIN   -   ESC MENU";
+                    string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   {(input.UsingPad ? $"{input.Pad.Label(input.Pad.Map.Confirm)} TO RISE AGAIN   -   {input.Pad.Label(input.Pad.Map.Back)} MENU" : "PRESS R TO RISE AGAIN   -   ESC MENU")}";
                     renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
                     if (upgrades.Taken.Count > 0)
                     {
@@ -525,7 +594,7 @@ namespace SoulRelease.Game
                     : new Color(50, 42, 40);
                 renderer.FillRect(x + col, y + row, 1, 1, color);
             }
-            string label = ready ? "E  SOUL READY" : soul.Current == SoulOrb.State.Held ? $"{MathF.Ceiling(soul.CooldownLeft)}" : "SOUL AWAY";
+            string label = ready ? $"{(input.UsingPad ? input.Pad.Label(input.Pad.Map.Soul) : "E")}  SOUL READY" : soul.Current == SoulOrb.State.Held ? $"{MathF.Ceiling(soul.CooldownLeft)}" : "SOUL AWAY";
             renderer.Text(label, x + 11, y + 2, ready ? new Color(230, 190, 110) : new Color(130, 115, 100));
         }
 

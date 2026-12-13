@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using SoulRelease.Player;
+using Stride.Input;
+
+namespace SoulRelease.Game
+{
+    public sealed partial class SoulGame
+    {
+        /// <summary>
+        /// --pad-test: plays with a pretend PS5 controller, fed the raw signals the real one sends
+        /// (menu, every action, pause), and writes pad_test.txt.
+        /// Add --offscreen to keep the window out of the way. Also lists the real controllers it sees.
+        /// </summary>
+        private sealed class PadTest
+        {
+            private readonly SoulGame game;
+            private readonly FakePad pad;
+            private readonly StringBuilder log = new();
+            private readonly IEnumerator<float> script;
+            private float wait;
+            private int failed;
+
+            public PadTest(SoulGame game)
+            {
+                this.game = game;
+                var source = new FakeSource();
+                pad = source.Pad = new FakePad(game.Input, new FakeDualSense(source));
+                game.Input.Sources.Add(source);
+                script = Run().GetEnumerator();
+            }
+
+            public void Step(float dt)
+            {
+                wait -= MathF.Min(dt, 1f / 30f); // a slow frame (saving a picture) must not skip ahead
+                if (wait > 0f) return;
+                if (script.MoveNext()) { wait = script.Current; return; }
+                log.AppendLine(failed == 0 ? "ALL PASSED" : $"{failed} FAILED");
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "pad_test.txt"), log.ToString());
+                game.Exit();
+            }
+
+            private void Check(string what, bool ok)
+            {
+                if (!ok) failed++;
+                log.AppendLine($"{(ok ? "ok  " : "FAIL")} {what}");
+            }
+
+            private void Shot(string name) => game.renderer.SaveTexture(game.GraphicsDevice.Presenter.BackBuffer, Path.Combine(AppContext.BaseDirectory, name));
+            private void Set(GamePadButton b, bool down) => pad.Raw.Set(b, down);
+            private void Stick(float x, float y) { pad.Raw.Axis(0, x); pad.Raw.Axis(1, -y); } // the pad reports down as positive
+
+            private IEnumerable<float> Run()
+            {
+                const float Tap = 0.06f, Settle = 1.0f;
+                yield return 1f;
+                foreach (var g in game.Input.GamePads.Where(g => g != pad)) log.AppendLine($"real controller: {g.Name} {g.ProductId}");
+                foreach (var g in game.Input.GameControllers) log.AppendLine($"not understood: {g.Name} {g.ProductId}");
+
+                Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap;
+                Check("menu: d-pad down moves to map 2", game.mapIndex == 1);
+                Stick(0, 1); yield return 0.4f;
+                Check("menu: stick up moves once, not every frame", game.mapIndex == 0);
+                Shot("pad_menu.png");
+                Stick(0, 0); yield return Tap;
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return 0.3f;
+                Check("menu: confirm starts the fight", !game.inMenu);
+
+                var p = game.player;
+                float x = p.Body.Feet.X;
+                Stick(1, 0); yield return 0.4f;
+                Check("stick right runs right", p.Body.Feet.X > x + 20f);
+                Stick(0, 0); Set(GamePadButton.PadLeft, true); x = p.Body.Feet.X; yield return 0.4f;
+                Check("d-pad left runs left", p.Body.Feet.X < x - 20f);
+                Set(GamePadButton.PadLeft, false); yield return 0.3f;
+
+                Set(GamePadButton.A, true); yield return 0.1f;
+                Check("A / cross jumps", !p.Body.Grounded && p.Body.Velocity.Y < 0f);
+                Stick(0, -1); Set(GamePadButton.X, true); yield return Tap;
+                Check("down + X in the air does the down slash", p.Current == PlayerController.State.Attack && p.Attack?.Data.Id.Contains("down", StringComparison.OrdinalIgnoreCase) == true);
+                Set(GamePadButton.A, false); Set(GamePadButton.X, false); Stick(0, 0); yield return Settle;
+
+                Set(GamePadButton.X, true); yield return Tap;
+                Check("X / square slashes", p.Current == PlayerController.State.Attack);
+                Set(GamePadButton.X, false); yield return Settle;
+                Stick(0, 1); Set(GamePadButton.X, true); yield return Tap;
+                Check("up + X slashes upward", p.Current == PlayerController.State.Attack && p.Attack?.Data.Id.Contains("up", StringComparison.OrdinalIgnoreCase) == true);
+                Set(GamePadButton.X, false); Stick(0, 0); yield return Settle;
+                Set(GamePadButton.Y, true); yield return Tap;
+                Check("Y / triangle does the heavy attack", p.Current == PlayerController.State.Attack && p.Attack?.Data.Id.Contains("heavy", StringComparison.OrdinalIgnoreCase) == true);
+                Set(GamePadButton.Y, false); yield return 1.3f;
+                Set(GamePadButton.B, true); yield return Tap;
+                Check("B / circle dashes", p.Current == PlayerController.State.Dash);
+                Set(GamePadButton.B, false); yield return Settle;
+                pad.Raw.Axis(4, 1f); yield return Tap;
+                Check("right trigger dashes", p.Current == PlayerController.State.Dash);
+                pad.Raw.Axis(4, -1f); yield return Settle;
+                Shot("pad_hud.png");
+
+                Set(GamePadButton.Start, true); yield return Tap; Set(GamePadButton.Start, false); yield return Tap;
+                Check("options pauses", game.paused);
+                float t0 = GameClock.Time; yield return 0.3f;
+                Check("the fight stands still while paused", GameClock.Time == t0);
+                Shot("pad_pause.png");
+                Set(GamePadButton.A, true); yield return Tap;
+                Check("confirm on RESUME resumes", !game.paused);
+                Check($"resuming does not also jump (state {p.Current}, vy {p.Body.Velocity.Y:0})", p.Body.Grounded || p.Current == PlayerController.State.Hurt); // an enemy may bump him
+                Set(GamePadButton.A, false); yield return 0.2f;
+
+                Set(GamePadButton.LeftShoulder, true); yield return Tap;
+                Check("L1 releases the soul", p.Current == PlayerController.State.SoulCast);
+                Set(GamePadButton.LeftShoulder, false); yield return Settle;
+
+                Set(GamePadButton.Start, true); yield return Tap; Set(GamePadButton.Start, false); yield return Tap;
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
+                Check("pause > CHOOSE MAP goes back to the menu", game.inMenu && !game.paused);
+            }
+        }
+
+        private sealed class FakeSource : InputSourceBase
+        {
+            public FakePad Pad;
+            public override void Initialize(InputManager inputManager) => RegisterDevice(Pad);
+        }
+
+        /// <summary>Sends what a DualSense sends over USB: button numbers, axes and the d-pad hat.</summary>
+        private sealed class FakeDualSense : GameControllerDeviceBase
+        {
+            private static readonly GamePadButton[] Order =
+            {
+                GamePadButton.X, GamePadButton.A, GamePadButton.B, GamePadButton.Y, // square, cross, circle, triangle
+                GamePadButton.LeftShoulder, GamePadButton.RightShoulder, GamePadButton.None, GamePadButton.None, GamePadButton.Back, GamePadButton.Start,
+            };
+            public FakeDualSense(IInputSource source)
+            {
+                Source = source;
+                ButtonInfos = Enumerable.Range(0, 15).Select(_ => new GameControllerButtonInfo()).ToList();
+                AxisInfos = Enumerable.Range(0, 6).Select(_ => new GameControllerAxisInfo()).ToList();
+                DirectionInfos = new List<GameControllerDirectionInfo> { new() };
+                InitializeButtonStates();
+                Axis(3, -1f); Axis(4, -1f); // triggers at rest
+            }
+            public override string Name => "Pretend DualSense";
+            public override Guid Id { get; } = Guid.NewGuid();
+            public override Guid ProductId { get; } = new("0ce6054c-0000-0000-0000-504944564944");
+            public override IInputSource Source { get; }
+            public override IReadOnlyList<GameControllerButtonInfo> ButtonInfos { get; }
+            public override IReadOnlyList<GameControllerAxisInfo> AxisInfos { get; }
+            public override IReadOnlyList<GameControllerDirectionInfo> DirectionInfos { get; }
+            public void Axis(int index, float value) => HandleAxis(index, value);
+            public void Set(GamePadButton b, bool down)
+            {
+                if (b == GamePadButton.PadDown) HandleDirection(0, down ? Direction.Down : Direction.None);
+                else if (b == GamePadButton.PadLeft) HandleDirection(0, down ? Direction.Left : Direction.None);
+                else HandleButton(Array.IndexOf(Order, b), down);
+            }
+        }
+
+        private sealed class FakePad : GamePadFromLayout
+        {
+            public readonly FakeDualSense Raw;
+            public FakePad(InputManager input, FakeDualSense raw) : base(input, raw, GamePadLayouts.FindLayout(raw.Source, raw)) => Raw = raw;
+            public override string Name => Raw.Name;
+            public override Guid Id => Raw.Id;
+            public override Guid ProductId => Raw.ProductId;
+            public override IInputSource Source => Raw.Source;
+            public override void SetVibration(float smallLeft, float smallRight, float largeLeft, float largeRight) { }
+        }
+    }
+}

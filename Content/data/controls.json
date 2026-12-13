@@ -1,0 +1,22 @@
+// Controller layout. Change a button here, save, rebuild or restart: no code needed.
+// Each action takes one or more buttons. PlayStation and Xbox names both work on either pad:
+//   cross = a     circle = b     square = x     triangle = y
+//   l1 = lb       r1 = rb        l2 = lt        r2 = rt
+//   options = start   create = back   l3, r3 (press the sticks)   up, down, left, right (d-pad)
+// Moving and aiming always use the left stick and the d-pad.
+{
+  "gamepad": {
+    "jump":        ["cross"],
+    "lightAttack": ["square"],
+    "heavyAttack": ["triangle"],
+    "dash":        ["circle", "r1", "r2"],
+    "soul":        ["l1", "l2"],
+    "pause":       ["options"],
+    "confirm":     ["cross"],
+    "back":        ["circle"],
+
+    "moveDeadZone": 0.3,       // how far the stick must lean before you run (0-1)
+    "aimDeadZone": 0.5,        // how far up or down it must lean to aim, drop through a ledge, or move in menus
+    "triggerThreshold": 0.4    // how far a trigger must be squeezed to count as pressed
+  }
+}
