@@ -114,7 +114,7 @@ namespace SoulRelease.Game
             map = TileMap.Load(GameData.PathOf(mapData.Level));
             arenaArt = ArtFor(mapData);
 
-            // --skin duelist / --skin knight tries another look without editing player.json
+            // --skin <name> tries another look without editing player.json
             int si = Array.IndexOf(args, "--skin");
             var skin = si >= 0 && si + 1 < args.Length ? args[si + 1] : null;
             var playerData = GameData.LoadWithSkin<PlayerData>("data/player.json", skin);

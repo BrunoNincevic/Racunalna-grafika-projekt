@@ -1,4 +1,4 @@
-﻿# Text files: normalise line endings
+# Text files: normalise line endings
 * text=auto
 *.cs text eol=crlf
 *.json text

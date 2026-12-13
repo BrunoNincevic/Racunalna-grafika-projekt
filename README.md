@@ -48,13 +48,13 @@ The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a figh
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
 | `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path |
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, placeholder arena art |
-| `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes. `skins/`: the hero's looks (`knight`, `duelist`) |
+| `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes. `skins/`: the hero's looks (`duelist`) |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
-| `Content/sprites` | PixelLab frames (one folder per animation) . `knight/` (CraftPix strips) is not in this repo because its license forbids sharing the raw files; `--skin knight` needs the free pack downloaded from craftpix.net |
+| `Content/sprites` | PixelLab frames (one folder per animation) |
 
 ## Swapping in new sprites
 
-**The hero** wears a skin: `"skin": "knight"` in `player.json` loads `Content/data/skins/knight.json`, which holds everything that depends on the art (sprites, body box, attack frames and hitboxes, soul cast frame). Change that one word to `duelist` to go back, or try one without editing anything: `SoulRelease.exe --skin duelist`. A new hero look = new sprites under `Content/sprites/` + a new skin file. Animations can be a folder of frames or a strip/sheet (`sheet`, `frameSize`, and `frames: [first, last]` to use part of a strip).
+**The hero** wears a skin: `"skin": "duelist"` in `player.json` loads `Content/data/skins/duelist.json`, which holds everything that depends on the art (sprites, body box, attack frames and hitboxes, soul cast frame). Change that one word to switch looks, or try one without editing anything: `SoulRelease.exe --skin <name>`. A new hero look = new sprites under `Content/sprites/` + a new skin file. Animations can be a folder of frames or a strip/sheet (`sheet`, `frameSize`, and `frames: [first, last]` to use part of a strip).
 
 **Other characters:** art and gameplay are separate. To replace a character's sprites, put the new frame folders under `Content/sprites/<character>/` and edit only the `sprites` block in its JSON (folder names, fps, and `pivot` = the feet point inside a frame). Collision boxes (`body`, `hitbox`) are their own rectangles and don't change with the art. Attack `activeFrames` may need a nudge if the new swing hits on a different frame.
 

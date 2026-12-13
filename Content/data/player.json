@@ -2,7 +2,7 @@
 // Distances are in game pixels (the 640x360 canvas), speeds in pixels per second.
 {
   // LOOK. Which skin (data/skins/<name>.json) to wear: it holds the sprites, the body box that fits
-  // them and the attack frames/hitboxes. "knight" or "duelist". Try one with: SoulRelease.exe --skin duelist
+  // them and the attack frames/hitboxes. Try another with: SoulRelease.exe --skin <name>
   "skin": "duelist",
 
   "maxHealth": 5,

@@ -58,7 +58,7 @@ namespace SoulRelease.Data
 
         /// <summary>
         /// Loads a character file whose art lives in a separate "skin" file: if the file has
-        /// "skin": "knight", data/skins/knight.json is laid over it (skin values win), then the result
+        /// "skin": "duelist", data/skins/duelist.json is laid over it (skin values win), then the result
         /// is read as T. Swapping a character's look is then one line.
         /// </summary>
         public static T LoadWithSkin<T>(string relative, string skinOverride = null)
