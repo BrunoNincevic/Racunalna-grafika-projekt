@@ -6,7 +6,7 @@ using SoulRelease.Upgrades;
 
 namespace SoulRelease.Presentation
 {
-    /// <summary>The pick-1-of-3 boon screen, painted in code. Three designs to choose from: relic, lantern, window.</summary>
+    /// <summary>The pick-1-of-3 boon screen: stained glass windows, painted in code. The chosen one lights up and shines on its words.</summary>
     public sealed class BoonScreen : IDisposable
     {
         private const int W = PixelRenderer.Width, H = PixelRenderer.Height;
@@ -17,160 +17,71 @@ namespace SoulRelease.Presentation
 
         public BoonScreen(GraphicsDevice device) => this.device = device;
 
-        public void Draw(PixelRenderer r, string style, IReadOnlyList<UpgradeData> offer, int selected, float time, Func<string, int> owned, string hint)
+        private readonly float[] lit = new float[8]; // 0 dark .. 1 glowing, per window
+
+        /// <summary>Call when a new offer opens.</summary>
+        public void Open() => Array.Clear(lit);
+
+        /// <param name="time">Seconds since the offer opened (the windows rise in during the first half second).</param>
+        /// <param name="taking">-1 while choosing; 0..1 while the picked window flares up and the rest go out.</param>
+        public void Draw(PixelRenderer r, IReadOnlyList<UpgradeData> offer, int selected, float time, float dt, float taking, Func<string, int> owned, string hint)
         {
-            r.FillRect(0, 0, W, H, new Color(0, 0, 0, 165));
+            float open = Math.Clamp(time / 0.35f, 0f, 1f), t = Math.Max(0f, taking);
+            r.FillRect(0, 0, W, H, new Color((byte)0, (byte)0, (byte)0, (byte)(165 * open * (1f - t * 0.6f))));
             // a dark vignette, so the eye goes to the middle
-            r.Draw(Get("vignette", W, H, (x, y) => { float dx = (x - W / 2f) / (W / 2f), dy = (y - H / 2f) / (H / 2f); return Veil(new Color(4, 3, 8), Step((dx * dx + dy * dy - 0.35f) * 0.7f, 10)); }), 0, 0, Color.White);
-            if (style == "lantern") Lanterns(r, offer, selected, time, owned);
-            else if (style == "window") Windows(r, offer, selected, time, owned);
-            else Relics(r, offer, selected, time, owned);
-            Centre(r, hint, W / 2f, H - 18, Dim, 1);
+            r.Draw(Get("vignette", W, H, (x, y) => { float dx = (x - W / 2f) / (W / 2f), dy = (y - H / 2f) / (H / 2f); return Veil(new Color(4, 3, 8), Step((dx * dx + dy * dy - 0.35f) * 0.7f, 10)); }), 0, 0, Fade(open * (1f - t)));
+            for (int i = 0; i < offer.Count; i++) lit[i] += ((i == selected ? 1f : 0f) - lit[i]) * (1f - MathF.Exp(-dt * 12f));
+            if (taking < 0f) Title(r, "CHOOSE A BOON", 14, 2);
+            Windows(r, offer, selected, time, taking, owned);
+            if (taking < 0f) Centre(r, hint, W / 2f, H - 18, Dim, 1);
         }
 
-        // ------------------------------------------------------------------ 1: relic cards
+        // ------------------------------------------------------------------ the windows
 
-        private void Relics(PixelRenderer r, IReadOnlyList<UpgradeData> offer, int selected, float time, Func<string, int> owned)
+        private void Windows(PixelRenderer r, IReadOnlyList<UpgradeData> offer, int selected, float time, float taking, Func<string, int> owned)
         {
-            Title(r, "CHOOSE A BOON", 30);
-            const int w = 152, h = 206, gap = 20;
-            float x0 = (W - (offer.Count * w + (offer.Count - 1) * gap)) / 2f;
-            for (int i = 0; i < offer.Count; i++)
-            {
-                var u = offer[i]; bool sel = i == selected, rare = u.Rarity == "rare";
-                float x = x0 + i * (w + gap), y = 76 - (sel ? 6 : 0), cx = x + w / 2f;
-                if (sel) Glow(r, cx, y + h / 2f, 170, new Color(255, 176, 84), 0.42f + 0.06f * MathF.Sin(time * 3f));
-                r.Draw(Get($"card{sel}{rare}", w, h, (px, py) => RelicCard(px, py, w, h, sel, rare)), x, y, Color.White);
-                Glow(r, cx, y + 50, 46, rare ? new Color(160, 110, 220) : new Color(255, 170, 80), sel ? 0.75f : 0.3f);
-                Icon(r, u.Id, cx - 24, y + 26 + (sel ? MathF.Round(MathF.Sin(time * 2.4f) * 2f) : 0), 3, sel ? 1f : 0.72f);
-                float ty = y + 98;
-                foreach (var line in PixelRenderer.Wrap(u.Name, 17)) { Centre(r, line, cx, ty, sel ? GoldLight : rare ? Rare : Gold, 2); ty += 13; }
-                r.Draw(Get("divider", 110, 7, (px, py) => Divider(px, py, 110)), cx - 55, y + 127, Color.White);
-                ty = y + 140;
-                foreach (var line in PixelRenderer.Wrap(u.Description, 17)) { Centre(r, line, cx, ty, sel ? Bone : Dim, 2); ty += 12; }
-                int have = owned(u.Id);
-                for (int k = 0; k < have; k++) Gem(r, cx - (have - 1) * 5 + k * 10, y + h - 7);
-                if (sel) Embers(r, x, y + h - 10, w, time, new Color(255, 190, 96));
-            }
-        }
-
-        private static Color RelicCard(int x, int y, int w, int h, bool sel, bool rare)
-        {
-            // corners bitten out by a circle
-            float qx = MathF.Min(x, w - 1 - x), qy = MathF.Min(y, h - 1 - y), c = MathF.Sqrt(qx * qx + qy * qy), edge = MathF.Min(MathF.Min(qx, qy), c - 9f);
-            if (edge < 0f) return Color.Transparent;
-            var light = sel ? GoldLight : rare ? new Color(176, 140, 200) : new Color(168, 132, 80);
-            var mid = sel ? Gold : rare ? new Color(120, 88, 150) : new Color(118, 88, 54);
-            bool lit = x + y < (w + h) / 2;
-            if (edge < 1f) return new Color(10, 7, 10);
-            if (edge < 2f) return lit ? light : mid;
-            if (edge < 3f) return lit ? mid : Mul(mid, 0.6f);
-            if (edge < 4f) return new Color(12, 9, 12);
-            if (edge >= 6f && edge < 7f) return Mul(mid, 0.55f);
-            // niche with a round top
-            float dx = MathF.Abs(x - w / 2f + 0.5f), top = 50 - MathF.Sqrt(MathF.Max(0f, 37 * 37 - dx * dx));
-            float n = dx > 37 || y > 88 ? -MathF.Max(dx - 37, y - 88) : MathF.Min(MathF.Min(37 - dx, 88 - y), y - top);
-            if (n >= 0f && n < 1f) return mid;
-            if (n >= 1f && n < 2f) return Mul(mid, 0.5f);
-            if (n >= 2f) return Lerp(new Color(10, 8, 14), new Color(34, 24, 28), y / 90f);
-            float grain = Hash(x / 2, y / 2) * 0.12f + Hash(x, y) * 0.08f;
-            var body = Lerp(sel ? new Color(52, 36, 34) : new Color(34, 27, 32), new Color(16, 12, 18), y / (float)h + grain - 0.1f);
-            return body;
-        }
-
-        // ------------------------------------------------------------------ 2: soul lanterns
-
-        private void Lanterns(PixelRenderer r, IReadOnlyList<UpgradeData> offer, int selected, float time, Func<string, int> owned)
-        {
-            const int w = 92, h = 124; const float step = 186;
-            r.FillRect(90, 31, W - 180, 5, new Color(10, 8, 12)); r.FillRect(91, 32, W - 182, 3, new Color(62, 50, 46)); r.FillRect(91, 32, W - 182, 1, new Color(112, 88, 64)); // iron rail
-            for (int i = 0; i < offer.Count; i++)
-            {
-                var u = offer[i]; bool sel = i == selected, rare = u.Rarity == "rare";
-                float cx = W / 2f + (i - (offer.Count - 1) / 2f) * step + MathF.Round(MathF.Sin(time * 1.1f + i * 1.9f) * 1.5f), y = sel ? 80 : 68, cy = y + 66;
-                for (float c = y - 6; c > 34; c -= 8) // chain
-                {
-                    r.FillRect(cx - 2, c, 4, 6, new Color(52, 42, 40)); r.FillRect(cx - 1, c + 1, 2, 4, new Color(14, 11, 16)); r.FillRect(cx - 1, c - 2, 2, 4, new Color(92, 74, 58));
-                }
-                var flame = sel ? new Color(255, 178, 84) : rare ? new Color(150, 104, 214) : new Color(84, 130, 170);
-                Glow(r, cx, cy, sel ? 150 : 84, flame, sel ? 0.5f + 0.07f * MathF.Sin(time * 5f) * MathF.Sin(time * 3.1f) : 0.3f);
-                Glow(r, cx, cy, 44, flame, sel ? 0.9f : 0.45f);
-                Icon(r, u.Id, cx - 24, cy - 24 + MathF.Round(MathF.Sin(time * 2f + i) * 2f), 3, sel ? 1f : 0.7f);
-                r.Draw(Get($"lantern{sel}", w, h, (px, py) => Lantern(px, py, w, sel)), cx - w / 2f, y, Color.White);
-                float ty = y + h + 10;
-                foreach (var line in PixelRenderer.Wrap(u.Name, 20)) { Centre(r, line, cx, ty, sel ? GoldLight : rare ? Rare : Dim, 2); ty += 13; }
-                int have = owned(u.Id);
-                for (int k = 0; k < have; k++) Gem(r, cx - (have - 1) * 5 + k * 10, ty + 3);
-                if (sel) Embers(r, cx - 34, y + h - 6, 68, time, new Color(255, 200, 110));
-            }
-            // what the lit lantern does, on one plaque
-            const int pw = 400, ph = 56; float px0 = (W - pw) / 2f, py0 = 266;
-            r.Draw(Get("plaque", pw, ph, (x, y) => Plaque(x, y, pw, ph)), px0, py0, Color.White);
-            var lines = PixelRenderer.Wrap(offer[selected].Description, 44);
-            float ly = py0 + ph / 2f - lines.Count * 7 + 2;
-            foreach (var line in lines) { Centre(r, line, W / 2f, ly, Bone, 2); ly += 14; }
-            Title(r, "CHOOSE A BOON", 12, 2);
-        }
-
-        private static Color Lantern(int x, int y, int w, bool sel)
-        {
-            float dx = MathF.Abs(x - w / 2f + 0.5f);
-            var metal = sel ? new Color(206, 160, 86) : new Color(92, 78, 66);
-            Color M(float shade) => Mul(metal, shade * (x < w / 2 ? 1f : 0.7f));
-            if (y < 8) { float ring = MathF.Sqrt(dx * dx + (y - 4) * (y - 4)); return ring is < 4.6f and > 2.2f ? M(1f) : Color.Transparent; }
-            if (y < 26) { float half = 6 + (y - 8) * (y - 8) * 0.105f; return dx < half ? (dx > half - 2 || y == 8 ? M(1.1f) : M(0.45f + (y - 8) * 0.012f)) : Color.Transparent; } // roof
-            if (y < 31) return dx < 43 ? (y == 26 ? M(1.25f) : y == 30 ? M(0.4f) : M(0.8f)) : Color.Transparent;
-            if (y < 104)
-            {
-                if (dx < 40 && dx >= 36) return dx >= 39 ? M(0.45f) : dx < 37 ? M(0.4f) : M(0.95f); // outer bars
-                float t = (y - 31) / 73f, curve = 36 - 8 * MathF.Sin(t * MathF.PI);
-                if (dx < 36 && MathF.Abs(dx - curve) < 1.1f) return M(0.7f); // bent inner bars
-                if (dx < 36 && dx > 28 && (y < 31 + (dx - 28) || y > 104 - (dx - 28))) return M(0.6f); // corner leaves
-                if (dx < 36) return new Color(0, 0, 0, 34); // sooty glass
-                return Color.Transparent;
-            }
-            if (y < 110) return dx < 43 ? (y == 104 ? M(1.25f) : y == 109 ? M(0.4f) : M(0.8f)) : Color.Transparent;
-            { float half = 34 - (y - 110) * 2.4f; return dx < half ? (dx > half - 2.5f ? M(1f) : M(0.4f)) : Color.Transparent; } // base, down to a point
-        }
-
-        private static Color Plaque(int x, int y, int w, int h)
-        {
-            float qx = MathF.Min(x, w - 1 - x), qy = MathF.Min(y, h - 1 - y), e = MathF.Min(qy, qx + qy * 0.0f - MathF.Abs(qy - h / 2f) * 0f);
-            e = MathF.Min(qy, qx - (h / 2f - qy) * 0.35f); // slanted ends
-            if (e < 0f) return Color.Transparent;
-            if (e < 1f) return new Color(10, 7, 10);
-            if (e < 2f) return y < h / 2 ? Gold : GoldDark;
-            if (e >= 4f && e < 5f) return Mul(GoldDark, 0.7f);
-            return Lerp(new Color(34, 26, 30), new Color(18, 13, 20), y / (float)h + Hash(x / 2, y / 2) * 0.2f - 0.1f);
-        }
-
-        // ------------------------------------------------------------------ 3: cathedral windows
-
-        private void Windows(PixelRenderer r, IReadOnlyList<UpgradeData> offer, int selected, float time, Func<string, int> owned)
-        {
-            Title(r, "CHOOSE A BOON", 14, 2);
             const int w = 124, h = 184; const float step = 188;
             for (int i = 0; i < offer.Count; i++)
             {
                 var u = offer[i]; bool sel = i == selected, rare = u.Rarity == "rare";
-                float cx = W / 2f + (i - (offer.Count - 1) / 2f) * step, x = cx - w / 2f, y = 36;
-                int hue = rare ? 1 : i == 0 ? 0 : 2;
-                if (sel) Glow(r, cx, y + 92, 160, new Color(255, 178, 92), 0.45f + 0.05f * MathF.Sin(time * 2.5f));
-                r.Draw(Get($"window{sel}{hue}", w, h, (px, py) => Window(px, py, w, h, sel, hue)), x, y, Color.White);
-                Glow(r, cx, y + 92, 40, sel ? new Color(255, 206, 130) : new Color(110, 100, 120), sel ? 0.6f : 0.25f);
-                Icon(r, u.Id, cx - 24, y + 68, 3, sel ? 1f : 0.62f);
-                if (sel) // light falling through the glass onto the words
-                    r.Draw(Get("beam", 188, 130, (px, py) => { float half = 52 + py * 0.3f, d = MathF.Abs(px - 94); return d > half ? Color.Transparent : Veil(new Color(255, 190, 104), Step((1f - py / 130f) * 0.26f * MathF.Min(1f, (half - d) / 14f), 24)); }), cx - 94, y + h - 4, Color.White);
-                float ty = y + h + 10;
-                foreach (var line in PixelRenderer.Wrap(u.Name, 21)) { Centre(r, line, cx, ty, sel ? GoldLight : rare ? Rare : Dim, 2); ty += 13; }
-                r.Draw(Get("divider", 110, 7, (px, py) => Divider(px, py, 110)), cx - 55, ty + 1, sel ? Color.White : new Color(110, 110, 110, 110));
-                ty += 14;
-                foreach (var line in PixelRenderer.Wrap(u.Description, 21)) { Centre(r, line, cx, ty, sel ? Bone : new Color(98, 88, 84), 2); ty += 12; }
-                int have = owned(u.Id);
-                for (int k = 0; k < have; k++) Gem(r, cx - (have - 1) * 5 + k * 10, y + h - 10);
-                if (sel) Embers(r, x + 10, y + h, w - 20, time, new Color(255, 214, 140)); // dust in the light
+                // each window rises in a little after the one before it
+                float rise = Math.Clamp((time - i * 0.07f) / 0.3f, 0f, 1f); rise = 1f - (1f - rise) * (1f - rise);
+                float a = rise * (taking < 0f ? 1f : sel ? 1f - MathF.Max(0f, taking - 0.5f) * 2f : 1f - MathF.Min(1f, taking * 2.5f));
+                if (a <= 0.01f) continue;
+                float l = lit[i] * a, flare = sel && taking >= 0f ? MathF.Sin(MathF.Min(1f, taking * 1.2f) * MathF.PI) : 0f;
+                float cx = W / 2f + (i - (offer.Count - 1) / 2f) * step, x = cx - w / 2f, y = 36 + (1f - rise) * 14f;
+                int hue = rare ? 1 : Hue(u.Id);
+                if (l > 0.02f) Glow(r, cx, y + 92, 160, new Color(255, 178, 92), MathF.Min(1f, l * (0.45f + 0.05f * MathF.Sin(time * 2.5f)) + flare * 0.5f));
+                r.Draw(Get($"window{false}{hue}", w, h, (px, py) => Window(px, py, w, h, false, hue)), x, y, Fade(a));
+                if (l > 0.02f) r.Draw(Get($"window{true}{hue}", w, h, (px, py) => Window(px, py, w, h, true, hue)), x, y, Fade(l));
+                Glow(r, cx, y + 92, 40, Lerp(new Color(110, 100, 120), new Color(255, 206, 130), lit[i]), a * (0.25f + 0.35f * lit[i]));
+                Icon(r, u.Id, cx - 24, y + 68, 3, 0.62f + 0.38f * lit[i], a);
+                if (flare > 0f) { Glow(r, cx, y + 92, 160, new Color(255, 232, 180), flare); Glow(r, cx, y + 92, 40, new Color(255, 244, 214), flare); }
+                if (l > 0.02f) // light falling through the glass onto the words
+                    r.Draw(Get("beam", 188, 130, (px, py) => { float half = 52 + py * 0.3f, d = MathF.Abs(px - 94); return d > half ? Color.Transparent : Veil(new Color(255, 190, 104), Step((1f - py / 130f) * 0.26f * MathF.Min(1f, (half - d) / 14f), 24)); }), cx - 94, y + h - 4, Fade(l));
+                if (taking < 0f && rise > 0.6f || sel && taking >= 0f && taking < 0.6f)
+                {
+                    float ty = y + h + 10;
+                    foreach (var line in PixelRenderer.Wrap(u.Name, 21)) { Centre(r, line, cx, ty, sel ? GoldLight : rare ? Rare : Bone, 2); ty += 13; }
+                    r.Draw(Get("divider", 110, 7, (px, py) => Divider(px, py, 110)), cx - 55, ty + 1, sel ? Color.White : Fade(0.45f));
+                    ty += 14;
+                    foreach (var line in PixelRenderer.Wrap(u.Description, 21)) { Centre(r, line, cx, ty, sel ? Bone : Dim, 2); ty += 12; }
+                    int have = owned(u.Id); // a gem for each one already taken
+                    for (int k = 0; k < have; k++) Gem(r, cx - (have - 1) * 5 + k * 10, y + h - 10);
+                }
+                if (sel && a > 0.5f) Embers(r, x + 10, y + h, w - 20, time, new Color(255, 214, 140)); // dust in the light
             }
         }
+
+        /// <summary>Glass colour by what a boon is about: 0 red = blade, 2 blue = soul, 3 green = body and movement (1 violet = rare).</summary>
+        private static int Hue(string id) => id switch
+        {
+            "whetted_edge" or "executioner" or "heavy_hand" or "quick_hands" => 0,
+            "lingering_soul" or "restless_soul" or "binding_light" => 2,
+            _ => 3,
+        };
+
+        private static Color Fade(float a) { byte b = (byte)(255 * Math.Clamp(a, 0f, 1f)); return new Color(b, b, b, b); }
 
         private static Color Window(int x, int y, int w, int h, bool sel, int hue)
         {
@@ -192,6 +103,7 @@ namespace SoulRelease.Presentation
             int cell = (int)sect % 12, ringNo = d < 31 ? 0 : d < 46 ? 1 : 2 + (int)((d - 46) / 21);
             Color[] glass = hue == 1 ? new[] { new Color(126, 74, 170), new Color(86, 56, 140), new Color(176, 92, 140), new Color(206, 150, 90) }
                 : hue == 2 ? new[] { new Color(52, 96, 134), new Color(70, 130, 140), new Color(38, 66, 112), new Color(206, 160, 90) }
+                : hue == 3 ? new[] { new Color(58, 104, 58), new Color(126, 138, 62), new Color(34, 74, 62), new Color(214, 168, 88) }
                 : new[] { new Color(156, 52, 44), new Color(190, 104, 48), new Color(112, 36, 50), new Color(222, 170, 88) };
             var c = ringNo == 0 ? Lerp(new Color(40, 28, 34), new Color(16, 12, 20), d / 31f) : ringNo == 1 ? (cell % 2 == 0 ? glass[3] : glass[0]) : glass[(cell * 5 + ringNo * 3 + (int)(Hash(cell, ringNo) * 3)) % 3];
             float bright = (sel ? 1.1f : 0.36f) * (0.82f + Hash(x / 2 + cell * 9, y / 3) * 0.25f) * (ringNo == 0 ? 0.9f : 1.15f - d / 170f);
@@ -250,7 +162,7 @@ namespace SoulRelease.Presentation
             r.FillRect(cx - 1, cy - 3, 2, 6, Gold); r.FillRect(cx - 3, cy - 1, 6, 2, Gold); r.FillRect(cx - 2, cy - 2, 4, 4, Gold); r.FillRect(cx - 1, cy - 1, 1, 1, GoldLight);
         }
 
-        private void Icon(PixelRenderer r, string id, float x, float y, int size, float bright)
+        private void Icon(PixelRenderer r, string id, float x, float y, int size, float bright, float alpha)
         {
             if (!Icons.TryGetValue(id, out var rows)) rows = Icons["restless_soul"];
             var tex = Get("icon" + id, 18, 18, (px, py) =>
@@ -260,14 +172,14 @@ namespace SoulRelease.Presentation
                 if (c != '.') return Paint[c];
                 return At(px, py - 1) != '.' || At(px - 2, py - 1) != '.' || At(px - 1, py) != '.' || At(px - 1, py - 2) != '.' ? new Color(8, 5, 10) : Color.Transparent; // outline
             });
-            byte b = (byte)(255 * bright);
-            r.DrawStretched(tex, x - size, y - size, 18 * size, 18 * size, new Color(b, b, b, (byte)255));
+            byte b = (byte)(255 * bright * alpha);
+            r.DrawStretched(tex, x - size, y - size, 18 * size, 18 * size, new Color(b, b, b, (byte)(255 * alpha)));
         }
 
         private static readonly Dictionary<char, Color> Paint = new()
         {
             ['W'] = new(246, 240, 226), ['w'] = new(182, 180, 190), ['s'] = new(104, 100, 120), ['G'] = new(255, 220, 138), ['g'] = new(206, 150, 74), ['d'] = new(122, 78, 44),
-            ['R'] = new(206, 50, 52), ['r'] = new(128, 26, 42), ['P'] = new(255, 158, 138), ['B'] = new(132, 202, 240), ['b'] = new(66, 112, 182), ['k'] = new(40, 24, 34),
+            ['R'] = new(206, 50, 52), ['r'] = new(128, 26, 42), ['O'] = new(242, 134, 48), ['o'] = new(158, 84, 48), ['m'] = new(92, 130, 70), ['n'] = new(52, 78, 48), ['P'] = new(255, 158, 138), ['B'] = new(132, 202, 240), ['b'] = new(66, 112, 182), ['k'] = new(40, 24, 34),
         };
 
         private static readonly Dictionary<string, string[]> Icons = new()
@@ -281,6 +193,61 @@ namespace SoulRelease.Presentation
             {
                 "................", "...RRR....RRR...", "..RPPRR..RRRRR..", ".RPWPRRGRRRRRRr.", ".RPPRRGGRRRRRRr.", ".RPRRRRGGRRRRRr.", ".RRRRRRRGRRRRrr.", ".RRRRRRGGRRRRrr.",
                 "..RRRRRGRRRRrr..", "...RRRRGGRRrr...", "....RRRRGRrr....", ".....RRRGrr.....", "......RRrr......", ".......rr.......",
+            },
+            ["executioner"] = new[]
+            {
+                "......wWw.......", "....wWWWWs..g...", "...wWWWWWs.gGd..", "..wWWWWWWsgGd...", "..WWWWWWssGd....", "..WWWWwsgGd.....", "..WWWws.Gdws....", "...Wws.Gd.wWs...",
+                "....s.Gd..wWs...", ".....Gd....s....", "....Gd..........", "...Gd...........", "..Rr............", ".Rr.............", "Gd..............", "................",
+            },
+            ["fleet_foot"] = new[]
+            {
+                "................", "......gGGGg.....", "W.....odddo.....", "wWW...ooood.....", ".wWWWWooood.....", "..wWWWWoood.....", "WW.wWWWWood.....", ".wWWWWWoood.....",
+                "...wWWWoood.....", ".....wWoooood...", "......ooooooodd.", ".....oooooooooo.", ".....ooooooooood", ".....kkkkkkkkkkk", "................", "................",
+            },
+            ["grave_leap"] = new[]
+            {
+                ".......G........", "......GGG.......", ".....GGgGG......", "....GGggggG.....", ".......gg.......", ".......gg.......", ".......gg.......", "................",
+                ".....wwwww......", "....wWwwwss.....", "....wwskwss.....", "....wskkkss.....", "....wwskwss.....", "....wwskwss.....", "..m.wwwwwss.m...", ".mnmmnnmmnnmnm..",
+            },
+            ["second_wind"] = new[]
+            {
+                "................", "......BBBBB.....", "....BBWWWWBb....", "...BWWb..bWBb...", "..BWb......BBb..", "..BB...BBb..BB..", ".BBb..BWWBb.BB..", ".BB...Bb.Bb.BB..",
+                ".BB...BBbb..BB..", ".BBb...BBBBBBb..", "..BB....bbbb....", "..bBB........b..", "...bBBb....bBb..", ".....bBBBBBBb...", ".......bbbb.....", "................",
+            },
+            ["phantom_step"] = new[]
+            {
+                "................", "...........WWW..", "......BBB..WwW..", "..bbb.BbB..WwW..", "..b.b.BbB..WwW..", "..b.b.BbB..WwWW.", "..b.b.BbBB.WwwWW", "..b.bbBbbBBWwwwW",
+                "..b..bBBBBBWWWWW", "..bbbb..........", "................", ".bbb..BBB..WWWW.", "................", "..bb...BB...WW..", "................", "................",
+            },
+            ["mending_ember"] = new[]
+            {
+                ".......O........", ".......OO.......", "......OOO..O....", ".....OOGO..OO...", "..O..OGGOO.OO...", "..OO.OGGGOOOO...", ".OOOOGGWGGOOOo..", ".OOGGGWWWGGOOo..",
+                ".OOGGWWWWWGGOo..", ".OOGGGWWWGGGOo..", ".oOOGGWWWGGOOo..", "..oOOGGGGGOOo...", "...ooOOOOOoo....", "..ddkkddkkddd...", ".dddddkkdddkkd..", "................",
+            },
+            ["lingering_soul"] = new[]
+            {
+                "..GGGGGGGGGGG...", "..dgggggggggd...", "...wBBBBBBBw....", "...wBWWBBBBw....", "...wbBBBBBbw....", "....wbBBBbw.....", ".....wbBbw......", "......wBw.......",
+                ".....w.B.w......", "....w..B..w.....", "...w...B...w....", "...w..BBB..w....", "...wbBBWBBbw....", "..GGGGGGGGGGG...", "..dgggggggggd...", "................",
+            },
+            ["binding_light"] = new[]
+            {
+                "................", ".sWw...G...wWs..", ".w.sW..G..Ws.w..", ".sw.sw.G.ws.ws..", "..sWw.GGG.wWs...", "....swGWGws.....", "...G.GGWGG.G....", ".GGGGGWWWGGGGG..",
+                "...G.GGWGG.G....", "....swGWGws.....", "..sWw.GGG.wWs...", ".sw.sw.G.ws.ws..", ".w.sW..G..Ws.w..", ".sWw...G...wWs..", "................", "................",
+            },
+            ["heavy_hand"] = new[]
+            {
+                "................", "....ww.ww.ww....", "...wWwwWwwWwww..", "...wWswWswWsWws.", "...wWswWswWsWws.", "...wWswWswWsWws.", ".wwwwswwswwswws.", "wWWWWWwwwwwwwws.",
+                "wWwwwwwswwwwwws.", ".swwwwwswwwwwss.", "..sswwwwwwwwss..", "....swwwwwwss...", "....GGGGGGGGd...", "....gRgRgRggd...", "....GGGGGGGGd...", "................",
+            },
+            ["quick_hands"] = new[]
+            {
+                "Ww...........wW.", "wWw.........wWw.", ".wWw.......wWw..", "..wWw.....wWw...", "...wWw...wWw....", "....wWw.wWw.....", ".....wWwWw......", "......wWw.......",
+                ".....wWwWw......", ".G..wWw.wWw..G..", ".gGwWw...wWwGg..", "..gGw.....wGg...", "..dgGg...gGgd...", ".rd..g...g..dr..", "Rr...........rR.", "................",
+            },
+            ["iron_will"] = new[]
+            {
+                "......GGG.......", ".GGGGGgggGGGGG..", ".GwwwwwGwwwwsd..", ".GwWWWwGwwwssd..", ".GwWWwwGwwwssd..", ".GwWwwGGGwwssd..", ".GGGGGGRGGGGGd..", ".GwwwwGGGwwssd..",
+                "..GwwwwGwwssd...", "..GwwwwGwwssd...", "...GwwwGwssd....", "...GwwwGwssd....", "....GwwGssd.....", ".....GwGsd......", "......GGd.......", ".......d........",
             },
             ["restless_soul"] = new[]
             {

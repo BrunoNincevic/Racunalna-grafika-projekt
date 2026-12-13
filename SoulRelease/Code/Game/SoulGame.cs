@@ -50,6 +50,9 @@ namespace SoulRelease.Game
         private List<UpgradeData> offer;
         private int selected;
         private float offerTime;
+        private float takeTime = -1f; // seconds since a boon was taken (its window flares up), -1 = still choosing
+        private const float TakeTime = 0.6f;
+        private BoonScreen boonScreen;
         private int kills;
         private float deathTimer;
 
@@ -94,6 +97,7 @@ namespace SoulRelease.Game
             input = new GameInput(Input);
             renderer = new PixelRenderer(GraphicsDevice);
             library = new SpriteLibrary(GraphicsDevice);
+            boonScreen = new BoonScreen(GraphicsDevice);
             maps = GameData.Load<MapFile>("data/maps.json");
             sound = new SoundSystem(silent: args.Contains("--offscreen") && !args.Contains("--sound") || args.Contains("--mute"));
             // --map crypt starts straight on that map (skips the menu)
@@ -151,6 +155,7 @@ namespace SoulRelease.Game
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
             offer = null;
+            takeTime = -1f;
             GameClock.Paused = false;
             soundDirector = new SoundDirector(sound, player, waves, mapData.Id);
             enemyContext.Map = map;
@@ -241,6 +246,7 @@ namespace SoulRelease.Game
             if (input.RestartPressed) StartRun();
 
             UpdateUpgradeChoice((float)gameTime.Elapsed.TotalSeconds);
+            if (!inMenu && args.Contains("--boon-test") && offer == null && gameTime.Total.TotalSeconds > 1) { offer = upgrades.RollOffer(); GameClock.Paused = true; }
             GameClock.Tick((float)gameTime.Elapsed.TotalSeconds);
             float dt = GameClock.Delta;
 
@@ -287,15 +293,14 @@ namespace SoulRelease.Game
             player.Soul?.Draw(renderer);
             arenaArt.DrawFront(renderer);
             if (debugDraw) DrawDebug();
-            if (!args.Contains("--boon-shot")) DrawHud(gameTime);
-            string boonShot = BoonMockup((float)gameTime.Total.TotalSeconds);
+            DrawHud(gameTime);
             DrawPause();
             renderer.EndCanvas();
-            if (boonShot != null) renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, boonShot));
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
             autoPlay?.AfterPresent((float)gameTime.Total.TotalSeconds);
             moveTest?.AfterDraw();
+            BoonTest((float)gameTime.Elapsed.TotalSeconds);
 
             if (args.Contains("--grab-window") && gameTime.Total.TotalSeconds > 2 && !grabbed)
             {
@@ -308,22 +313,29 @@ namespace SoulRelease.Game
         }
         private bool grabbed;
 
-        private BoonScreen boonScreen;
-        private int boonShots;
+        private float boonTest;
+        private int boonPage;
 
-        /// <summary>--boon-shot: saves each boon screen design as boon_<style>.png over the running fight, then quits.</summary>
-        private string BoonMockup(float t)
+        /// <summary>--boon-test: shows all boons three at a time, steps through them, takes the last, saves boon_<n>_<moment>.png.</summary>
+        private void BoonTest(float dt)
         {
-            if (!args.Contains("--boon-shot") || t < 2f) return null;
-            string[] styles = { "relic", "lantern", "window" };
-            if (boonShots >= styles.Length * 2) { Exit(); return null; }
-            boonScreen ??= new BoonScreen(GraphicsDevice);
-            var all = GameData.Load<UpgradeFileData>("data/upgrades.json").Upgrades;
-            var three = new[] { "whetted_edge", "hollow_heart", "restless_soul" }.Select(id => all.First(u => u.Id == id)).ToList();
-            int s = boonShots / 2, sel = boonShots % 2 == 0 ? 1 : 0;
-            boonScreen.Draw(renderer, styles[s], three, sel, t, id => id == "whetted_edge" ? 1 : 0, "A/D CHOOSE   -   SPACE OR ENTER TAKE");
-            boonShots++;
-            return $"boon_{styles[s]}_{sel}.png";
+            if (!args.Contains("--boon-test") || offer == null) return;
+            float was = boonTest; boonTest += dt;
+            bool At(float a) => was < a && boonTest >= a;
+            void Shot(string name) => renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"boon_{boonPage}_{name}.png"));
+            if (boonTest < 0.02f || was == 0f)
+            {
+                var all = GameData.Load<UpgradeFileData>("data/upgrades.json").Upgrades;
+                if (boonPage * 3 >= all.Count) { Exit(); return; }
+                offer = Enumerable.Range(0, 3).Select(i => all[(boonPage * 3 + i) % all.Count]).ToList();
+                selected = 0; offerTime = 0f; takeTime = -1f; boonScreen.Open();
+            }
+            if (At(0.16f)) Shot("open");
+            if (At(0.8f)) Shot("a");
+            if (At(0.85f)) selected = 1; if (At(0.9f)) Shot("between"); if (At(1.4f)) Shot("b");
+            if (At(1.45f)) selected = 2; if (At(2f)) Shot("c");
+            if (At(2.05f)) takeTime = 0f; if (At(2.3f)) Shot("take");
+            if (At(2.5f)) { boonPage++; boonTest = 0f; }
         }
 
         // ------------------------------------------------------------------ map menu
@@ -474,6 +486,8 @@ namespace SoulRelease.Game
                 offer = upgrades.RollOffer();
                 selected = offer.Count / 2;
                 offerTime = 0f;
+                takeTime = -1f;
+                boonScreen.Open();
                 GameClock.Paused = true;
                 if (offer.Count == 0) { offer = null; GameClock.Paused = false; waves.PickDone(); }
                 return;
@@ -481,10 +495,20 @@ namespace SoulRelease.Game
             if (offer == null) return;
 
             offerTime += rawDt;
+            if (takeTime >= 0f)
+            {
+                takeTime += rawDt;
+                if (takeTime < TakeTime) return;
+                takeTime = -1f;
+                offer = null;
+                GameClock.Paused = false;
+                waves.PickDone();
+                return;
+            }
             if (offerTime < 0.4f) return; // ignore button mashing from the fight
             if (input.MenuLeftPressed) selected = (selected + offer.Count - 1) % offer.Count;
             if (input.MenuRightPressed) selected = (selected + 1) % offer.Count;
-            if (input.MenuLeftPressed || input.MenuRightPressed) sound.Play("ui_move");
+            if (input.MenuLeftPressed || input.MenuRightPressed) sound.Play("boon_move", 130 + selected * 190, 1f + selected * 0.12f); // each window has its own note
             int pick = -1;
             if (input.NumberPressed > 0 && input.NumberPressed <= offer.Count) pick = input.NumberPressed - 1;
             else if (input.ConfirmPressed) pick = selected;
@@ -493,62 +517,27 @@ namespace SoulRelease.Game
 
             sound.Play("boon");
             upgrades.Apply(offer[pick], player);
-            offer = null;
-            GameClock.Paused = false;
-            waves.PickDone();
+            selected = pick;
+            takeTime = 0f;
         }
 
         private void DrawUpgradeChoice()
         {
-            if (offer == null) return;
-            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 120));
-            var gold = new Color(214, 180, 110);
-            const string title = "CHOOSE A BOON";
-            renderer.Text(title, (PixelRenderer.Width - PixelRenderer.TextWidth(title, 3)) / 2, 62, gold, 3);
+            string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   {input.Pad.Label(input.Pad.Map.Confirm)} TAKE" : "A/D CHOOSE   -   SPACE OR ENTER TAKE   -   OR PRESS 1 2 3";
+            boonScreen.Draw(renderer, offer, selected, offerTime, GameClock.RawDelta, takeTime < 0f ? -1f : takeTime / TakeTime, upgrades.Stacks, hint);
+            DrawHearts(); // worth seeing when a boon heals
+        }
 
-            const float w = 160, h = 120, gap = 16;
-            float total = offer.Count * w + (offer.Count - 1) * gap;
-            float x0 = (PixelRenderer.Width - total) / 2, y = 100;
-            for (int i = 0; i < offer.Count; i++)
-            {
-                var u = offer[i];
-                float x = x0 + i * (w + gap);
-                bool sel = i == selected;
-                bool rare = u.Rarity == "rare";
-                var edge = sel ? new Color(240, 200, 120) : rare ? new Color(120, 90, 150) : new Color(80, 70, 70);
-                float lift = sel ? -4 : 0;
-                renderer.FillRect(x - 1, y - 1 + lift, w + 2, h + 2, edge);
-                renderer.FillRect(x, y + lift, w, h, sel ? new Color(34, 26, 30) : new Color(22, 18, 24));
-
-                renderer.Text($"{i + 1}", x + 6, y + 6 + lift, new Color(120, 105, 95));
-                if (rare) renderer.Text("RARE", x + w - 22, y + 6 + lift, new Color(170, 130, 210));
-
-                var nameLines = PixelRenderer.Wrap(u.Name, 18);
-                float ty = y + 22 + lift;
-                foreach (var line in nameLines)
-                {
-                    renderer.Text(line, x + (w - PixelRenderer.TextWidth(line, 2)) / 2, ty, sel ? gold : new Color(200, 180, 150), 2);
-                    ty += 14;
-                }
-                ty += 8;
-                foreach (var line in PixelRenderer.Wrap(u.Description, 36))
-                {
-                    renderer.Text(line, x + (w - PixelRenderer.TextWidth(line)) / 2, ty, new Color(170, 160, 150));
-                    ty += 8;
-                }
-                int have = upgrades.Stacks(u.Id);
-                if (have > 0) renderer.Text($"OWNED X{have}", x + (w - PixelRenderer.TextWidth($"OWNED X{have}")) / 2, y + h - 12 + lift, new Color(120, 110, 100));
-            }
-
-            string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   {input.Pad.Label(input.Pad.Map.Confirm)} TAKE" : "A/D CHOOSE   -   SPACE/ENTER TAKE   -   OR PRESS 1 2 3";
-            renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint)) / 2, y + h + 18, new Color(140, 125, 115));
+        private void DrawHearts()
+        {
+            for (int i = 0; i < player.Data.MaxHealth; i++)
+                DrawHeart(22 + i * 10, 8, i < player.Health);
         }
 
         private void DrawHud(GameTime gameTime)
         {
-            // Hearts
-            for (int i = 0; i < player.Data.MaxHealth; i++)
-                DrawHeart(22 + i * 10, 8, i < player.Health);
+            if (offer != null) { DrawUpgradeChoice(); return; }
+            DrawHearts();
 
             DrawSoulIcon(22, 18);
 
@@ -600,8 +589,6 @@ namespace SoulRelease.Game
             renderer.FillRect(16, PixelRenderer.Height - 10, PixelRenderer.Width - 32, 10, new Color(0, 0, 0, 150)); // readable over the weeds in front
             renderer.Text(keys,
                 22, PixelRenderer.Height - 7, new Color(140, 128, 126));
-
-            DrawUpgradeChoice();
 
             if (!player.Alive && deathTimer > 0.8f)
             {
@@ -690,6 +677,7 @@ namespace SoulRelease.Game
         protected override void Destroy()
         {
             sound?.Dispose();
+            boonScreen?.Dispose();
             renderer?.Dispose();
             library?.Dispose();
             foreach (var a in arts.Values) a.Dispose();

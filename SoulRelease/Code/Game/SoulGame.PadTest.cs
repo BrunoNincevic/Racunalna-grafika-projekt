@@ -121,6 +121,21 @@ namespace SoulRelease.Game
                 Check("L1 releases the soul", p.Current == PlayerController.State.SoulCast);
                 Set(GamePadButton.LeftShoulder, false); yield return Settle;
 
+                // the boon screen: move one window to the right, take it
+                for (int i = 0; i < 400 && game.offer == null; i++)
+                {
+                    foreach (var e in game.enemies.ToList()) if (e.CanBeHit) e.TakeHit(new HitInfo(p, e, "test", 999, e.Hurtbox.Center), default);
+                    yield return 0.1f;
+                }
+                Check("boons: offered once the wave is cleared", game.offer?.Count == 3);
+                yield return 0.6f;
+                Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
+                Check("boons: d-pad right moves to the next window, with a chime", game.selected == 2 && game.sound.Played.ContainsKey("boon_move"));
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false);
+                Check("boons: confirm takes it, with a bell", game.upgrades.Taken.Count == 1 && game.takeTime >= 0f && game.sound.Played.ContainsKey("boon"));
+                yield return 0.9f;
+                Check("boons: the fight goes on afterwards", game.offer == null && !GameClock.Paused);
+
                 Set(GamePadButton.Start, true); yield return Tap; Set(GamePadButton.Start, false); yield return Tap;
                 for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
                 Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
