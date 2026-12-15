@@ -21,6 +21,8 @@ namespace SoulRelease.Player
         public readonly PlayerData Data;
         public readonly Body2D Body;
         public readonly Animator Animator = new();
+        /// <summary>The painted bone rig, when the skin has one (drawn instead of the sprites).</summary>
+        public Presentation.RigPlayer Rig;
         public State Current { get; private set; } = State.Normal;
         public int Facing { get; private set; } = 1;
         public AttackInstance Attack { get; private set; }
@@ -160,6 +162,7 @@ namespace SoulRelease.Player
 
             UpdateAnimation(input);
             Animator.Update(dt);
+            Rig?.Follow(Animator.Current?.Name, MathF.Abs(Body.Velocity.X), dt);
             bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
             if (wasAway && !SoulAway && Soul.Data.ProtectsHero) invulnTimer = MathF.Max(invulnTimer, Soul.Data.ReturnGrace); // blinks: protection is ending
@@ -495,12 +498,23 @@ namespace SoulRelease.Player
 
         public void Draw(PixelRenderer r)
         {
-            // Blink while invulnerable after a hit
-            if (invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0) return;
-            var tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
+            if (Look(out int facing, out var tint)) r.DrawSprite(Animator, Body.Feet, facing, tint);
+        }
+
+        /// <summary>Draws the painted rig, smooth, at window resolution (call between FlushCanvas and EndSmooth).</summary>
+        public void DrawRig(PixelRenderer r)
+        {
+            if (Rig != null && Look(out int facing, out var tint)) Rig.Draw(r, Body.Feet, facing, tint);
+        }
+
+        /// <summary>Which way to draw him and in what colour; false while he blinks out after a hit.</summary>
+        private bool Look(out int facing, out Stride.Core.Mathematics.Color tint)
+        {
+            facing = moveAnim == "turn" && drawFacing != 0 ? drawFacing : Facing;
+            tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
             if (SoulAway && Current != State.SoulCast && Current != State.Dash) tint = new Stride.Core.Mathematics.Color(120, 150, 165, 165); // a hollow, see-through shell
-            int facing = moveAnim == "turn" && drawFacing != 0 ? drawFacing : Facing;
-            r.DrawSprite(Animator, Body.Feet, facing, tint);
+            // Blink while invulnerable after a hit
+            return !(invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0);
         }
 
         private static float Approach(float value, float target, float maxDelta)

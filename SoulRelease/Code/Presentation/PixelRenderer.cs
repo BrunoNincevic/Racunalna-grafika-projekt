@@ -88,6 +88,37 @@ namespace SoulRelease.Presentation
             context.CommandList.SetRenderTargetAndViewport(null, canvas);
         }
 
+        /// <summary>Window pixels per canvas pixel (2 at 1280x720, 3 at 1920x1080).</summary>
+        public int BackdropScale => backdropScale;
+
+        /// <summary>
+        /// Lays what's on the canvas so far over the backdrop and starts a fresh canvas. Smooth (painted) art drawn
+        /// next with BeginSmooth then sits in front of it, and everything drawn on the canvas afterwards in front of that.
+        /// </summary>
+        public void FlushCanvas()
+        {
+            batch.End();
+            context.CommandList.SetRenderTargetAndViewport(null, backdrop);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+            batch.Draw(canvas, new RectangleF(0, 0, Width, Height), Color.White);
+            batch.End();
+            context.CommandList.SetRenderTargetAndViewport(null, canvas);
+            context.CommandList.Clear(canvas, Color.Transparent);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+        }
+
+        /// <summary>Starts drawing smooth art (the painted rig) at window resolution. Call FlushCanvas first, EndSmooth after.</summary>
+        public void BeginSmooth() => BeginBackdrop();
+
+        public void EndSmooth() => EndBackdrop();
+
+        /// <summary>Draws one rig part, filtered, at an unrounded position (canvas pixels).</summary>
+        public void DrawPart(Texture tex, Vector2 position, Vector2 origin, Vector2 scale, float angle, bool flip, Color tint)
+        {
+            backBatch.Draw(tex, position, null, tint, angle, origin, scale,
+                flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, ImageOrientation.AsIs, 0f);
+        }
+
         /// <summary>Copies the canvas to the window, scaled up and centred with black bars.</summary>
         public void Present(Texture backBuffer, Texture depthBuffer)
         {

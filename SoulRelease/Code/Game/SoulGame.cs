@@ -28,6 +28,8 @@ namespace SoulRelease.Game
         private GameInput input;
         private PixelRenderer renderer;
         private SpriteLibrary library;
+        private readonly Dictionary<string, Rig> rigs = new(); // painted bone rigs, loaded once
+        private int rigShotFrames;
         private ArenaArt arenaArt;
         private MapFile maps;
         private int mapIndex;
@@ -103,7 +105,7 @@ namespace SoulRelease.Game
             // --map crypt starts straight on that map (skips the menu)
             int mi = Array.IndexOf(args, "--map");
             if (mi >= 0 && mi + 1 < args.Length) mapIndex = Math.Max(0, maps.Maps.FindIndex(m => m.Id == args[mi + 1]));
-            bool testRun = new[] { "--autoplay", "--moves", "--wave", "--map", "--check-upgrades", "--grab-window" }.Any(args.Contains);
+            bool testRun = new[] { "--autoplay", "--moves", "--rig-shot", "--wave", "--map", "--check-upgrades", "--grab-window" }.Any(args.Contains);
             inMenu = !testRun;
 
             if (args.Contains("--autoplay")) autoPlay = new AutoPlay(this);
@@ -140,6 +142,12 @@ namespace SoulRelease.Game
             player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn,
                 playerData.Soul?.Sprites != null ? library.LoadSet(playerData.Soul.Sprites) : null,
                 soulGlow ??= library.CreateGlow(40, new Color(255, 196, 96)));
+            if (!string.IsNullOrEmpty(playerData.Rig))
+            {
+                if (!rigs.TryGetValue(playerData.Rig, out var rig))
+                    rigs[playerData.Rig] = rig = new Rig(GameData.Load<RigFile>($"data/rigs/{playerData.Rig}.json"), GraphicsDevice);
+                player.Rig = new RigPlayer(rig);
+            }
 
             enemies.Clear();
             enemyFile = GameData.Load<EnemyDataFile>("data/enemies.json");
@@ -278,6 +286,7 @@ namespace SoulRelease.Game
             base.Draw(gameTime);
 
             renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
+            if (args.Contains("--rig-shot") && player.Rig != null) { DrawRigShot(); return; }
             if (inMenu)
             {
                 DrawMenu();
@@ -288,7 +297,15 @@ namespace SoulRelease.Game
             }
             arenaArt.Draw(renderer, map);
             foreach (var e in enemies) e.Draw(renderer);
-            player.Draw(renderer);
+            if (player.Rig != null)
+            {
+                // the painted hero is drawn smooth at window resolution, between the enemies and what comes after
+                renderer.FlushCanvas();
+                renderer.BeginSmooth();
+                player.DrawRig(renderer);
+                renderer.EndSmooth();
+            }
+            else player.Draw(renderer);
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
             arenaArt.DrawFront(renderer);
@@ -388,6 +405,47 @@ namespace SoulRelease.Game
                 else if (pauseChoice == 5) Exit();
             }
             return true;
+        }
+
+        /// <summary>
+        /// --rig-shot --skin painted_duelist: a picture of the painted rig (big rest pose, the walk cycle, the idle,
+        /// and game size) saved as rig_shot.png next to the exe, then the game closes.
+        /// </summary>
+        private void DrawRigShot()
+        {
+            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(38, 40, 56));
+            renderer.FillRect(0, 346, PixelRenderer.Width, 14, new Color(26, 26, 36));
+            renderer.FlushCanvas();
+            renderer.BeginSmooth();
+            var rp = player.Rig;
+            var white = Color.White;
+            rp.Pose("idle", 0f);
+            rp.Draw(renderer, new Vector2(95, 346), 1, white, 0.37f);
+            var walk = rp.Rig.Anims.TryGetValue("walk", out var w) ? w.Data.Length : 1f;
+            for (int i = 0; i < 8; i++)
+            {
+                rp.Pose("walk", walk * i / 8f);
+                rp.Draw(renderer, new Vector2(225 + i * 52, 172), 1, white, 0.15f);
+            }
+            var idle = rp.Rig.Anims.TryGetValue("idle", out var id) ? id.Data.Length : 1f;
+            for (int i = 0; i < 4; i++)
+            {
+                rp.Pose("idle", idle * i / 4f);
+                rp.Draw(renderer, new Vector2(225 + i * 52, 346), 1, white, 0.15f);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                rp.Pose("walk", walk * i / 4f);
+                rp.Draw(renderer, new Vector2(470 + i * 40, 346), -1, white, 0f); // the size it has in the game
+            }
+            renderer.EndSmooth();
+            renderer.EndCanvas();
+            renderer.Present(GraphicsDevice.Presenter.BackBuffer, null);
+            if (++rigShotFrames == 3)
+            {
+                renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, "rig_shot.png"));
+                Exit();
+            }
         }
 
         private void DrawPause()

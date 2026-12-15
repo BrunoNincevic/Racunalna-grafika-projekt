@@ -1,0 +1,9 @@
+// SKIN: the painted Duelist (test). A cut-out bone rig (data/rigs/painted_duelist.json) is drawn instead of
+// the pixel sprites. Everything else (body box, attack timings and hitboxes) comes from the pixel Duelist
+// skin it extends, so the game plays exactly the same. Try it with: SoulRelease.exe --skin painted_duelist
+// Only idle and walk are animated so far; every other move shows the idle pose.
+{
+  "extends": "duelist",
+  "name": "Painted Duelist",
+  "rig": "painted_duelist"
+}

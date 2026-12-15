@@ -69,9 +69,7 @@ namespace SoulRelease.Data
                 var skin = skinOverride ?? Find(baseNode, "skin")?.GetValue<string>();
                 if (!string.IsNullOrEmpty(skin))
                 {
-                    var skinPath = PathOf($"data/skins/{skin}.json");
-                    if (!File.Exists(skinPath)) throw new FileNotFoundException($"Skin '{skin}' not found: {skinPath}");
-                    var skinNode = JsonNode.Parse(File.ReadAllText(skinPath), null, DocOptions).AsObject();
+                    var skinNode = LoadSkinNode(skin, 0);
                     Merge(baseNode, skinNode);
                     baseNode["skin"] = skin;
                 }
@@ -81,6 +79,19 @@ namespace SoulRelease.Data
             {
                 throw new InvalidDataException($"{relative} (+skin): {e.Message}", e);
             }
+        }
+
+        /// <summary>A skin file; one with "extends": "other" is laid over that skin first.</summary>
+        private static JsonObject LoadSkinNode(string skin, int depth)
+        {
+            var skinPath = PathOf($"data/skins/{skin}.json");
+            if (!File.Exists(skinPath)) throw new FileNotFoundException($"Skin '{skin}' not found: {skinPath}");
+            var node = JsonNode.Parse(File.ReadAllText(skinPath), null, DocOptions).AsObject();
+            var parent = Find(node, "extends")?.GetValue<string>();
+            if (string.IsNullOrEmpty(parent) || depth > 4) return node;
+            var baseSkin = LoadSkinNode(parent, depth + 1);
+            Merge(baseSkin, node);
+            return baseSkin;
         }
 
         private static JsonNode Find(JsonObject obj, string key)
@@ -219,6 +230,8 @@ namespace SoulRelease.Data
     public sealed class PlayerData
     {
         public string Name { get; set; }
+        /// <summary>Optional painted bone rig (data/rigs/<name>.json) drawn instead of the sprites; the sprites still time the moves.</summary>
+        public string Rig { get; set; }
         public SpriteSetData Sprites { get; set; }
         public RectData Body { get; set; }
         public int MaxHealth { get; set; } = 5;
