@@ -1,0 +1,101 @@
+// The painted Duelist as a cut-out rig: 17 painted parts (Content/sprites/painted_duelist) on bones.
+// Units are pixels of the painted parts; "scale" turns them into game pixels. y points down, so negative y is up.
+// Angles are degrees, clockwise. The rig faces right. Bone x/y/rot = rest pose, relative to the parent bone.
+// Each part's "pivot" is its joint (shoulder ball, knee ball...) in the part's own image, and each child bone
+// sits exactly on the matching joint of its parent's image, so limbs stay attached when they turn.
+// Animation keys: [[at, value], ...], at = 0..1 through the cycle, values are added to the rest pose
+// (sx/sy multiply it). "phase": 0.5 runs that bone half a cycle later (the second leg).
+{
+  "images": "painted_duelist",
+  "scale": 0.07,
+  "blend": 0.14,
+
+  "bones": [
+    { "name": "root" },
+    { "name": "hip",        "parent": "root",       "x": 0,   "y": -526 },
+    { "name": "thigh_b",    "parent": "hip",        "x": -20, "y": 8 },
+    { "name": "shin_b",     "parent": "thigh_b",    "x": -9,  "y": 284 },
+    { "name": "thigh_f",    "parent": "hip",        "x": 16,  "y": 0 },
+    { "name": "shin_f",     "parent": "thigh_f",    "x": -4,  "y": 286 },
+    { "name": "torso",      "parent": "hip",        "x": 0,   "y": -60 },
+    { "name": "skirt_b",    "parent": "torso",      "x": -4,  "y": 30 },
+    { "name": "skirt_f",    "parent": "torso",      "x": 4,   "y": 32 },
+    { "name": "scabbard",   "parent": "torso",      "x": -50, "y": 12 },
+    { "name": "neck",       "parent": "torso",      "x": 3,   "y": -197 },
+    { "name": "head",       "parent": "neck",       "x": 5,   "y": -55 },
+    { "name": "hat",        "parent": "head",       "x": 0,   "y": -28 },
+    { "name": "scarf",      "parent": "neck",       "x": -30, "y": 12 },
+    { "name": "shoulder_e", "parent": "torso",      "x": 53,  "y": -142, "rot": 4 },
+    { "name": "elbow_e",    "parent": "shoulder_e", "x": 36,  "y": 187,  "rot": 17 },
+    { "name": "shoulder_s", "parent": "torso",      "x": -74, "y": -142, "rot": 10 },
+    { "name": "elbow_s",    "parent": "shoulder_s", "x": 31,  "y": 185,  "rot": -22 },
+    { "name": "fist",       "parent": "elbow_s",    "x": 82,  "y": 163 },
+    { "name": "sword",      "parent": "fist",       "x": 0,   "y": 0 }
+  ],
+
+  // back to front. Sword arm (s) = the arm at his back, like the concept; the other hand (e) is empty.
+  "parts": [
+    { "image": "scarf_tail",          "bone": "scarf",      "pivot": [50, 62], "flipX": true, "rot": -25 },
+    { "image": "scabbard_empty",      "bone": "scabbard",   "pivot": [20, 32], "rot": 98, "scale": 0.72 },
+    { "image": "coat_skirt_back",     "bone": "skirt_b",    "pivot": [95, 15], "sy": 1.2 },
+    { "image": "leg_back_thigh",      "bone": "thigh_b",    "pivot": [54, 20], "sy": 1.35 },
+    { "image": "leg_back_shin_boot",  "bone": "shin_b",     "pivot": [38, 32] },
+    { "image": "leg_front_thigh",     "bone": "thigh_f",    "pivot": [56, 20], "sy": 1.35 },
+    { "image": "leg_front_shin_boot", "bone": "shin_f",     "pivot": [39, 32] },
+    { "image": "coat_skirt_front",    "bone": "skirt_f",    "pivot": [94, 15], "sy": 1.2 },
+    { "image": "torso",               "bone": "torso",      "pivot": [114, 222] },
+    { "image": "head",                "bone": "head",       "pivot": [72, 73] },
+    { "image": "scarf_neck",          "bone": "neck",       "pivot": [74, 49], "y": -8 },
+    { "image": "hat",                 "bone": "hat",        "pivot": [178, 100] },
+    { "image": "arm_back_upper",      "bone": "shoulder_e", "pivot": [39, 38], "scale": 0.85 },
+    { "image": "arm_back_lower_hand", "bone": "elbow_e",    "pivot": [32, 33], "scale": 0.85 },
+    { "image": "sword",               "bone": "sword",      "pivot": [95, 66], "rot": 72, "scale": 0.7 },
+    { "image": "arm_front_upper",     "bone": "shoulder_s", "pivot": [39, 38], "scale": 0.85 },
+    { "image": "arm_front_lower_fist","bone": "elbow_s",    "pivot": [32, 33], "scale": 0.85 }
+  ],
+
+  // which rig animation each game animation uses; anything not listed shows "idle"
+  "use": { "idle": "idle", "run": "walk", "runStart": "walk", "runStop": "walk" },
+
+  "animations": {
+    "idle": {
+      "length": 2.4, "loop": true,
+      "bones": {
+        "hip":        { "y":   [[0, 0], [0.5, 7]] },
+        "torso":      { "rot": [[0, 0], [0.5, -1]], "sy": [[0, 1], [0.5, 1.015]] },
+        "head":       { "rot": [[0.05, 0], [0.55, 2]] },
+        "hat":        { "rot": [[0.15, 0], [0.65, -1.5]] },
+        "shoulder_s": { "rot": [[0, 0], [0.5, 1.5]] },
+        "sword":      { "rot": [[0.05, 0], [0.55, -1.5]] },
+        "shoulder_e": { "rot": [[0, 0], [0.5, -2]] },
+        "elbow_e":    { "rot": [[0, 0], [0.5, 2.5]] },
+        "skirt_f":    { "rot": [[0.1, 0], [0.6, -1]] },
+        "skirt_b":    { "rot": [[0.1, 0], [0.6, 0.8]] },
+        "scarf":      { "rot": [[0, 0], [0.25, 4], [0.5, -1], [0.75, 3]], "sx": [[0, 1], [0.5, 0.96]] }
+      }
+    },
+
+    "walk": {
+      "length": 0.54, "loop": true, "speedRef": 150,
+      "bones": {
+        "thigh_f":    { "rot": [[0, -28], [0.12, -20], [0.38, 14], [0.5, 24], [0.62, 18], [0.8, -14]] },
+        "shin_f":     { "rot": [[0, 3], [0.1, 9], [0.35, 4], [0.5, 16], [0.66, 48], [0.84, 30], [0.94, 8]] },
+        "thigh_b":    { "phase": 0.5, "rot": [[0, -28], [0.12, -20], [0.38, 14], [0.5, 24], [0.62, 18], [0.8, -14]] },
+        "shin_b":     { "phase": 0.5, "rot": [[0, 3], [0.1, 9], [0.35, 4], [0.5, 16], [0.66, 48], [0.84, 30], [0.94, 8]] },
+        "hip":        { "y":   [[0.06, 16], [0.3, -10], [0.56, 16], [0.8, -10]] },
+        "torso":      { "rot": [[0.06, 7], [0.3, 5], [0.56, 7], [0.8, 5]], "x": [[0.06, -4], [0.3, 4], [0.56, -4], [0.8, 4]], "sy": [[0.06, 0.985], [0.3, 1.01], [0.56, 0.985], [0.8, 1.01]] },
+        "head":       { "rot": [[0.06, -3.5], [0.3, -3], [0.56, -3.5], [0.8, -3]] },
+        "hat":        { "rot": [[0.16, -2.5], [0.4, 1.5], [0.66, -2.5], [0.9, 1.5]] },
+        "shoulder_e": { "rot": [[0.04, 16], [0.54, -16]] },
+        "elbow_e":    { "rot": [[0.08, -8], [0.58, -22]] },
+        "shoulder_s": { "rot": [[0, -6], [0.5, 6]] },
+        "elbow_s":    { "rot": [[0, 0], [0.5, -4]] },
+        "sword":      { "rot": [[0.1, 3], [0.6, -2]] },
+        "skirt_f":    { "rot": [[0.1, -8], [0.6, 7]] },
+        "skirt_b":    { "rot": [[0.1, 6], [0.6, -6]] },
+        "scabbard":   { "rot": [[0.15, -5], [0.65, 5]] },
+        "scarf":      { "rot": [[0, 8], [0.25, 2], [0.5, 9], [0.75, 1]], "sx": [[0, 1.05], [0.5, 0.95]], "sy": [[0.25, 1.06], [0.75, 0.94]] }
+      }
+    }
+  }
+}

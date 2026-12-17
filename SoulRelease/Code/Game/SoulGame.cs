@@ -105,7 +105,7 @@ namespace SoulRelease.Game
             // --map crypt starts straight on that map (skips the menu)
             int mi = Array.IndexOf(args, "--map");
             if (mi >= 0 && mi + 1 < args.Length) mapIndex = Math.Max(0, maps.Maps.FindIndex(m => m.Id == args[mi + 1]));
-            bool testRun = new[] { "--autoplay", "--moves", "--rig-shot", "--wave", "--map", "--check-upgrades", "--grab-window" }.Any(args.Contains);
+            bool testRun = new[] { "--autoplay", "--moves", "--rig-shot", "--rig-video", "--wave", "--map", "--check-upgrades", "--grab-window" }.Any(args.Contains);
             inMenu = !testRun;
 
             if (args.Contains("--autoplay")) autoPlay = new AutoPlay(this);
@@ -224,6 +224,7 @@ namespace SoulRelease.Game
         protected override void Update(GameTime gameTime)
         {
             base.Update(gameTime);
+            if (args.Contains("--rig-video") || args.Contains("--rig-shot")) return; // pictures of the rig only
             padTest?.Step((float)gameTime.Elapsed.TotalSeconds);
             input.Update();
             sound.Update((float)gameTime.Elapsed.TotalSeconds, quiet: paused || offer != null);
@@ -287,6 +288,7 @@ namespace SoulRelease.Game
 
             renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
             if (args.Contains("--rig-shot") && player.Rig != null) { DrawRigShot(); return; }
+            if (args.Contains("--rig-video") && player.Rig != null) { DrawRigVideo(); return; }
             if (inMenu)
             {
                 DrawMenu();
@@ -445,6 +447,49 @@ namespace SoulRelease.Game
             if (++rigShotFrames == 3)
             {
                 renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, "rig_shot.png"));
+                Exit();
+            }
+        }
+
+        private int rigVideoFrame;
+        private float rigVideoX = 150f;
+
+        /// <summary>
+        /// --rig-video <folder> --skin painted_duelist: records the rig standing, walking across, and stopping,
+        /// 30 frames a second at 2.4x game size with the camera following him, as numbered PNGs in that folder,
+        /// then <folder>.gif (the video) and <folder>_walk.png (every 2nd frame of the first steps).
+        /// </summary>
+        private void DrawRigVideo()
+        {
+            const float dt = 1f / 30f, size = 2.4f;
+            float t = rigVideoFrame * dt;
+            var rp = player.Rig;
+            bool walking = t >= 2.2f && t < 5.0f;
+            float speed = walking ? player.Data.RunSpeed : 0f;
+            rp.Follow(walking ? "run" : "idle", speed, rigVideoFrame == 0 ? 0f : dt);
+            rigVideoX += speed * size * dt;
+
+            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(38, 40, 56));
+            renderer.FillRect(0, 340, PixelRenderer.Width, 20, new Color(24, 24, 34));
+            float scroll = rigVideoX % 48f; // the camera follows him; floor marks show if his feet slide
+            for (int i = 0; i < 16; i++) renderer.FillRect(i * 48 - scroll, 340, 2, 20, new Color(52, 52, 70));
+            renderer.FlushCanvas();
+            renderer.BeginSmooth();
+            rp.Draw(renderer, new Vector2(320, 340), 1, Color.White, rp.Rig.Data.Scale * size);
+            renderer.EndSmooth();
+            renderer.EndCanvas();
+            renderer.Present(GraphicsDevice.Presenter.BackBuffer, null);
+
+            int ai = Array.IndexOf(args, "--rig-video");
+            var dir = ai + 1 < args.Length && !args[ai + 1].StartsWith("--") ? args[ai + 1] : System.IO.Path.Combine(AppContext.BaseDirectory, "rig_video");
+            System.IO.Directory.CreateDirectory(dir);
+            renderer.SaveCanvas(System.IO.Path.Combine(dir, $"frame_{rigVideoFrame:D3}.png"));
+            if (++rigVideoFrame >= 210)
+            {
+                int scale = renderer.BackdropScale;
+                GifWriter.FromFrames(dir, dir + ".gif", 30, new Rectangle(150 * scale, 150 * scale, 340 * scale, 210 * scale));
+                // the first steps of the walk, every 2nd frame, following the hero
+                GifWriter.ContactSheet(dir, dir + "_walk.png", 66, 2, 20, 10, n => new Rectangle(245 * scale, 155 * scale, 150 * scale, 190 * scale));
                 Exit();
             }
         }
