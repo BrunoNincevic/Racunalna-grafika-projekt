@@ -13,6 +13,8 @@ namespace SoulRelease.Presentation
     {
         public string Name;
         public Texture[] Frames;
+        /// <summary>White copies of Frames (same shape), for the hit flash. Entries may be null.</summary>
+        public Texture[] Whites;
         /// <summary>Part of the texture for each frame (sprite sheets); null = the whole texture.</summary>
         public RectangleF[] Sources;
         public float Fps;
@@ -55,6 +57,11 @@ namespace SoulRelease.Presentation
         private readonly Dictionary<string, Texture> textures = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>Lowest non-transparent row of each loaded image (for alignFeet).</summary>
         private readonly Dictionary<string, int> bottoms = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>White silhouette of each loaded texture (hit flash).</summary>
+        private readonly Dictionary<Texture, Texture> whites = new();
+
+        /// <summary>The all-white copy of a texture loaded here (null if it has none).</summary>
+        public Texture WhiteOf(Texture t) => t != null && whites.TryGetValue(t, out var w) ? w : null;
 
         public SpriteLibrary(GraphicsDevice device) => this.device = device;
 
@@ -88,8 +95,22 @@ namespace SoulRelease.Presentation
                     }
                 }
             }
+            Color[] silhouette = null;
+            if (pb.Format is PixelFormat.R8G8B8A8_UNorm or PixelFormat.B8G8R8A8_UNorm
+                or PixelFormat.R8G8B8A8_UNorm_SRgb or PixelFormat.B8G8R8A8_UNorm_SRgb)
+            {
+                // premultiplied white with the same alpha: (a, a, a, a)
+                silhouette = pb.GetPixels<Color>();
+                for (int i = 0; i < silhouette.Length; i++) { byte a = silhouette[i].A; silhouette[i] = new Color(a, a, a, a); }
+            }
             t = Texture.New(device, image);
             textures[path] = t;
+            if (silhouette != null)
+            {
+                var w = Texture.New2D(device, pb.Width, pb.Height, PixelFormat.R8G8B8A8_UNorm, silhouette);
+                whites[t] = w;
+                textures[path + "#white"] = w;
+            }
             return t;
         }
 
@@ -148,6 +169,7 @@ namespace SoulRelease.Presentation
                     {
                         Name = name,
                         Frames = Enumerable.Repeat(tex, indices.Count).ToArray(),
+                        Whites = Enumerable.Repeat(WhiteOf(tex), indices.Count).ToArray(),
                         Sources = indices.Select(i => new RectangleF(i % cols * fw, i / cols * fh, fw, fh)).ToArray(),
                         Fps = anim.Fps, Loop = anim.Loop,
                         Pivot = new Vector2(pivot[0], pivot[1]),
@@ -170,10 +192,12 @@ namespace SoulRelease.Presentation
                 else if (anim.HoldFrame is int hold) files = new List<string> { files[Math.Clamp(hold, 0, files.Count - 1)] };
                 else if (anim.SkipFirst && files.Count > 1) files.RemoveAt(0);
 
+                var frames = files.Select(LoadTexture).ToArray();
                 set.Anims[name] = new SpriteAnim
                 {
                     Name = name,
-                    Frames = files.Select(LoadTexture).ToArray(),
+                    Frames = frames,
+                    Whites = frames.Select(WhiteOf).ToArray(),
                     FramePivotY = anim.AlignFeet
                         ? files.Select(f => bottoms.TryGetValue(f, out var b) && b >= 0 ? b + 1f : pivot[1]).ToArray()
                         : null,

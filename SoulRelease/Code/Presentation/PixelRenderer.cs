@@ -130,8 +130,8 @@ namespace SoulRelease.Presentation
             float scale = MathF.Min((float)bw / Width, (float)bh / Height);
             if (scale >= 1f) scale = MathF.Floor(scale);
             float w = Width * scale, h = Height * scale;
-            var shake = ScreenShake.Offset * scale;
-            var dest = new RectangleF(MathF.Floor((bw - w) / 2) + shake.X, MathF.Floor((bh - h) / 2) + shake.Y, w, h);
+            var shake = ScreenShake.Offset * scale; // whole window pixels: a gentle shake can be 1 px at 2x
+            var dest = new RectangleF(MathF.Floor((bw - w) / 2) + MathF.Round(shake.X), MathF.Floor((bh - h) / 2) + MathF.Round(shake.Y), w, h);
 
             batch.VirtualResolution = new Vector3(bw, bh, 1f);
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
@@ -150,14 +150,15 @@ namespace SoulRelease.Presentation
         /// Draws the animator's current frame so its pivot (the feet) lands on <paramref name="feet"/>.
         /// facing: which way the character looks (1 right, -1 left); the art is flipped if it faces the other way.
         /// </summary>
-        public void DrawSprite(Animator animator, Vector2 feet, int facing, Color tint)
+        /// <param name="white">0-1: how much the hit flash turns the sprite white.</param>
+        public void DrawSprite(Animator animator, Vector2 feet, int facing, Color tint, float white = 0f)
         {
             var anim = animator.Current;
             if (anim == null) return;
-            DrawSprite(anim, animator.Frame, feet, facing, tint);
+            DrawSprite(anim, animator.Frame, feet, facing, tint, white);
         }
 
-        public void DrawSprite(SpriteAnim anim, int frame, Vector2 feet, int facing, Color tint)
+        public void DrawSprite(SpriteAnim anim, int frame, Vector2 feet, int facing, Color tint, float white = 0f)
         {
             var tex = anim.Frames[frame];
             var src = anim.SourceOf(frame);
@@ -168,16 +169,28 @@ namespace SoulRelease.Presentation
                 MathF.Round(src.Width * s), MathF.Round(src.Height * s));
             batch.Draw(tex, dest, src, Multiply(tint, anim.Tint), 0f, Vector2.Zero,
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+            if (white > 0f && anim.Whites?[frame] is { } w)
+                batch.Draw(w, dest, src, WhiteTint(white, tint.A), 0f, Vector2.Zero, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        }
+
+        /// <summary>Premultiplied white at this strength (0-1), for the hit flash overlay.</summary>
+        private static Color WhiteTint(float amount, byte alpha)
+        {
+            byte a = (byte)(Math.Clamp(amount, 0f, 1f) * alpha);
+            return new Color(a, a, a, a);
         }
 
         /// <summary>Draws a frame rotated around its pivot (projectiles, effects). angle in radians, 0 = art direction.</summary>
-        public void DrawRotated(SpriteAnim anim, int frame, Vector2 center, float angle, Color tint, bool flip = false)
+        public void DrawRotated(SpriteAnim anim, int frame, Vector2 center, float angle, Color tint, bool flip = false, float white = 0f)
         {
             var tex = anim.Frames[frame];
             var src = anim.SourceOf(frame);
             var pivot = flip ? new Vector2(src.Width - anim.Pivot.X, anim.Pivot.Y) : anim.Pivot;
-            batch.Draw(tex, new Vector2(MathF.Round(center.X), MathF.Round(center.Y)), src, Multiply(tint, anim.Tint), angle,
-                pivot, new Vector2(anim.Scale), flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, ImageOrientation.AsIs, 0f);
+            var at = new Vector2(MathF.Round(center.X), MathF.Round(center.Y));
+            var fx = flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            batch.Draw(tex, at, src, Multiply(tint, anim.Tint), angle, pivot, new Vector2(anim.Scale), fx, ImageOrientation.AsIs, 0f);
+            if (white > 0f && anim.Whites?[frame] is { } w)
+                batch.Draw(w, at, src, WhiteTint(white, tint.A), angle, pivot, new Vector2(anim.Scale), fx, ImageOrientation.AsIs, 0f);
         }
 
         private static Color Multiply(Color a, Color b) =>

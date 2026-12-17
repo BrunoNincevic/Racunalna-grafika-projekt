@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SoulRelease.Data;
 using SoulRelease.Game;
@@ -35,17 +36,22 @@ namespace SoulRelease.Combat
         {
             var box = HitboxAt(feet, facing);
             int count = 0;
+            bool killed = false;
+            var feel = FeelData.Current;
             foreach (var t in targets)
             {
                 if (!t.CanBeHit || alreadyHit.Contains(t) || !box.Intersects(t.Hurtbox)) continue;
                 alreadyHit.Add(t);
                 var point = (box.Center + t.Hurtbox.Center) * 0.5f;
                 var hit = new HitInfo(Owner, t, Data.Id, Data.Damage, point);
-                t.TakeHit(hit, new Vector2(facing * Data.Knockback, -Data.Knockback * 0.35f));
+                t.TakeHit(hit, new Vector2(facing * Data.Knockback, -Data.Knockback * feel.EnemyKnockback.Lift));
                 GameEvents.RaiseHit(hit);
+                if (t is Enemies.EnemyActor { Alive: false }) killed = true;
                 count++;
             }
-            if (count > 0) GameClock.Hitstop(Data.Hitstop);
+            // hit-stop: the attack's own freeze (player.json) scaled by feel.json, a little longer on a kill
+            if (count > 0)
+                GameClock.Hitstop(MathF.Min(Data.Hitstop * feel.Hitstop.Scale + (killed ? feel.Hitstop.KillBonus : 0f), feel.Hitstop.Max));
             return count;
         }
     }

@@ -63,7 +63,7 @@ namespace SoulRelease.Game
 
         private bool paused;
         private int pauseChoice;
-        private static readonly string[] PauseItems = { "RESUME", "RESTART", "CHOOSE MAP", "MUSIC", "EFFECTS", "QUIT GAME" };
+        private static readonly string[] PauseItems = { "RESUME", "RESTART", "CHOOSE MAP", "MUSIC", "EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
 
         private AutoPlay autoPlay;
         private MoveTest moveTest;
@@ -79,6 +79,7 @@ namespace SoulRelease.Game
             GraphicsDeviceManager.PreferredColorSpace = ColorSpace.Gamma; // pixel art colours as painted
             GraphicsDeviceManager.PreferredBackBufferFormat = PixelFormat.R8G8B8A8_UNorm;
             GraphicsDeviceManager.SynchronizeWithVerticalRetrace = true;
+            if (this.args.Contains("--record")) { GraphicsDeviceManager.PreferredBackBufferWidth = 640; GraphicsDeviceManager.PreferredBackBufferHeight = 360; }
         }
 
         protected override void BeginRun()
@@ -130,6 +131,8 @@ namespace SoulRelease.Game
         private void StartRun()
         {
             GameEvents.Clear();
+            FeelData.Reload(); // feel.json is read again every run, so R picks up edits
+            ScreenShake.Enabled = ShakeOn;
             var mapData = maps.Maps[mapIndex];
             map = TileMap.Load(GameData.PathOf(mapData.Level));
             arenaArt = ArtFor(mapData);
@@ -173,20 +176,86 @@ namespace SoulRelease.Game
             GameEvents.SoulReleased += () =>
             {
                 foreach (var e in enemies) e.Lure(player.Soul.Data);
-                ScreenShake.Add(1.5f);
+                ScreenShake.Event("soulRelease");
             };
             kills = 0;
             deathTimer = 0f;
             ScreenShake.Reset();
+            particles.Clear();
+            runDustTimer = 0f;
 
             GameEvents.EnemyDied += _ => kills++;
-            GameEvents.PlayerHurt += _ => ScreenShake.Add(4f);
-            GameEvents.PlayerDied += () => ScreenShake.Add(6f);
+            GameEvents.PlayerHurt += _ => ScreenShake.Event("playerHurt");
+            GameEvents.PlayerDied += () => ScreenShake.Event("playerDied");
+            HookFeelEvents();
+        }
+
+        // ------------------------------------------------------------------ game feel (numbers in feel.json)
+
+        private readonly Particles particles = new();
+        private float runDustTimer;
+
+        /// <summary>Sparks, dust and shake for hits, kills, jumps, landings and dashes.</summary>
+        private void HookFeelEvents()
+        {
+            var fx = FeelData.Current.Particles;
             GameEvents.Hit += hit =>
             {
-                if (hit.Attacker == player) ScreenShake.Add(hit.Damage >= 3 ? 3f : 1.5f);
+                if (hit.Target is EnemyActor enemy)
+                {
+                    // sparks fly the way the blow travels: up slash up, pogo down, otherwise away from the hero
+                    float dir = hit.AttackId switch
+                    {
+                        "up" => -MathF.PI / 2,
+                        "downAir" => MathF.PI / 2,
+                        _ => enemy.Body.Feet.X >= player.Body.Feet.X ? 0f : MathF.PI,
+                    };
+                    particles.Burst(fx.Slash, hit.Point, dir);
+                    particles.Burst(fx.SlashStreak, hit.Point, dir + MathF.PI / 2);
+                    if (enemy.Alive)
+                        ScreenShake.Event(hit.Damage >= FeelData.Current.ScreenShake.HeavyDamage ? "heavyHit" : "hit");
+                }
+                else if (hit.Target == player) particles.Burst(fx.Hurt, hit.Point, -MathF.PI / 2);
+            };
+            GameEvents.EnemyDied += e =>
+            {
+                if (e is EnemyActor enemy) particles.Burst(fx.Kill, enemy.Hurtbox.Center, -MathF.PI / 2);
+                ScreenShake.Event("kill");
+            };
+            GameEvents.PlayerJumped += () => particles.Burst(fx.JumpDust, player.Body.Feet, -MathF.PI / 2);
+            GameEvents.PlayerLanded += () =>
+            {
+                bool hard = player.LastFallHeight >= player.Data.HardLandingHeight;
+                var kind = hard ? fx.HardLandDust : fx.LandDust;
+                if (kind == null) return;
+                // two puffs rolling out to the sides along the floor
+                particles.Burst(kind, player.Body.Feet, 0f, (kind.Count + 1) / 2);
+                particles.Burst(kind, player.Body.Feet, MathF.PI, kind.Count / 2);
+                if (hard) ScreenShake.Event("hardLanding");
+            };
+            GameEvents.PlayerDashed += () =>
+            {
+                if (player.Body.Grounded) particles.Burst(fx.DashDust, player.Body.Feet, player.Facing > 0 ? MathF.PI : 0f);
             };
         }
+
+        /// <summary>Dust kicked up behind the hero's feet while he runs.</summary>
+        private void RunDust(float dt)
+        {
+            var kind = FeelData.Current.Particles.RunDust;
+            if (kind == null || dt <= 0f) return;
+            bool running = player.Alive && player.Body.Grounded && player.Current == PlayerController.State.Normal
+                           && MathF.Abs(player.Body.Velocity.X) >= kind.MinSpeed;
+            if (!running) { runDustTimer = 0f; return; }
+            runDustTimer -= dt;
+            if (runDustTimer > 0f) return;
+            runDustTimer = kind.Every;
+            float back = player.Body.Velocity.X > 0 ? MathF.PI : 0f;
+            particles.Burst(kind, player.Body.Feet + new Vector2(player.Body.Velocity.X > 0 ? -4f : 4f, 0f), back - MathF.Sign(MathF.Cos(back)) * 0.5f);
+        }
+
+        /// <summary>Screen shake on or off: the pause screen switch wins, else feel.json.</summary>
+        private bool ShakeOn => sound.User.ScreenShake ?? FeelData.Current.ScreenShake.Enabled;
 
         /// <summary>
         /// Hollow Knight style: touching a living enemy hurts (its contactDamage, usually 1 heart). Their real
@@ -256,7 +325,7 @@ namespace SoulRelease.Game
 
             UpdateUpgradeChoice((float)gameTime.Elapsed.TotalSeconds);
             if (!inMenu && args.Contains("--boon-test") && offer == null && gameTime.Total.TotalSeconds > 1) { offer = upgrades.RollOffer(); GameClock.Paused = true; }
-            GameClock.Tick((float)gameTime.Elapsed.TotalSeconds);
+            GameClock.Tick(FrameDelta((float)gameTime.Elapsed.TotalSeconds));
             float dt = GameClock.Delta;
 
             ScreenShake.Update(GameClock.RawDelta);
@@ -269,6 +338,8 @@ namespace SoulRelease.Game
             EnemyActor.Separate(enemies, dt);
             enemies.RemoveAll(e => e.Remove);
             ContactDamage();
+            RunDust(dt);
+            particles.Update(dt);
 
             if (player.Alive && moveTest == null)
             {
@@ -308,6 +379,7 @@ namespace SoulRelease.Game
                 renderer.EndSmooth();
             }
             else player.Draw(renderer);
+            particles.Draw(renderer);
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
             arenaArt.DrawFront(renderer);
@@ -318,6 +390,7 @@ namespace SoulRelease.Game
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
             autoPlay?.AfterPresent((float)gameTime.Total.TotalSeconds);
+            RecordAfterPresent();
             moveTest?.AfterDraw();
             BoonTest((float)gameTime.Elapsed.TotalSeconds);
 
@@ -398,13 +471,22 @@ namespace SoulRelease.Game
                 sound.ChangeVolume(musicOne: pauseChoice == 3, input.MenuRightPressed ? 1 : -1);
                 sound.Play("ui_move");
             }
+            if (pauseChoice == 5 && (input.ConfirmPressed || input.MenuLeftPressed || input.MenuRightPressed))
+            {
+                // screen shake switch: saved in settings.json, stays open so the change is visible
+                sound.User.ScreenShake = !ShakeOn;
+                ScreenShake.Enabled = ShakeOn;
+                sound.SaveUser();
+                sound.Play("ui_move");
+                return true;
+            }
             if (input.ConfirmPressed && !volumeLine)
             {
                 sound.Play("ui_pick");
                 paused = false;
                 if (pauseChoice == 1) StartRun();
                 else if (pauseChoice == 2) ToMapMenu();
-                else if (pauseChoice == 5) Exit();
+                else if (pauseChoice == 6) Exit();
             }
             return true;
         }
@@ -500,11 +582,17 @@ namespace SoulRelease.Game
             var gold = new Color(214, 180, 110);
             var dim = new Color(150, 136, 120);
             renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 160));
-            Centered("PAUSED", 82, gold, 5);
+            Centered("PAUSED", 74, gold, 5);
             for (int i = 0; i < PauseItems.Length; i++)
             {
-                string item = i == 3 ? Volume(PauseItems[i], sound.User.Music) : i == 4 ? Volume(PauseItems[i], sound.User.Effects) : PauseItems[i];
-                Centered(i == pauseChoice ? $"> {item} <" : item, 138 + i * 22, i == pauseChoice ? gold : dim, 3);
+                string item = i switch
+                {
+                    3 => Volume(PauseItems[i], sound.User.Music),
+                    4 => Volume(PauseItems[i], sound.User.Effects),
+                    5 => $"{PauseItems[i]} {(ShakeOn ? "ON" : "OFF")}",
+                    _ => PauseItems[i],
+                };
+                Centered(i == pauseChoice ? $"> {item} <" : item, 124 + i * 21, i == pauseChoice ? gold : dim, 3);
             }
             static string Volume(string name, int v) => $"{name} {(v == 0 ? "OFF" : v * 10 + "%")}";
             var p = input.Pad;

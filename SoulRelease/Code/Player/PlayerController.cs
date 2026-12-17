@@ -35,6 +35,8 @@ namespace SoulRelease.Player
         public SoulOrb Soul { get; }
         /// <summary>Which swing of the light combo comes next (0 = first).</summary>
         public int ComboStep { get; private set; }
+        /// <summary>How far the last fall before landing was, in pixels (dust and shake on hard landings).</summary>
+        public float LastFallHeight { get; private set; }
         private bool soulSpawned;
 
         private readonly SpriteSet sprites;
@@ -155,8 +157,9 @@ namespace SoulRelease.Player
 
             if (!wasGrounded && Body.Grounded)
             {
+                LastFallHeight = Body.Feet.Y - lastAirY;
                 GameEvents.RaisePlayerLanded();
-                OnLanded(Body.Feet.Y - lastAirY);
+                OnLanded(LastFallHeight);
             }
             if (!Body.Grounded) lastAirY = fallStartY;
 

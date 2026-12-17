@@ -124,9 +124,10 @@ namespace SoulRelease.Enemies
 
         public void TakeHit(in HitInfo hit, Vector2 knockback)
         {
+            var feel = FeelData.Current;
             Health -= hit.Damage;
-            flashTimer = 0.12f;
-            Body.Velocity += knockback * Data.KnockbackScale;
+            flashTimer = feel.EnemyFlash.Time;
+            Body.Velocity += knockback * Data.KnockbackScale * feel.EnemyKnockback.Scale * (Health <= 0 ? feel.EnemyKnockback.KillScale : 1f);
             if (hit.Attacker is PlayerController p && Current != State.Attack) Facing = p.Body.Feet.X < Body.Feet.X ? -1 : 1;
 
             if (Health <= 0)
@@ -638,6 +639,19 @@ namespace SoulRelease.Enemies
 
         // ------------------------------------------------------------------ drawing
 
+        /// <summary>0-1: how white the hit flash makes it right now (full at first, then fading; feel.json "enemyFlash").</summary>
+        private float FlashAmount
+        {
+            get
+            {
+                var f = FeelData.Current.EnemyFlash;
+                if (flashTimer <= 0f || f.Time <= 0f) return 0f;
+                float t = flashTimer / f.Time; // 1 -> 0
+                float fade = Math.Clamp(t / MathF.Max(0.01f, 1f - f.Hold), 0f, 1f);
+                return fade * f.Strength;
+            }
+        }
+
         public void Draw(PixelRenderer r)
         {
             var tint = Color.White;
@@ -649,7 +663,6 @@ namespace SoulRelease.Enemies
                 byte c = (byte)(a * t);
                 tint = new Color(c, c, c, a); // premultiplied alpha
             }
-            else if (flashTimer > 0f) tint = new Color(255, 120, 120);
             else if (Lured) tint = new Color(255, 225, 160); // entranced by the soul
             else if (Current == State.Dead && timer > Data.CorpseTime - 0.5f)
             {
@@ -659,9 +672,9 @@ namespace SoulRelease.Enemies
             if (Data.Brain == "wallcrawler" && Current != State.Dead)
             {
                 float angle = MathF.Atan2(normal.X, -normal.Y);
-                r.DrawRotated(Animator.Current, Animator.Frame, cling, angle, tint, flip: Facing != Animator.Current.Facing);
+                r.DrawRotated(Animator.Current, Animator.Frame, cling, angle, tint, flip: Facing != Animator.Current.Facing, white: FlashAmount);
             }
-            else r.DrawSprite(Animator, Body.Feet, Facing, tint);
+            else r.DrawSprite(Animator, Body.Feet, Facing, tint, FlashAmount);
 
             // Grave Crawler: "!" when it spots you, "?" when it loses you
             if (Alive && (spotMark > 0f || lostMark > 0f))

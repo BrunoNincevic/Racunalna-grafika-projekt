@@ -15,8 +15,19 @@ namespace SoulRelease.Audio
     /// </summary>
     public sealed class SoundSystem : IDisposable
     {
-        /// <summary>The player's own volume choices (pause screen), kept next to the exe.</summary>
-        public sealed class Settings { public int Music { get; set; } = 10; public int Effects { get; set; } = 10; } // 0-10
+        /// <summary>The player's own choices on the pause screen (volumes 0-10, screen shake), kept next to the exe.</summary>
+        public sealed class Settings
+        {
+            public int Music { get; set; } = 10;
+            public int Effects { get; set; } = 10;
+            /// <summary>Pause screen switch; null = use feel.json's "screenShake.enabled".</summary>
+            public bool? ScreenShake { get; set; }
+        }
+
+        public void SaveUser()
+        {
+            try { File.WriteAllText(settingsPath, JsonSerializer.Serialize(User)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
 
         public readonly SoundFileData Data;
         public readonly Settings User;
@@ -136,7 +147,7 @@ namespace SoulRelease.Audio
         {
             if (musicOne) User.Music = Math.Clamp(User.Music + by, 0, 10); else User.Effects = Math.Clamp(User.Effects + by, 0, 10);
             ApplyLoops();
-            try { File.WriteAllText(settingsPath, JsonSerializer.Serialize(User)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            SaveUser();
         }
 
         public void Dispose()

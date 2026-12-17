@@ -1,0 +1,95 @@
+// Game feel: hit-stop, hit flash, knockback, particles and screen shake. Tune numbers here; no code changes needed.
+// Times are in seconds, distances in game pixels (the 640x360 canvas), speeds in pixels per second.
+// Changes are read again when a run starts (R restarts).
+{
+  // HIT-STOP: the short freeze when a blow lands. Each attack's own freeze is in player.json ("hitstop").
+  "hitstop": {
+    "scale": 1.0,        // multiplies every attack's freeze (0 = no hit-stop at all)
+    "killBonus": 0.05,   // extra freeze on the blow that kills an enemy
+    "max": 0.14          // a freeze never lasts longer than this
+  },
+
+  // FLASH: an enemy turns white for a moment when hit.
+  "enemyFlash": {
+    "time": 0.1,         // how long the flash lasts (it fades out over this time)
+    "strength": 1.0,     // 1 = fully white at the start, 0 = no flash
+    "hold": 0.4          // part of the time it stays fully white before fading
+  },
+
+  // KNOCKBACK: how far enemies are pushed by the hero's blows. Each attack's push is in player.json ("knockback").
+  "enemyKnockback": {
+    "scale": 1.15,       // multiplies every push
+    "lift": 0.35,        // upward part of the push (0 = straight sideways)
+    "killScale": 1.5     // the killing blow pushes this much harder
+  },
+
+  // PARTICLES. Each kind: count, speed [min, max], life [min, max], size [min, max] in pixels,
+  // spread (degrees around its direction), gravity (negative floats up), drag (speed lost per second, 0-1),
+  // colors (picked at random; each fades out over its life).
+  "particles": {
+    "max": 500,
+    "slash": {           // sparks flying off a hit enemy, in the direction of the swing
+      "count": 7, "speed": [90, 210], "life": [0.12, 0.28], "size": [1, 2],
+      "spread": 70, "gravity": 380, "drag": 0.9,
+      "colors": [[255, 252, 236], [255, 220, 150], [240, 150, 90]]
+    },
+    "slashStreak": {     // a bright cut line across the hit point
+      "count": 1, "length": 22, "thickness": 1, "life": [0.09, 0.09], "speed": [0, 0], "spread": 50,
+      "colors": [[255, 255, 245]]
+    },
+    "kill": {            // extra burst when an enemy dies
+      "count": 14, "speed": [50, 170], "life": [0.25, 0.5], "size": [1, 3],
+      "spread": 360, "gravity": 260, "drag": 0.9,
+      "colors": [[255, 236, 190], [210, 190, 170], [150, 120, 110]]
+    },
+    "hurt": {            // the hero gets hit
+      "count": 8, "speed": [60, 160], "life": [0.15, 0.3], "size": [1, 2],
+      "spread": 360, "gravity": 300, "drag": 0.9,
+      "colors": [[255, 120, 110], [200, 60, 60], [255, 230, 220]]
+    },
+    "jumpDust": {
+      "count": 6, "speed": [15, 45], "life": [0.25, 0.4], "size": [1, 2],
+      "spread": 50, "gravity": -20, "drag": 0.97,
+      "colors": [[150, 138, 124], [120, 110, 100]]
+    },
+    "landDust": {
+      "count": 8, "speed": [25, 70], "life": [0.25, 0.4], "size": [1, 2],
+      "spread": 30, "gravity": -15, "drag": 0.97,
+      "colors": [[150, 138, 124], [120, 110, 100]]
+    },
+    "hardLandDust": {
+      "count": 16, "speed": [40, 120], "life": [0.3, 0.55], "size": [1, 3],
+      "spread": 30, "gravity": -15, "drag": 0.97,
+      "colors": [[160, 148, 132], [120, 110, 100], [95, 88, 82]]
+    },
+    "dashDust": {        // puff left behind when a dash starts on the ground
+      "count": 7, "speed": [30, 80], "life": [0.2, 0.35], "size": [1, 2],
+      "spread": 35, "gravity": -25, "drag": 0.96,
+      "colors": [[150, 138, 124], [120, 110, 100]]
+    },
+    "runDust": {         // little kicks of dust while running
+      "count": 1, "every": 0.14, "minSpeed": 100, "speed": [10, 30], "life": [0.2, 0.32], "size": [1, 2],
+      "spread": 40, "gravity": -18, "drag": 0.97,
+      "colors": [[140, 128, 116], [115, 106, 98]]
+    }
+  },
+
+  // SCREEN SHAKE. Kept small on purpose. "enabled": false turns it off for good;
+  // the pause screen also has a SCREEN SHAKE switch (saved in settings.json next to the game).
+  "screenShake": {
+    "enabled": true,
+    "strength": 0.5,     // multiplies every shake below (0.5 = half; 1 = full)
+    "max": 3,            // never moves the picture more than this many game pixels
+    "fade": 16,          // how quickly it calms down (pixels per second)
+    "events": {          // shake size per event, in game pixels before "strength"
+      "hit": 1.0,
+      "heavyHit": 2.0,   // a blow doing "heavyDamage" or more
+      "kill": 1.5,
+      "playerHurt": 3.0,
+      "playerDied": 4.0,
+      "soulRelease": 1.5,
+      "hardLanding": 1.5
+    },
+    "heavyDamage": 2
+  }
+}
