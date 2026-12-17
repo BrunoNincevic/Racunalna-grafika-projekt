@@ -15,7 +15,7 @@ namespace SoulRelease.Presentation
         public float FadeOut = 0.45f;
         public float FadeIn = 0.8f;
         /// <summary>Light radius in canvas pixels, and how much it breathes while the soul still lures.</summary>
-        public float Radius = 84f;
+        public float BaseRadius = 84f;
         public float Pulse = 5f;
         /// <summary>Edge darkening during a normal fight, and with the soul out.</summary>
         public float Vignette = 0.3f;
@@ -25,6 +25,11 @@ namespace SoulRelease.Presentation
         private Vector2 lightPos;
         private float time;
 
+        /// <summary>This frame's values, as sent to the shader (Darkness eased, 0..1; light in canvas pixels).</summary>
+        public float Darkness { get; private set; }
+        public Vector2 LightPos => lightPos;
+        public float Radius { get; private set; } = 84f;
+
         /// <param name="player">null in menus: no darkness, no vignette.</param>
         public void Update(PixelRenderer r, PlayerController player, float rawDt)
         {
@@ -32,6 +37,7 @@ namespace SoulRelease.Presentation
             if (player == null)
             {
                 darkness = 0f;
+                Darkness = 0f;
                 r.Darkness = 0f;
                 r.Vignette = 0f;
                 return;
@@ -48,11 +54,13 @@ namespace SoulRelease.Presentation
             var target = soul != null && soul.Current != SoulOrb.State.Held ? soul.Position : chest;
             lightPos = darkness <= 0f ? target : Vector2.Lerp(lightPos, target, 1f - MathF.Exp(-25f * rawDt));
 
-            float radius = Radius;
+            float radius = BaseRadius;
             if (soul != null && soul.IsLuring) radius += Pulse * MathF.Sin(time * 8f); // same beat as the orb's glow
 
             // Ease in/out so the fade starts and ends softly
             float d = darkness * darkness * (3f - 2f * darkness);
+            Darkness = d;
+            Radius = radius;
             r.Darkness = d;
             r.LightPos = lightPos;
             r.LightRadius = radius;

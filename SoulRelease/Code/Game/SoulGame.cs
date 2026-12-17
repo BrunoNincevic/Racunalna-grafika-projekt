@@ -97,6 +97,7 @@ namespace SoulRelease.Game
             input = new GameInput(Input);
             renderer = new PixelRenderer(GraphicsDevice, EffectSystem);
             lighting = new SoulLighting();
+            glowFx = new GlowEffects();
             shotTimes = ShotTimes(args);
             library = new SpriteLibrary(GraphicsDevice);
             boonScreen = new BoonScreen(GraphicsDevice);
@@ -258,6 +259,7 @@ namespace SoulRelease.Game
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
+            glowFx.Update(player, dt);
             projectiles.Update(map, player, player.Body.Box.Center, dt);
             EnemyActor.Separate(enemies, dt);
             enemies.RemoveAll(e => e.Remove);
@@ -295,6 +297,8 @@ namespace SoulRelease.Game
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
             arenaArt.DrawFront(renderer);
+            renderer.BeginGlow(); // eyes and sparks: they shine by themselves in the dark
+            glowFx.Draw(renderer, enemies, lighting);
             renderer.BeginHud(); // from here on nothing is darkened by the soul's light
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
@@ -320,6 +324,7 @@ namespace SoulRelease.Game
         private bool grabbed;
 
         private SoulLighting lighting;
+        private GlowEffects glowFx;
         private float[] shotTimes;
         private float lastShotTime;
 

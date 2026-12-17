@@ -1,0 +1,24 @@
+// Bloom, step 1: keeps only the bright parts of the lit picture (soul, moon, eyes, sparks), at half size.
+// Each output pixel averages a 2x2 block of canvas pixels, so a 1-pixel spark is never skipped.
+shader BloomBright : SpriteBase
+{
+    stage float Threshold;      // 0..1: how bright a colour must be to glow
+    stage float2 SourceTexel;   // one canvas pixel, in 0..1 picture units
+
+    float3 Bright(float2 uv)
+    {
+        float3 c = Texture0.Sample(Sampler, uv).rgb;
+        float peak = max(c.r, max(c.g, c.b));
+        // soft knee: starts glowing at Threshold, full glow 0.2 above it
+        return c * saturate((peak - Threshold) / 0.2);
+    }
+
+    stage override float4 Shading()
+    {
+        float2 uv = streams.TexCoord;
+        float2 h = SourceTexel * 0.5;
+        float3 sum = Bright(uv + float2(-h.x, -h.y)) + Bright(uv + float2(h.x, -h.y))
+                   + Bright(uv + float2(-h.x, h.y)) + Bright(uv + float2(h.x, h.y));
+        return float4(sum * 0.25, 1.0);
+    }
+};
