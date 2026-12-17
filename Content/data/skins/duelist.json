@@ -16,7 +16,8 @@
       "idle":      { "folder": "idle",       "fps": 9,  "loop": true },
       "run":       { "folder": "run",        "fps": 14, "loop": true, "skipFirst": true },
       "runStart":  { "folder": "run_start",  "fps": 18, "loop": false, "frames": [1, 4] },
-      "runStop":   { "folder": "run_stop",   "fps": 22, "loop": false, "frames": [1, 8] },
+      // skid: knees bend, feet slide (PixelLab "skid stop b", 2026-12-17). The old tilting one is in run_stop.
+      "runStop":   { "folder": "skid_stop",  "fps": 16, "loop": false, "frames": [3, 8] },
       "turn":      { "folder": "turn",       "fps": 24, "loop": false, "frames": [1, 4] },
       "jump":      { "folder": "jump_start", "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
       "jumpRun":   { "folder": "jump_rise",  "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },

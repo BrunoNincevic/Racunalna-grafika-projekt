@@ -292,6 +292,7 @@ namespace SoulRelease.Player
             if (wallJumpLockTimer > 0f) return; // carried by the wall jump
             float target = moveX * Data.RunSpeed * control;
             float accel = Body.Grounded ? (moveX != 0f ? Data.GroundAccel : Data.GroundDecel) : Data.AirAccel;
+            if (Body.Grounded && moveX == 0f && moveAnim == "runStop" && Data.SkidDecel > 0f) accel = Data.SkidDecel; // slide a little while skidding
             Body.Velocity.X = Approach(Body.Velocity.X, target, accel * dt);
             if (moveX != 0f && (Current == State.Normal)) Facing = MathF.Sign(moveX) > 0 ? 1 : -1;
         }

@@ -278,6 +278,8 @@ namespace SoulRelease.Data
 
         /// <summary>Landing after falling at least this many pixels plays the hard landing and briefly roots the hero.</summary>
         public float HardLandingHeight { get; set; } = 120f;
+        /// <summary>Slow-down while the run-stop (skid) animation plays, so he slides a little. 0 = groundDecel.</summary>
+        public float SkidDecel { get; set; }
         public float HardLandingStun { get; set; } = 0.15f;
 
         /// <summary>Wall slide / wall jump. WallSlideSpeed 0 turns it off.</summary>

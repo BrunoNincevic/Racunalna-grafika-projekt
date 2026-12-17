@@ -10,6 +10,7 @@
   "runSpeed": 150,
   "groundAccel": 1800,
   "groundDecel": 2200,
+  "skidDecel": 650,          // letting go while running: he skids this gently (about 17 px of slide)
   "airAccel": 1200,
   "gravity": 1100,
   "fallGravityMultiplier": 1.3,
