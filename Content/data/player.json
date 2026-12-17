@@ -24,6 +24,7 @@
   "dashTime": 0.21,          // ~97 px, enough to pass through a boss
   "dashPhaseExtra": 0.25,    // a dash never stops inside an enemy: it carries on until clear
   "dashAfterInvulnerability": 0.12,
+  "hurtInvulnerability": 1.3, // after getting hit he blinks and can't be hurt this long (was 1.0)
   "dashCooldown": 0.45,
   "dashBuffer": 0.12,       // pressed this much too early still counts; a dash also cuts off any attack
   "airDashes": 1,

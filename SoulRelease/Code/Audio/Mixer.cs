@@ -14,6 +14,21 @@ namespace SoulRelease.Audio
 
         public Clip(string path)
         {
+            if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            {
+                // .wav (generated layers): NAudio reads it as floats
+                using var wf = new WaveFileReader(path);
+                var w = wf.ToSampleProvider();
+                Rate = w.WaveFormat.SampleRate;
+                int ch = w.WaveFormat.Channels;
+                var list = new List<float>();
+                var b = new float[ch * 4096];
+                int m;
+                while ((m = w.Read(b, 0, b.Length)) > 0)
+                    for (int i = 0; i + ch <= m; i += ch) { list.Add(b[i]); list.Add(b[ch > 1 ? i + 1 : i]); }
+                Samples = list.ToArray();
+                return;
+            }
             using var r = new VorbisReader(path);
             Rate = r.SampleRate;
             var all = new List<float>();

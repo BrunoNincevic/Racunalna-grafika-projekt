@@ -20,7 +20,7 @@ These are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (free for an
 - Basic Spell Impacts by Lentikula: soul, dash, bone bolt, boss bell (https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx)
 - Impact Sounds, RPG Audio and Interface Sounds by Kenney: hits, steps, cloth, bells, menus (https://kenney.nl)
 
-The effects are cut, layered, slowed or reversed versions of those files. The sword swings (`swing_*.ogg`), the wind (`wind.ogg`)
+The effects are cut, layered, slowed or reversed versions of those files. The sword swings (`swing_*.ogg`), the hit punches (`impact_*.wav`, `hero_hurt_*.wav`, made by tools/make_impact_sounds.cs), the wind (`wind.ogg`)
 and the crypt air with water drops (`crypt_air.ogg`) were generated for this game.
 
 ## Code libraries

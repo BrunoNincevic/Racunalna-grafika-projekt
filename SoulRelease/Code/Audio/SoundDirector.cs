@@ -51,7 +51,8 @@ namespace SoulRelease.Audio
         private void OnHit(HitInfo hit)
         {
             if (hit.Target is not EnemyActor e) return; // the hero being hit has its own event
-            sound.Play(hit.Damage >= 3 ? "hit_heavy" : "hit", hit.Point.X);
+            // the killing blow gets its own heavier sound; heavy blows (damage 2+) the deeper one
+            sound.Play(!e.Alive && sound.Data.Sounds.ContainsKey("hit_kill") ? "hit_kill" : hit.Damage >= 2 ? "hit_heavy" : "hit", hit.Point.X);
             if (e.Alive) Enemy(e, s => s.Hurt);
         }
 

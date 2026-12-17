@@ -14,13 +14,19 @@
     "slash":       { "files": ["audio/sfx/swing_1.ogg", "audio/sfx/swing_2.ogg", "audio/sfx/swing_3.ogg"], "volume": 0.5, "pitch": [0.92, 1.1] },
     "slash_light3":{ "files": ["audio/sfx/swing_thrust.ogg"], "volume": 0.5, "pitch": [0.95, 1.05] },
     "slash_heavy": { "files": ["audio/sfx/swing_heavy_1.ogg", "audio/sfx/swing_heavy_2.ogg"], "volume": 0.65, "pitch": [0.95, 1.05] },
-    "hit":         { "files": ["audio/sfx/hit_1.ogg", "audio/sfx/hit_2.ogg", "audio/sfx/hit_3.ogg"], "volume": 0.6, "pitch": [0.92, 1.1] },
-    "hit_heavy":   { "files": ["audio/sfx/hit_heavy_1.ogg", "audio/sfx/hit_heavy_2.ogg"], "volume": 0.75, "pitch": [0.92, 1.05] },
+    // hits: the recorded smack with a generated punch underneath ("with"), see tools/make_impact_sounds.cs
+    "hit":         { "files": ["audio/sfx/hit_1.ogg", "audio/sfx/hit_2.ogg", "audio/sfx/hit_3.ogg"], "volume": 0.6, "pitch": [0.92, 1.1], "with": "impact" },
+    "impact":      { "files": ["audio/sfx/impact_1.wav", "audio/sfx/impact_2.wav", "audio/sfx/impact_3.wav"], "volume": 0.7, "pitch": [0.9, 1.1] },
+    "impact_heavy":{ "files": ["audio/sfx/impact_1.wav", "audio/sfx/impact_2.wav"], "volume": 0.85, "pitch": [0.72, 0.82] },
+    "hit_kill":    { "files": ["audio/sfx/hit_heavy_1.ogg", "audio/sfx/hit_heavy_2.ogg"], "volume": 0.7, "pitch": [0.95, 1.05], "with": "impact_kill" },
+    "impact_kill": { "files": ["audio/sfx/impact_kill.wav"], "volume": 0.8, "pitch": [0.95, 1.05] },
+    "hit_heavy":   { "files": ["audio/sfx/hit_heavy_1.ogg", "audio/sfx/hit_heavy_2.ogg"], "volume": 0.75, "pitch": [0.92, 1.05], "with": "impact_heavy" },
     "jump":        { "files": ["audio/sfx/jump_1.ogg", "audio/sfx/jump_2.ogg"], "volume": 0.35, "pitch": [1.0, 1.15] },
     "land":        { "files": ["audio/sfx/land_1.ogg", "audio/sfx/land_2.ogg"], "volume": 0.35, "pitch": [0.95, 1.1], "gap": 0.12 },
     "footstep":    { "files": ["audio/sfx/step_1.ogg", "audio/sfx/step_2.ogg", "audio/sfx/step_3.ogg", "audio/sfx/step_4.ogg"], "volume": 0.16, "pitch": [0.9, 1.1] },
     "dash":        { "files": ["audio/sfx/dash.ogg"], "volume": 0.4, "pitch": [0.95, 1.1] },
-    "hurt":        { "files": ["audio/sfx/hurt_1.ogg", "audio/sfx/hurt_2.ogg"], "volume": 0.8, "pitch": [0.95, 1.05] },
+    "hurt":        { "files": ["audio/sfx/hurt_1.ogg", "audio/sfx/hurt_2.ogg"], "volume": 0.8, "pitch": [0.95, 1.05], "with": "hero_hurt" },
+    "hero_hurt":   { "files": ["audio/sfx/hero_hurt_1.wav", "audio/sfx/hero_hurt_2.wav"], "volume": 0.8, "pitch": [0.97, 1.03] },
     "defeat":      { "files": ["audio/sfx/defeat.ogg"], "volume": 0.8 },
 
     // --- the soul
