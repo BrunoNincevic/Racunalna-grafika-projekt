@@ -226,7 +226,7 @@ namespace SoulRelease.Player
                 && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact && sprites.Has("wallSlide"))
             {
                 Current = State.WallSlide;
-                Facing = -Body.WallContact; // the art leans away from the wall
+                Facing = Data.WallSlideFacesWall ? Body.WallContact : -Body.WallContact; // which way the skin's slide art looks
                 moveAnim = null;
                 Animator.Play(sprites.Get("wallSlide"), restart: true);
                 return;
@@ -238,14 +238,16 @@ namespace SoulRelease.Player
         private void UpdateWallSlide(GameInput input, float dt)
         {
             // Keep pressing into the wall to stay on it
-            Body.Velocity.X = Body.WallContact != 0 ? Body.WallContact * 30f : -Facing * 30f;
+            int away = Data.WallSlideFacesWall ? -Facing : Facing;
+            Body.Velocity.X = Body.WallContact != 0 ? Body.WallContact * 30f : -away * 30f;
             airDashesLeft = Data.AirDashes;
 
             if (jumpBufferTimer > 0f)
             {
                 // Wall jump: up and away from the wall
                 Current = State.Normal;
-                Body.Velocity.X = Facing * Data.WallJumpVelocity[0];
+                Facing = away;
+                Body.Velocity.X = away * Data.WallJumpVelocity[0];
                 Jump(-Data.WallJumpVelocity[1]);
                 wallJumpLockTimer = Data.WallJumpLock;
                 if (sprites.Has("wallJump")) PlayMove("wallJump");

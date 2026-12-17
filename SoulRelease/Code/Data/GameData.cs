@@ -164,6 +164,8 @@ namespace SoulRelease.Data
         /// <summary>Per frame, put the lowest drawn pixel on the feet point. For jump/fall art that PixelLab
         /// drew rising inside its frame, so the sprite stays on the collision box.</summary>
         public bool AlignFeet { get; set; }
+        /// <summary>Moves the drawing by [x, y] pixels (x as if facing right), e.g. so a wall slide touches the wall.</summary>
+        public float[] Offset { get; set; }
     }
 
     public sealed class AttackData
@@ -280,6 +282,8 @@ namespace SoulRelease.Data
         public float HardLandingHeight { get; set; } = 120f;
         /// <summary>Slow-down while the run-stop (skid) animation plays, so he slides a little. 0 = groundDecel.</summary>
         public float SkidDecel { get; set; }
+        /// <summary>Skin: true if the wall slide art faces the wall (hand on it), false if it leans away.</summary>
+        public bool WallSlideFacesWall { get; set; }
         public float HardLandingStun { get; set; } = 0.15f;
 
         /// <summary>Wall slide / wall jump. WallSlideSpeed 0 turns it off.</summary>

@@ -5,6 +5,7 @@
 // No "apex" animation: PixelLab's apex frames came out off-model (tan legs), so the rise holds until the fall.
 {
   "name": "Ashen Duelist",
+  "wallSlideFacesWall": true, // his wall slide art looks at the wall
 
   // pivot = the feet point inside a frame (x, y from the top-left).
   // alignFeet = per frame, the lowest drawn pixel sits on the feet (for art PixelLab drew mid-air).
@@ -19,12 +20,15 @@
       // skid: knees bend, feet slide (PixelLab "skid stop b", 2026-12-17). The old tilting one is in run_stop.
       "runStop":   { "folder": "skid_stop",  "fps": 16, "loop": false, "frames": [3, 8] },
       "turn":      { "folder": "turn",       "fps": 24, "loop": false, "frames": [1, 4] },
-      "jump":      { "folder": "jump_start", "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
+      // regular jump uses the running jump's tucked legs too (jump_start kicked the legs forward; Bruno 2026-12-17)
+      "jump":      { "folder": "jump_rise",  "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
       "jumpRun":   { "folder": "jump_rise",  "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
       "fall":      { "folder": "fall",       "fps": 10, "loop": true,  "frames": [1, 4], "alignFeet": true },
       "land":      { "folder": "land",       "fps": 20, "loop": false, "frames": [1, 4] },
       "landHard":  { "folder": "land_hard",  "fps": 20, "loop": false, "frames": [1, 8] },
-      "wallSlide": { "folder": "wall_slide", "fps": 8,  "loop": false, "frames": [2, 4], "alignFeet": true },
+      // wall slide: faces the wall, free hand pressed on it (PixelLab "wall slide hand b", 2026-12-17).
+      // offset pulls him back so the hand just touches the wall instead of the body sinking into it.
+      "wallSlide": { "folder": "wall_slide_hand", "fps": 8, "loop": false, "holdFrame": 4, "offset": [-3, -4] },
       "wallJump":  { "folder": "wall_jump",  "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true },
 
       "light":     { "folder": "attack_1_slash",  "fps": 20, "loop": false },

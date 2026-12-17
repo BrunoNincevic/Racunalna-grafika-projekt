@@ -25,6 +25,8 @@ namespace SoulRelease.Presentation
         public Vector2 Pivot;
         /// <summary>Optional per-frame feet height (alignFeet): art drawn mid-air in its frame stays on the body.</summary>
         public float[] FramePivotY;
+        /// <summary>Drawing offset in pixels (x as if facing the art direction).</summary>
+        public Vector2 Offset;
         public int Facing;
 
         public float PivotYOf(int frame) => FramePivotY != null ? FramePivotY[frame] : Pivot.Y;
@@ -174,7 +176,7 @@ namespace SoulRelease.Presentation
                         Fps = anim.Fps, Loop = anim.Loop,
                         Pivot = new Vector2(pivot[0], pivot[1]),
                         Facing = data.Facing >= 0 ? 1 : -1,
-                        Scale = data.Scale, Tint = tint,
+                        Scale = data.Scale, Tint = tint, Offset = anim.Offset is { Length: >= 2 } ? new Vector2(anim.Offset[0], anim.Offset[1]) : Vector2.Zero,
                     };
                     continue;
                 }
@@ -205,7 +207,7 @@ namespace SoulRelease.Presentation
                     Loop = anim.Loop,
                     Pivot = new Vector2(pivot[0], pivot[1]),
                     Facing = data.Facing >= 0 ? 1 : -1,
-                    Scale = data.Scale, Tint = tint,
+                    Scale = data.Scale, Tint = tint, Offset = anim.Offset is { Length: >= 2 } ? new Vector2(anim.Offset[0], anim.Offset[1]) : Vector2.Zero,
                 };
             }
             return set;
