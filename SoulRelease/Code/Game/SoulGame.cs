@@ -420,7 +420,8 @@ namespace SoulRelease.Game
             var rp = player.Rig;
             var white = Color.White;
             rp.Pose("idle", 0f);
-            rp.Draw(renderer, new Vector2(95, 346), 1, white, 0.37f);
+            rp.Draw(renderer, new Vector2(95, 346), 1, white, 0.32f);
+            if (args.Contains("--joints")) rp.DrawJoints(renderer, new Vector2(95, 346), 1, 0.32f);
             var walk = rp.Rig.Anims.TryGetValue("walk", out var w) ? w.Data.Length : 1f;
             for (int i = 0; i < 8; i++)
             {

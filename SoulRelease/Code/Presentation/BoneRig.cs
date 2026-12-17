@@ -53,6 +53,8 @@ namespace SoulRelease.Presentation
         public float Y { get; set; }
         public float Rot { get; set; }
         public float Scale { get; set; } = 1f;
+        /// <summary>Extra stretch along the image height (e.g. longer legs hidden under the coat).</summary>
+        public float Sy { get; set; } = 1f;
         public bool FlipX { get; set; }
     }
 
@@ -360,8 +362,16 @@ namespace SoulRelease.Presentation
                 var pivot = new Vector2(part.Pivot?[0] ?? img.Width / 2f, part.Pivot?[1] ?? img.Height / 2f);
                 if (flip) pivot.X = img.Width - pivot.X;
                 var pos = new Vector2(feet.X + f * at.X * scale, feet.Y + at.Y * scale);
-                r.DrawPart(tex, pos, pivot * k, new Vector2(s * bp.Sx / k, s * bp.Sy / k), f * angle, flip, tint);
+                r.DrawPart(tex, pos, pivot * k, new Vector2(s * bp.Sx / k, s * part.Sy * bp.Sy / k), f * angle, flip, tint);
             }
+        }
+
+        /// <summary>Small dots on every bone joint of the last Draw (for checking the rig).</summary>
+        public void DrawJoints(PixelRenderer r, Vector2 feet, int facing, float scale)
+        {
+            float f = facing < 0 ? -1f : 1f;
+            foreach (var p in worldPos)
+                r.DrawPart(r.White, new Vector2(feet.X + f * p.X * scale - 1f, feet.Y + p.Y * scale - 1f), Vector2.Zero, new Vector2(2f), 0f, false, new Color(80, 255, 120));
         }
 
         private static Vector2 Rotate(Vector2 v, float a)
