@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SoulRelease.Physics2D;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
+using Stride.Rendering;
 
 namespace SoulRelease.Presentation
 {
@@ -22,18 +23,40 @@ namespace SoulRelease.Presentation
         private Texture backdrop;  // the game area in real window pixels: background first, then the canvas on top
         private int backdropScale; // window pixels per canvas pixel
         private readonly Texture white;
+        private readonly Texture hud;  // HUD and menus on top of the world: drawn after the light, so they never dim
+        private bool hudActive;
         private GraphicsContext context;
+
+        // Our own post-process shader (Effects/SoulLight.sdsl), run on the finished world picture in Present.
+        private readonly EffectInstance light;
+        private static readonly ValueParameterKey<float> DarknessKey = ParameterKeys.NewValue(0f, "SoulLight.Darkness");
+        private static readonly ValueParameterKey<Vector2> LightPosKey = ParameterKeys.NewValue(Vector2.Zero, "SoulLight.LightPos");
+        private static readonly ValueParameterKey<float> LightRadiusKey = ParameterKeys.NewValue(0f, "SoulLight.LightRadius");
+        private static readonly ValueParameterKey<float> VignetteKey = ParameterKeys.NewValue(0f, "SoulLight.Vignette");
+        private static readonly ValueParameterKey<Vector2> CanvasSizeKey = ParameterKeys.NewValue(Vector2.Zero, "SoulLight.CanvasSize");
+
+        /// <summary>How dark the world is away from the light (0 = as painted, 1 = soul out: dark, cold and grey).</summary>
+        public float Darkness { get; set; }
+        /// <summary>Centre of the soul's light, in canvas pixels.</summary>
+        public Vector2 LightPos { get; set; }
+        /// <summary>Radius of the soul's light, in canvas pixels.</summary>
+        public float LightRadius { get; set; } = 80f;
+        /// <summary>How much the edges of the screen darken (0 = none).</summary>
+        public float Vignette { get; set; }
 
         public Texture White => white;
 
-        public PixelRenderer(GraphicsDevice device)
+        public PixelRenderer(GraphicsDevice device, EffectSystem effects = null)
         {
             this.device = device;
             batch = new SpriteBatch(device);
             backBatch = new SpriteBatch(device);
             canvas = Texture.New2D(device, Width, Height, PixelFormat.R8G8B8A8_UNorm,
                 TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            hud = Texture.New2D(device, Width, Height, PixelFormat.R8G8B8A8_UNorm,
+                TextureFlags.ShaderResource | TextureFlags.RenderTarget);
             white = Texture.New2D(device, 1, 1, PixelFormat.R8G8B8A8_UNorm, new[] { Color.White });
+            if (effects != null) light = new EffectInstance(effects.LoadEffect("SoulLight").WaitForResult());
         }
 
         // ------------------------------------------------------------------ frame
@@ -51,15 +74,33 @@ namespace SoulRelease.Presentation
             }
             cl.SetRenderTargetAndViewport(null, backdrop);
             cl.Clear(backdrop, clear);
+            cl.SetRenderTargetAndViewport(null, hud);
+            cl.Clear(hud, Color.Transparent);
+            hudActive = false;
             cl.SetRenderTargetAndViewport(null, canvas);
             cl.Clear(canvas, Color.Transparent);
             batch.VirtualResolution = new Vector3(Width, Height, 1f);
             batch.Begin(ctx, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
         }
 
+        /// <summary>
+        /// Ends the world and starts the HUD layer: everything drawn from here on (hearts, text, menus) sits on top
+        /// of the soul's light and darkness. Without this call everything counts as world.
+        /// </summary>
+        public void BeginHud()
+        {
+            if (hudActive) return;
+            EndCanvas();
+            hudActive = true;
+            context.CommandList.SetRenderTargetAndViewport(null, hud);
+            batch.VirtualResolution = new Vector3(Width, Height, 1f);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+        }
+
         public void EndCanvas()
         {
             batch.End();
+            if (hudActive) return; // the HUD layer goes on top in Present
             // lay the pixel canvas over the background
             context.CommandList.SetRenderTargetAndViewport(null, backdrop);
             batch.VirtualResolution = new Vector3(Width, Height, 1f);
@@ -103,9 +144,31 @@ namespace SoulRelease.Presentation
             var dest = new RectangleF(MathF.Floor((bw - w) / 2) + shake.X, MathF.Floor((bh - h) / 2) + shake.Y, w, h);
 
             batch.VirtualResolution = new Vector3(bw, bh, 1f);
-            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
+            DrawLitPicture(dest);
+        }
+
+        /// <summary>World through the SoulLight shader, then the HUD on top, into the current render target.</summary>
+        private void DrawLitPicture(RectangleF dest)
+        {
+            if (light != null)
+            {
+                var p = light.Parameters;
+                p.Set(DarknessKey, Darkness);
+                p.Set(LightPosKey, new Vector2(LightPos.X / Width, LightPos.Y / Height));
+                p.Set(LightRadiusKey, LightRadius / Height);
+                p.Set(VignetteKey, Vignette);
+                p.Set(CanvasSizeKey, new Vector2(Width, Height));
+            }
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp, effect: light);
             batch.Draw(backdrop, dest, Color.White);
             batch.End();
+
+            if (hudActive)
+            {
+                batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+                batch.Draw(hud, dest, Color.White);
+                batch.End();
+            }
         }
 
         // ------------------------------------------------------------------ drawing
@@ -230,19 +293,26 @@ namespace SoulRelease.Presentation
             tex.Save(context.CommandList, stream, ImageFileType.Png);
         }
 
-        /// <summary>Saves the finished picture (without window borders or shake) as a PNG (call after EndCanvas).</summary>
+        /// <summary>Saves the finished picture, light and HUD included (without window borders or shake) as a PNG (call after EndCanvas).</summary>
         public void SaveCanvas(string path)
         {
+            using var picture = Texture.New2D(device, backdrop.Width, backdrop.Height, PixelFormat.R8G8B8A8_UNorm,
+                TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            context.CommandList.SetRenderTargetAndViewport(null, picture);
+            batch.VirtualResolution = new Vector3(Width, Height, 1f);
+            DrawLitPicture(new RectangleF(0, 0, Width, Height));
             using var stream = System.IO.File.Create(path);
-            backdrop.Save(context.CommandList, stream, ImageFileType.Png);
+            picture.Save(context.CommandList, stream, ImageFileType.Png);
         }
 
         public void Dispose()
         {
             batch.Dispose();
             backBatch.Dispose();
+            light?.Dispose();
             backdrop?.Dispose();
             canvas.Dispose();
+            hud.Dispose();
             white.Dispose();
         }
     }

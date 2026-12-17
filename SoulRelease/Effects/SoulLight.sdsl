@@ -1,0 +1,42 @@
+// Fake 2D lighting for the finished world picture (background + canvas), run by PixelRenderer.Present.
+// The HUD is drawn afterwards, so it never darkens.
+//
+// While the soul is out (Darkness -> 1) the world turns dark, cold and grey, and only a circle of warm light
+// around the soul keeps its colours. The light falls off in hard bands and is computed per canvas pixel,
+// so it matches the pixel art instead of looking like a smooth modern gradient.
+shader SoulLight : SpriteBase
+{
+    stage float Darkness;     // 0 = world as painted, 1 = soul out
+    stage float2 LightPos;    // centre of the soul's light, 0..1 across the picture
+    stage float LightRadius;  // in picture heights
+    stage float Vignette;     // 0 = none
+    stage float2 CanvasSize;  // 640 x 360: the light is computed once per canvas pixel
+
+    stage override float4 Shading()
+    {
+        float4 c = base.Shading();
+
+        // Snap to the centre of the canvas pixel, so light edges are pixel-sized steps
+        float2 uv = (floor(streams.TexCoord * CanvasSize) + 0.5) / CanvasSize;
+        float aspect = CanvasSize.x / CanvasSize.y;
+
+        // How lit this pixel is by the soul: 1 at the centre, 0 at the radius, in 5 hard bands
+        float dist = length((uv - LightPos) * float2(aspect, 1.0)) / max(LightRadius, 0.0001);
+        float light = saturate(1.0 - dist);
+        light = ceil(light * 5.0) / 5.0;
+        light = light * light * (3.0 - 2.0 * light);
+
+        // Away from the soul: grey, slightly blue, dim. Near it: warm, a touch brighter.
+        float grey = dot(c.rgb, float3(0.299, 0.587, 0.114));
+        float3 dark = lerp(c.rgb, grey * float3(0.8, 0.88, 1.05), 0.65) * 0.3;
+        float3 warm = c.rgb * float3(1.18, 1.04, 0.86);
+        float3 lit = lerp(dark, warm, light);
+        float3 rgb = lerp(c.rgb, lit, Darkness);
+
+        // Vignette: the corners fade into the dark
+        float edge = length((uv - 0.5) * float2(aspect, 1.0));
+        rgb *= 1.0 - Vignette * smoothstep(0.45, 1.05, edge);
+
+        return float4(rgb, c.a);
+    }
+};

@@ -95,7 +95,9 @@ namespace SoulRelease.Game
 
             GameData.Init();
             input = new GameInput(Input);
-            renderer = new PixelRenderer(GraphicsDevice);
+            renderer = new PixelRenderer(GraphicsDevice, EffectSystem);
+            lighting = new SoulLighting();
+            shotTimes = ShotTimes(args);
             library = new SpriteLibrary(GraphicsDevice);
             boonScreen = new BoonScreen(GraphicsDevice);
             maps = GameData.Load<MapFile>("data/maps.json");
@@ -278,6 +280,7 @@ namespace SoulRelease.Game
             base.Draw(gameTime);
 
             renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
+            lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta);
             if (inMenu)
             {
                 DrawMenu();
@@ -292,6 +295,7 @@ namespace SoulRelease.Game
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
             arenaArt.DrawFront(renderer);
+            renderer.BeginHud(); // from here on nothing is darkened by the soul's light
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
             DrawPause();
@@ -301,6 +305,8 @@ namespace SoulRelease.Game
             autoPlay?.AfterPresent((float)gameTime.Total.TotalSeconds);
             moveTest?.AfterDraw();
             BoonTest((float)gameTime.Elapsed.TotalSeconds);
+
+            SaveShots((float)gameTime.Total.TotalSeconds);
 
             if (args.Contains("--grab-window") && gameTime.Total.TotalSeconds > 2 && !grabbed)
             {
@@ -312,6 +318,27 @@ namespace SoulRelease.Game
             }
         }
         private bool grabbed;
+
+        private SoulLighting lighting;
+        private float[] shotTimes;
+        private float lastShotTime;
+
+        /// <summary>--shots 2,3.5,6: seconds after start at which to save what the window shows (shot_2.0.png ...).</summary>
+        private static float[] ShotTimes(string[] args)
+        {
+            int i = Array.IndexOf(args, "--shots");
+            if (i < 0 || i + 1 >= args.Length) return null;
+            return args[i + 1].Split(',').Select(t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        }
+
+        private void SaveShots(float time)
+        {
+            if (shotTimes == null) return;
+            foreach (var at in shotTimes)
+                if (lastShotTime < at && time >= at)
+                    renderer.SaveTexture(GraphicsDevice.Presenter.BackBuffer, System.IO.Path.Combine(AppContext.BaseDirectory, $"shot_{at.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}.png"));
+            lastShotTime = time;
+        }
 
         private float boonTest;
         private int boonPage;
