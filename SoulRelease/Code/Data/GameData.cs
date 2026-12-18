@@ -248,7 +248,7 @@ namespace SoulRelease.Data
         public float DashAfterInvulnerability { get; set; } = 0.12f;
         /// <summary>Attack id that gives the dash its damage (0 until a boon raises it), and the seconds before a dash can cut again.</summary>
         public string DashAttack { get; set; }
-        public float DashCutCooldown { get; set; } = 1f;
+        public float DashCutCooldown { get; set; } = 2.5f;
 
         /// <summary>Seconds of invulnerability after being hit (the hero blinks).</summary>
         public float HurtInvulnerability { get; set; } = 1.0f;

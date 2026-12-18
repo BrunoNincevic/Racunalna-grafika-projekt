@@ -22,13 +22,15 @@ namespace SoulRelease.Game
     public sealed class BestRuns
     {
         private readonly string path;
+        /// <summary>False in runs helped by test flags: the records can be seen, but never change.</summary>
+        public bool Saves { get; }
         private readonly Dictionary<string, RunResult> best = new();
 
-        /// <param name="path">null = remember only until the game closes (test runs).</param>
-        public BestRuns(string path)
+        public BestRuns(string path, bool saves = true)
         {
             this.path = path;
-            try { if (path != null && File.Exists(path)) best = JsonSerializer.Deserialize<Dictionary<string, RunResult>>(File.ReadAllText(path)) ?? best; }
+            Saves = saves;
+            try { if (File.Exists(path)) best = JsonSerializer.Deserialize<Dictionary<string, RunResult>>(File.ReadAllText(path)) ?? best; }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { } // a broken file just means no records yet
         }
 
@@ -39,9 +41,8 @@ namespace SoulRelease.Game
         /// <summary>Keeps the run if it is the best one on this map.</summary>
         public void Submit(string map, RunResult run)
         {
-            if (!run.Beats(For(map))) return;
+            if (!Saves || !run.Beats(For(map))) return;
             best[map] = run;
-            if (path == null) return;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));

@@ -14,7 +14,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 
 ## Maps
 
-The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a fight returns to it). Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
+The game opens on a menu: W/S picks a line (fight, map, music, effects, quit), A/D changes the map or the volume, Enter/Space/J confirms; Esc in a fight returns to it. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
 
 ## Controls
 
@@ -30,7 +30,7 @@ The game opens on a menu to pick a map (W/S or A/D, Enter/Space/J; Esc in a figh
 | Heavy attack | I or right mouse | Triangle / Y |
 | Dash (passes through enemies, even bosses; cuts off any attack at any moment) | L or Shift | Circle, R1 or R2 (B, RB, RT) |
 | Soul Release | E or O | L1 or L2 (LB, LT) |
-| Pause (resume, restart, choose map, music and effects volume, quit) | P | Options / Menu |
+| Pause (resume, restart, main menu, music and effects volume, quit) | P | Options / Menu |
 | Menus | W/S, A/D, Enter | Stick or D-pad, Cross / A picks, Circle / B goes back |
 | Show hitboxes | F1 | |
 | Restart | R | |
@@ -74,7 +74,7 @@ Everything is listed in `Content/data/sounds.json`: which file plays for which a
 
 `sound_report.txt` lists every sound that played and any missing file. `--offscreen` tests are silent (add `--sound` to hear them); `--mute` silences a normal run.
 
-Extra test flags: `--moves --crawl-test` checks the Grave Crawler's patrol/aggro and the Tomb Mite's crawling (`crawl_test.txt`, `crawl_*.png`), `--moves --climb-test 3,6 x --map crypt` parks the hero on tile (3,6) and checks that three ghouls find their way up (`climb_test.txt`), `--moves --soul-test` checks that the hero is safe and cannot attack while his soul is out (`soul_test.txt`), `--moves --dodge-test` dashes out of attacks at many moments (`dodge_test.txt`), `--moves --fx-test` lands, hits and kills a ghoul for pictures of the particles (`fx_*.png`), `--moves --dash-test` dashes through a boss (`dash_test.txt`), `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--boon-test --map graveyard` saves pictures of every boon on the choice screen (`boon_*.png`), `--best-file test.json` keeps the best results in that file (runs with `--god`, `--wave`, `--boon` and the test flags otherwise don't count; real ones are in `%LocalAppData%\SoulRelease\best.json`), `--boon reaping_step,second_wind` starts every run with these boons (ids from `upgrades.json`; with `--moves --dash-test` or `--soul-test` it checks the cutting dash), `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. `--shots 1,2.5,6` saves what the window shows at those seconds (`shot_1.0.png` ...), light and HUD included: try it with `--moves --soul-test`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
+Extra test flags: `--moves --crawl-test` checks the Grave Crawler's patrol/aggro and the Tomb Mite's crawling (`crawl_test.txt`, `crawl_*.png`), `--moves --climb-test 3,6 x --map crypt` parks the hero on tile (3,6) and checks that three ghouls find their way up (`climb_test.txt`), `--moves --soul-test` checks that the hero is safe and cannot attack while his soul is out (`soul_test.txt`), `--moves --dodge-test` dashes out of attacks at many moments (`dodge_test.txt`), `--moves --fx-test` jumps, lands, runs, dashes, and hits and kills one of every enemy for pictures of the particles (`fx_*.png`), `--moves --dash-test` dashes through a boss (`dash_test.txt`), `--moves` plays a fixed list of moves next to a dummy and saves a shot of every hero animation (`moves_*.png`, `moves_trace.txt`), `--wave 5` starts at wave 5, `--god` keeps the hero at full health, `--skin duelist` wears another skin, `--boon-test --map graveyard` saves pictures of every boon on the choice screen (`boon_*.png`), `--best-file test.json` keeps the best results in that file (runs with `--god`, `--wave`, `--boon` and the test flags otherwise don't count; real ones are in `%LocalAppData%\SoulRelease\best.json`), `--boon reaping_step,second_wind` starts every run with these boons (ids from `upgrades.json`; with `--moves --dash-test` or `--soul-test` it checks the cutting dash), `--check-upgrades` applies every upgrade once and writes `upgrade_check.txt`. `--shots 1,2.5,6` saves what the window shows at those seconds (`shot_1.0.png` ...), light and HUD included: try it with `--moves --soul-test`. Example: `SoulRelease.exe --autoplay --god --wave 5`.
 
 ## Working together
 

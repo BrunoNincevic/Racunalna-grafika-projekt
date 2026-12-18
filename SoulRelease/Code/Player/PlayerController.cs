@@ -45,6 +45,8 @@ namespace SoulRelease.Player
         private int airDashesLeft;
         private AttackInstance dashCut; // this dash wounds whoever it passes through (Reaping Step), null = a plain dodge
         private float dashCutTimer;
+        /// <summary>Dashing, and this dash wounds (WorldEffects draws its red trail).</summary>
+        public bool DashCuts => Current == State.Dash && dashCut != null;
         private bool jumpCutDone;
         private string bufferedAttack;
         private bool bufferedUp, bufferedDown;
@@ -503,7 +505,7 @@ namespace SoulRelease.Player
         {
             // Blink while invulnerable after a hit
             if (invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0) return;
-            var tint = Current == State.Dash ? dashCut != null ? new Stride.Core.Mathematics.Color(255, 120, 100) /* red: this one cuts */ : new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
+            var tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
             if (SoulAway && Current != State.SoulCast && Current != State.Dash) tint = new Stride.Core.Mathematics.Color(120, 150, 165, 165); // a hollow, see-through shell
             int facing = moveAnim == "turn" && drawFacing != 0 ? drawFacing : Facing;
             r.DrawSprite(Animator, Body.Feet, facing, tint);
