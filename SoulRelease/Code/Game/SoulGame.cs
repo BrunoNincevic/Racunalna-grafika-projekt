@@ -90,6 +90,7 @@ namespace SoulRelease.Game
             GraphicsDeviceManager.ApplyChanges();
             Window.Title = "Soul Release";
             Window.AllowUserResizing = true;
+            fullscreen = new FullscreenWindow(Window);
             IsMouseVisible = true;
             if (args.Contains("--offscreen")) Window.Position = new Int2(-6000, -6000); // tests that stay out of the way
 
@@ -126,6 +127,30 @@ namespace SoulRelease.Game
                     $"before: {before}\nafter:  {after}\nunknown: {(bad.Count == 0 ? "none" : string.Join(", ", bad))}");
                 Exit();
             }
+        }
+
+        private FullscreenWindow fullscreen;
+        private float fullscreenTest;
+        private readonly System.Text.StringBuilder fullscreenLog = new();
+
+        /// <summary>--fullscreen-test: goes fullscreen and back twice, writes fullscreen_test.txt (window sizes) and quits.</summary>
+        private void FullscreenTest(float dt)
+        {
+            if (!args.Contains("--fullscreen-test")) return;
+            float was = fullscreenTest; fullscreenTest += MathF.Min(dt, 0.1f);
+            for (int i = 1; i <= 4; i++)
+            {
+                if (was < i && fullscreenTest >= i)
+                    fullscreen.Toggle();
+                if (was < i + 0.7f && fullscreenTest >= i + 0.7f)
+                {
+                    var bb = GraphicsDevice.Presenter.BackBuffer;
+                    fullscreenLog.AppendLine($"toggle {i}: back buffer {bb.Width}x{bb.Height}, window {Window.ClientBounds}, fullscreen {fullscreen.On}");
+                    renderer.SaveTexture(bb, System.IO.Path.Combine(AppContext.BaseDirectory, $"fullscreen_{i}.png"));
+                }
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fullscreen_test.txt"), fullscreenLog.ToString());
+            if (fullscreenTest > 5f) Exit();
         }
 
         /// <summary>(Re)builds the arena, player and enemies from the data files.</summary>
@@ -237,11 +262,8 @@ namespace SoulRelease.Game
             autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
             moveTest?.Apply(input, (float)gameTime.Elapsed.TotalSeconds);
 
-            if (input.FullscreenTogglePressed)
-            {
-                GraphicsDeviceManager.IsFullScreen = !GraphicsDeviceManager.IsFullScreen;
-                GraphicsDeviceManager.ApplyChanges();
-            }
+            if (input.FullscreenTogglePressed) fullscreen.Toggle();
+            FullscreenTest((float)gameTime.Elapsed.TotalSeconds);
             if (inMenu) { UpdateMenu((float)gameTime.Elapsed.TotalSeconds); return; }
             if (input.QuitPressed)
             {

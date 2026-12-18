@@ -94,7 +94,7 @@ namespace SoulRelease.Game
             MenuRightPressed = Pressed(Keys.D) || Pressed(Keys.Right);
             MenuUpPressed = Pressed(Keys.W) || Pressed(Keys.Up);
             MenuDownPressed = Pressed(Keys.S) || Pressed(Keys.Down);
-            ConfirmPressed = Pressed(Keys.Enter) || Pressed(Keys.Space) || Pressed(Keys.J) || Pressed(Keys.E);
+            ConfirmPressed = Pressed(Keys.Enter) && !Down(Keys.LeftAlt) /* Alt+Enter = fullscreen */ || Pressed(Keys.Space) || Pressed(Keys.J) || Pressed(Keys.E);
             NumberPressed = Pressed(Keys.D1) || Pressed(Keys.NumPad1) ? 1 : Pressed(Keys.D2) || Pressed(Keys.NumPad2) ? 2 : Pressed(Keys.D3) || Pressed(Keys.NumPad3) ? 3 : 0;
             PadConfirmPressed = Pad.Pressed(map.Confirm);
             PadBackPressed = Pad.Pressed(map.Back);
