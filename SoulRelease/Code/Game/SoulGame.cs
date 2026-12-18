@@ -272,7 +272,7 @@ namespace SoulRelease.Game
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
             glowFx.Update(player, dt);
-            worldFx.Update(player, enemies, dt);
+            worldFx.Update(player, enemies, map, dt);
             if (player.Alive) runTime += dt;
             if (waves.Wave != submittedWave) SubmitRun();
             projectiles.Update(map, player, player.Body.Box.Center, dt);

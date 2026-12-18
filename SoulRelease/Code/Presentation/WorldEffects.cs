@@ -37,14 +37,15 @@ namespace SoulRelease.Presentation
             public readonly Color Wet, WetDark, Dry, DryDark;
             public readonly bool Ghostly; // light instead of matter: floats and shines
             public readonly float Amount; // how much flies out on a hit (1 = a ghoul)
-            public readonly int Chunk;    // pixel size of the biggest bits
-            public Stuff(Color wet, Color wetDark, Color dry, Color dryDark, bool ghostly = false, float amount = 1f, int chunk = 2)
-            { Wet = wet; WetDark = wetDark; Dry = dry; DryDark = dryDark; Ghostly = ghostly; Amount = amount; Chunk = chunk; }
+            public readonly bool Fine;    // a spray of mostly single pixels
+            public readonly bool Bones;   // little bones fly out too (BoneDebris)
+            public Stuff(Color wet, Color wetDark, Color dry, Color dryDark, bool ghostly = false, float amount = 1f, bool fine = false, bool bones = false)
+            { Wet = wet; WetDark = wetDark; Dry = dry; DryDark = dryDark; Ghostly = ghostly; Amount = amount; Fine = fine; Bones = bones; }
         }
 
         private static readonly Stuff Flesh = new(Blood, BloodDark, Ash, AshDark);
-        private static readonly Stuff DeadFlesh = new(new(158, 12, 24), new(84, 6, 18), Ash, AshDark, amount: 2f, chunk: 3);
-        private static readonly Stuff Bone = new(new(250, 244, 222), new(168, 156, 132), Ash, AshDark, amount: 1.5f, chunk: 3);
+        private static readonly Stuff DeadFlesh = new(new(158, 12, 24), new(84, 6, 18), Ash, AshDark, amount: 2.5f, fine: true);
+        private static readonly Stuff Bone = new(new(250, 244, 222), new(168, 156, 132), new(222, 214, 190), new(104, 96, 84), fine: true, bones: true);
         private static readonly Stuff Beetle = new(new(150, 92, 168), new(58, 34, 70), new(112, 84, 124), new(44, 32, 52));
         private static readonly Stuff Spirit = new(new(120, 205, 255), new(24, 84, 190), new(92, 176, 255), new(20, 60, 150), ghostly: true); // the blue of its death art
 
@@ -57,6 +58,8 @@ namespace SoulRelease.Presentation
             _ => Flesh,
         };
         private float ashCarry;
+        private readonly BoneDebris bones = new();
+        private readonly HashSet<EnemyActor> collapsed = new(); // skeletons whose corpse already came apart
 
         /// <summary>Call once per run, after GameEvents.Clear().</summary>
         public void Start(PlayerController hero)
@@ -64,6 +67,8 @@ namespace SoulRelease.Presentation
             sparks.Clear();
             solid.Clear();
             steps.Clear();
+            bones.Clear();
+            collapsed.Clear();
             GameEvents.Hit += hit =>
             {
                 if (hit.Target is EnemyActor e)
@@ -72,6 +77,7 @@ namespace SoulRelease.Presentation
                     var stuff = StuffOf(e);
                     HitSparks(hit.Point, away, hit.Damage, stuff);
                     Bleed(hit.Point, away, stuff, (int)(Math.Min(10 + hit.Damage * 4, 26) * stuff.Amount));
+                    if (stuff.Bones) bones.Burst(hit.Point, new Vector2(3f, 6f), away, 4, 0.8f);
                 }
                 else if (hit.Target == hero) Bleed(hero.Body.Box.Center, -hero.Facing, Flesh, 12); // he was turned towards the blow
             };
@@ -81,12 +87,16 @@ namespace SoulRelease.Presentation
         private static float Away(float from, float to, int facing) => MathF.Abs(to - from) < 2f ? facing : MathF.Sign(to - from);
 
         /// <summary>Gameplay step (GameClock.Delta), so hitstop freezes the sparks with everything else.</summary>
-        public void Update(PlayerController hero, IReadOnlyList<EnemyActor> enemies, float dt)
+        public void Update(PlayerController hero, IReadOnlyList<EnemyActor> enemies, TileMap map, float dt)
         {
             if (dt <= 0f) return;
             if (hero.Alive) HeroSteps(hero);
             foreach (var e in enemies)
                 if (e.Alive && e.Current != EnemyActor.State.Spawning) EnemySteps(e);
+            foreach (var e in enemies) // the heap of a dead skeleton falls apart as it starts to fade
+                if (e.Crumbling && StuffOf(e).Bones && collapsed.Add(e))
+                    bones.Burst(e.Body.Feet - new Vector2(0f, 8f), new Vector2(e.Body.Width * 0.9f, 4f), 0f, 14, 0.7f);
+            bones.Update(map, dt);
             int crumbling = 0;
             foreach (var e in enemies) if (e.Crumbling || e.Dissolved > 0f) crumbling++;
             ashCarry = crumbling == 0 ? 0f : ashCarry + AshRate * dt;
@@ -128,8 +138,9 @@ namespace SoulRelease.Presentation
             {
                 // mostly away from the blow; some sprays back, where the body doesn't hide it
                 float side = i % 3 == 2 ? -0.8f : 1f;
-                int size = i % 3 == 0 ? stuff.Chunk : i % 3 == 1 ? stuff.Chunk - 1 : 1 + stuff.Chunk / 3;
-                layer.Emit(at, new Vector2(dir * side * solid.Range(15f, 130f), solid.Range(-140f, 10f)), solid.Range(0.35f, 0.75f), stuff.Wet, stuff.WetDark, stuff.Ghostly ? -20f : 420f, size);
+                int size = i % (stuff.Fine ? 7 : 3) == 0 ? 2 : 1;
+                var from = stuff.Fine ? at + new Vector2(solid.Range(-4f, 4f), solid.Range(-5f, 5f)) : at; // not one solid blot
+                layer.Emit(from, new Vector2(dir * side * solid.Range(15f, 130f), solid.Range(-140f, 10f)), solid.Range(0.35f, 0.75f), stuff.Wet, stuff.WetDark, stuff.Ghostly ? -20f : 420f, size);
             }
         }
 
@@ -141,6 +152,7 @@ namespace SoulRelease.Presentation
         {
             var box = e.Hurtbox;
             var stuff = StuffOf(e);
+            if (stuff.Bones) bones.Burst(box.Center, new Vector2(box.W * 0.4f, box.H * 0.35f), dir, 12, 1f);
             int count = Math.Clamp((int)(box.W * box.H / 28f), 14, 90); // bigger enemies, more ash
             for (int i = 0; i < count; i++)
             {
@@ -256,7 +268,7 @@ namespace SoulRelease.Presentation
         }
 
         /// <summary>Dust, blood and ash: in the world layer, over the fighters.</summary>
-        public void DrawWorld(PixelRenderer r) => solid.Draw(r, shines: false);
+        public void DrawWorld(PixelRenderer r) { solid.Draw(r, shines: false); bones.Draw(r); }
 
         /// <summary>Sparks: in the glow layer.</summary>
         public void DrawGlow(PixelRenderer r) => sparks.Draw(r);
