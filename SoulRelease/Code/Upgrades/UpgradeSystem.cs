@@ -72,6 +72,8 @@ namespace SoulRelease.Upgrades
             return offer;
         }
 
+        public UpgradeData Find(string id) => data.Upgrades.FirstOrDefault(u => u.Id == id);
+
         public int Stacks(string id) => stacks.TryGetValue(id, out int n) ? n : 0;
 
         /// <summary>Applies an upgrade. Returns the stats it could not find (should be empty).</summary>

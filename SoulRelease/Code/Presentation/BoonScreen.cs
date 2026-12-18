@@ -76,7 +76,7 @@ namespace SoulRelease.Presentation
         /// <summary>Glass colour by what a boon is about: 0 red = blade, 2 blue = soul, 3 green = body and movement (1 violet = rare).</summary>
         private static int Hue(string id) => id switch
         {
-            "whetted_edge" or "executioner" or "heavy_hand" or "quick_hands" => 0,
+            "whetted_edge" or "executioner" or "heavy_hand" or "quick_hands" or "reaping_step" => 0,
             "lingering_soul" or "restless_soul" or "binding_light" => 2,
             _ => 3,
         };
@@ -218,6 +218,11 @@ namespace SoulRelease.Presentation
             {
                 "................", "...........WWW..", "......BBB..WwW..", "..bbb.BbB..WwW..", "..b.b.BbB..WwW..", "..b.b.BbB..WwWW.", "..b.b.BbBB.WwwWW", "..b.bbBbbBBWwwwW",
                 "..b..bBBBBBWWWWW", "..bbbb..........", "................", ".bbb..BBB..WWWW.", "................", "..bb...BB...WW..", "................", "................",
+            },
+            ["reaping_step"] = new[]
+            {
+                "................", "....bBBBBBb.....", ".bb.............", ".......bBBBBBb..", "...g............", "...Gg...........", "...GgWWWWWWWw...", "rddGGwWWWWWWWWw.",
+                "RddGGwwwwwwwwwww", "...Ggsssssssss..", "...Gg...........", "...g.....R......", ".bBBBb...RR..R..", "..........r.....", "....bbBBBBb.....", "................",
             },
             ["mending_ember"] = new[]
             {

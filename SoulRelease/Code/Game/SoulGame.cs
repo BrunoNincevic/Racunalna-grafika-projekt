@@ -157,6 +157,10 @@ namespace SoulRelease.Game
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
+            // --boon reaping_step,second_wind: start every run with these boons (testing)
+            int bi = Array.IndexOf(args, "--boon");
+            if (bi >= 0 && bi + 1 < args.Length)
+                foreach (var id in args[bi + 1].Split(',')) if (upgrades.Find(id) is { } boon) upgrades.Apply(boon, player);
             offer = null;
             takeTime = -1f;
             GameClock.Paused = false;
@@ -737,7 +741,7 @@ namespace SoulRelease.Game
             private readonly Dictionary<EnemyActor, float> reached = new();
             private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
             private float dashStartX;
-            private bool soulWasAway; private int awayMinHp = 99, awayAttacks, awayTouches, backAttacks;
+            private bool soulWasAway; private int awayMinHp = 99, awayGhoulHp = 99, awayAttacks, awayTouches, backAttacks;
 
             public MoveTest(SoulGame game)
             {
@@ -854,17 +858,29 @@ namespace SoulRelease.Game
                 if (soulTest)
                 {
                     var h = game.player;
-                    input.Override(h.SoulAway && t > 2f ? MathF.Sign(game.enemies[0].Body.Feet.X - h.Body.Feet.X) : 0f, false, false, false, t > 1.2f && t % 0.3f < dt, t > 1.2f && t % 0.7f < dt, false, At(0.15f), false);
+                    bool dashes = game.args.Contains("--boon") && h.SoulAway && t > 2f && t % 0.7f < dt; // with Reaping Step: must not cut either
+                    input.Override(h.SoulAway && t > 2f ? MathF.Sign(game.enemies[0].Body.Feet.X - h.Body.Feet.X) : 0f, false, false, false, t > 1.2f && t % 0.3f < dt, t > 1.2f && t % 0.7f < dt, dashes, At(0.15f), false);
+                    if (h.SoulAway) awayGhoulHp = game.enemies.Min(e => e.Health);
                     if (h.SoulAway != soulWasAway) { soulWasAway = h.SoulAway; trace.AppendLine($"{t:0.00} soul {(soulWasAway ? "AWAY" : "back")} hp {h.Health}"); }
                     if (h.SoulAway) { awayMinHp = Math.Min(awayMinHp, h.Health); if (h.Current == PlayerController.State.Attack) awayAttacks++; if (game.enemies.Any(e => e.Hurtbox.Intersects(h.Hurtbox))) awayTouches++; }
                     else if (t > 2f && h.Current == PlayerController.State.Attack) backAttacks++;
                     string d = AppContext.BaseDirectory;
                     if (At(2.5f)) game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_test.png"));
-                    if (t > 9f) { System.IO.File.WriteAllText(System.IO.Path.Combine(d, "soul_test.txt"), trace + $"while away: lowest hp {awayMinHp}, attack frames {awayAttacks}, frames touching a ghoul {awayTouches}\nafter: attack frames {backAttacks}, hp {h.Health}"); game.Exit(); }
+                    if (t > 9f) { System.IO.File.WriteAllText(System.IO.Path.Combine(d, "soul_test.txt"), trace + $"while away: lowest hp {awayMinHp}, attack frames {awayAttacks}, frames touching a ghoul {awayTouches}, lowest ghoul hp {awayGhoulHp}/99\nafter: attack frames {backAttacks}, hp {h.Health}"); game.Exit(); }
                     return;
                 }
                 if (dashTest)
                 {
+                    if (game.args.Contains("--boon"))
+                    {
+                        // Reaping Step: three dashes through the boss; the second comes before the cut has recharged
+                        var foe = game.enemies[0];
+                        bool go = At(1.0f) || At(1.6f) || At(2.8f);
+                        if (At(0.9f) || At(1.55f) || At(2.4f) || At(3.5f)) trace.AppendLine($"{t:0.00} boss hp {foe.Health} hero x {game.player.Body.Feet.X:0} boss x {foe.Body.Feet.X:0} hero hp {game.player.Health}");
+                        input.Override(go ? MathF.Sign(foe.Body.Feet.X - game.player.Body.Feet.X) : 0f, false, false, false, false, false, go, false, false);
+                        if (t > 3.6f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "dash_test.txt"), trace.ToString()); game.Exit(); }
+                        return;
+                    }
                     // stand left of a boss, then dash right through it
                     input.Override(0f, false, false, false, false, false, At(1.0f), false, false);
                     if (At(1.0f)) dashStartX = game.player.Body.Feet.X;

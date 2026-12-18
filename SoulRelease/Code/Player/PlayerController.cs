@@ -43,6 +43,8 @@ namespace SoulRelease.Player
         private float dashBufferTimer; // a dash pressed a moment too early still comes out
         private float dashExtra;
         private int airDashesLeft;
+        private AttackInstance dashCut; // this dash wounds whoever it passes through (Reaping Step), null = a plain dodge
+        private float dashCutTimer;
         private bool jumpCutDone;
         private string bufferedAttack;
         private bool bufferedUp, bufferedDown;
@@ -113,6 +115,7 @@ namespace SoulRelease.Player
             jumpBufferTimer = input.JumpPressed ? Data.JumpBuffer : jumpBufferTimer - dt;
             dashCooldownTimer -= dt;
             dashBufferTimer -= dt;
+            dashCutTimer -= dt;
             invulnTimer -= dt;
             bufferTimer -= dt;
             wallJumpLockTimer -= dt;
@@ -396,6 +399,8 @@ namespace SoulRelease.Player
             dashExtra = 0f;
             dashCooldownTimer = Data.DashCooldown;
             Body.Velocity = new Vector2(Facing * Data.DashSpeed, 0f);
+            bool canCut = dashCutTimer <= 0f && !(SoulAway && Soul.Data.BlocksAttacks);
+            dashCut = canCut && Data.DashAttack != null && Data.Attacks.TryGetValue(Data.DashAttack, out var cut) && cut.Damage > 0 ? new AttackInstance(cut, this) : null;
             Animator.Play(sprites.Get("dash"), restart: true);
             GameEvents.RaisePlayerDashed();
         }
@@ -417,6 +422,7 @@ namespace SoulRelease.Player
         {
             dashTimer -= dt;
             Body.Velocity.Y = 0f;
+            if (dashCut != null && dashCut.Resolve(Body.Feet, Facing, targets) > 0) dashCutTimer = Data.DashCutCooldown;
             // Never stop inside an enemy: keep phasing through (even a boss) until clear, within a limit
             if (dashTimer <= 0f && dashExtra < Data.DashPhaseExtra && OverlapsEnemy(targets))
             {
@@ -497,7 +503,7 @@ namespace SoulRelease.Player
         {
             // Blink while invulnerable after a hit
             if (invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0) return;
-            var tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
+            var tint = Current == State.Dash ? dashCut != null ? new Stride.Core.Mathematics.Color(255, 120, 100) /* red: this one cuts */ : new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
             if (SoulAway && Current != State.SoulCast && Current != State.Dash) tint = new Stride.Core.Mathematics.Color(120, 150, 165, 165); // a hollow, see-through shell
             int facing = moveAnim == "turn" && drawFacing != 0 ? drawFacing : Facing;
             r.DrawSprite(Animator, Body.Feet, facing, tint);
