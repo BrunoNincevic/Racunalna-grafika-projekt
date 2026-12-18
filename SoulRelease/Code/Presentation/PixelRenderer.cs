@@ -64,9 +64,9 @@ namespace SoulRelease.Presentation
         /// <summary>Weaker lights of the scene (moon, windows, candles), seen only while it is dark. Filled each frame.</summary>
         public List<SceneLight> SceneLights { get; } = new();
         /// <summary>Bloom: only colours brighter than this glow (0..1), how strongly (0 = off, 1 = most), how wide (blur step in half-canvas pixels).</summary>
-        public float BloomThreshold { get; set; } = 0.85f;
-        public float BloomStrength { get; set; } = 0.7f;
-        public float BloomSpread { get; set; } = 1.5f;
+        public float BloomThreshold { get; set; } = 0.8f;
+        public float BloomStrength { get; set; } = 1f;
+        public float BloomSpread { get; set; } = 2.2f;
 
         public Texture White => white;
 
