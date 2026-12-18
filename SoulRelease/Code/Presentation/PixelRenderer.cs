@@ -44,6 +44,11 @@ namespace SoulRelease.Presentation
         private static readonly ValueParameterKey<float> LightRadiusKey = ParameterKeys.NewValue(0f, "SoulLight.LightRadius");
         private static readonly ValueParameterKey<float> VignetteKey = ParameterKeys.NewValue(0f, "SoulLight.Vignette");
         private static readonly ValueParameterKey<Vector2> CanvasSizeKey = ParameterKeys.NewValue(Vector2.Zero, "SoulLight.CanvasSize");
+        private static readonly ValueParameterKey<int> LightCountKey = ParameterKeys.NewValue(0, "SoulLight.LightCount");
+        private static readonly ValueParameterKey<Vector4> LightsKey = ParameterKeys.NewValue(Vector4.Zero, "SoulLight.Lights");
+        private static readonly ValueParameterKey<Vector4> LightColorsKey = ParameterKeys.NewValue(Vector4.Zero, "SoulLight.LightColors");
+        public const int MaxSceneLights = 16; // as in SoulLight.sdsl
+        private readonly Vector4[] lightData = new Vector4[MaxSceneLights], lightColors = new Vector4[MaxSceneLights];
         private static readonly ValueParameterKey<float> ThresholdKey = ParameterKeys.NewValue(0f, "BloomBright.Threshold");
         private static readonly ValueParameterKey<Vector2> SourceTexelKey = ParameterKeys.NewValue(Vector2.Zero, "BloomBright.SourceTexel");
         private static readonly ValueParameterKey<Vector2> StepKey = ParameterKeys.NewValue(Vector2.Zero, "BloomBlur.Step");
@@ -56,6 +61,8 @@ namespace SoulRelease.Presentation
         public float LightRadius { get; set; } = 80f;
         /// <summary>How much the edges of the screen darken (0 = none).</summary>
         public float Vignette { get; set; }
+        /// <summary>Weaker lights of the scene (moon, windows, candles), seen only while it is dark. Filled each frame.</summary>
+        public List<SceneLight> SceneLights { get; } = new();
         /// <summary>Bloom: only colours brighter than this glow (0..1), how strongly (0 = off, 1 = most), how wide (blur step in half-canvas pixels).</summary>
         public float BloomThreshold { get; set; } = 0.85f;
         public float BloomStrength { get; set; } = 0.7f;
@@ -215,6 +222,16 @@ namespace SoulRelease.Presentation
                 p.Set(LightRadiusKey, LightRadius / Height);
                 p.Set(VignetteKey, Vignette);
                 p.Set(CanvasSizeKey, new Vector2(Width, Height));
+                int n = Math.Min(SceneLights.Count, MaxSceneLights);
+                for (int i = 0; i < MaxSceneLights; i++)
+                {
+                    var l = i < n ? SceneLights[i] : default;
+                    lightData[i] = new Vector4(l.Pos.X / Width, l.Pos.Y / Height, l.Radius / Height, 0f);
+                    lightColors[i] = new Vector4(l.Color, 0f);
+                }
+                p.Set(LightCountKey, n);
+                p.Set(LightsKey, lightData);
+                p.Set(LightColorsKey, lightColors);
             }
             cl.SetRenderTargetAndViewport(null, lit);
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp, effect: light);

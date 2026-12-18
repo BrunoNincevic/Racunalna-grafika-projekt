@@ -4,6 +4,16 @@ using Stride.Core.Mathematics;
 
 namespace SoulRelease.Presentation
 {
+    /// <summary>A light of the scene (moon, window, candle): seen only in the dark, much weaker than the soul.</summary>
+    public struct SceneLight
+    {
+        public Vector2 Pos;    // canvas pixels
+        public float Radius;   // canvas pixels
+        public Vector3 Color;  // colour times strength (1 = as bright as painted at the centre)
+
+        public SceneLight(Vector2 pos, float radius, Vector3 color) { Pos = pos; Radius = radius; Color = color; }
+    }
+
     /// <summary>
     /// Decides each frame how the SoulLight shader lights the world: when the soul leaves, the world fades
     /// to dark and the light follows the soul; when it is back, the world fades back to its painted colours.
@@ -31,9 +41,12 @@ namespace SoulRelease.Presentation
         public float Radius { get; private set; } = 84f;
 
         /// <param name="player">null in menus: no darkness, no vignette.</param>
-        public void Update(PixelRenderer r, PlayerController player, float rawDt)
+        /// <param name="art">the map, for its own lights (moon, windows, candles).</param>
+        public void Update(PixelRenderer r, PlayerController player, float rawDt, ArenaArt art = null)
         {
             time += rawDt;
+            r.SceneLights.Clear();
+            art?.CollectLights(r.SceneLights);
             if (player == null)
             {
                 darkness = 0f;

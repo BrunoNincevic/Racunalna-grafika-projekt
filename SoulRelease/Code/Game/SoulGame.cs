@@ -282,7 +282,7 @@ namespace SoulRelease.Game
             base.Draw(gameTime);
 
             renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
-            lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta);
+            lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, arenaArt);
             if (inMenu)
             {
                 DrawMenu();

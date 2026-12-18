@@ -46,6 +46,9 @@ namespace SoulRelease.Presentation
             return art.Count == 0 ? null : new ParallaxBackground(art);
         }
 
+        /// <summary>Adds the map's own lights (moon, windows, candles) where they are drawn this frame.</summary>
+        public void CollectLights(System.Collections.Generic.List<SceneLight> into) => parallax?.CollectLights(into);
+
         /// <summary>Slides the background layers as the hero moves.</summary>
         public void Update(Vector2 focus, float dt) => parallax?.Update(focus, dt);
 
