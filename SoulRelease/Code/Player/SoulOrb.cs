@@ -20,8 +20,8 @@ namespace SoulRelease.Player
         public float BossLureTime { get; set; } = 1.5f;
         /// <summary>Speed the orb flies home at once the lure ends.</summary>
         public float ReturnSpeed { get; set; } = 260f;
-        /// <summary>Seconds from release until it can be used again.</summary>
-        public float Cooldown { get; set; } = 12f;
+        /// <summary>Seconds from the soul's return until it can be used again: always a stretch without its protection.</summary>
+        public float Cooldown { get; set; } = 8f;
         /// <summary>While the soul is away (from the start of the cast until it is back) the hero can't be hurt...</summary>
         public bool ProtectsHero { get; set; } = true;
         /// <summary>... and can't attack.</summary>
@@ -77,7 +77,7 @@ namespace SoulRelease.Player
         {
             if (dt <= 0f) return;
             age += dt;
-            CooldownLeft = MathF.Max(0f, CooldownLeft - dt);
+            if (Current == State.Held) CooldownLeft = MathF.Max(0f, CooldownLeft - dt); // recharges only once it is home
 
             switch (Current)
             {

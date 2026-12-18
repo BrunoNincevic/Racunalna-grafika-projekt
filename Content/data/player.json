@@ -35,7 +35,7 @@
     "lureTime": 4.0,              // seconds normal enemies chase it
     "bossLureTime": 1.5,          // bosses lose interest sooner
     "returnSpeed": 260,
-    "cooldown": 12,
+    "cooldown": 8,                // seconds to recharge, counted from when the soul is back
     "protectsHero": true,         // while the soul is away he can't be hurt...
     "blocksAttacks": true,        // ...but can't attack: time to breathe and reposition
     "returnGrace": 0.5,           // seconds still safe (blinking) after it comes back
