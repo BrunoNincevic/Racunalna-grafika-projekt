@@ -5,7 +5,7 @@ using Stride.Core.Mathematics;
 namespace SoulRelease.Presentation
 {
     /// <summary>
-    /// Tiny 1-pixel particles (sparks, embers, dust). Each one flies, falls, slows down and fades from one colour
+    /// Tiny 1 or 2 pixel particles (sparks, embers, dust). Each one flies, falls, slows down and fades from one colour
     /// to another. Draw them in the glow layer for light that shines in the dark, or in the world for dust.
     /// </summary>
     public sealed class Particles
@@ -15,6 +15,7 @@ namespace SoulRelease.Presentation
             public Vector2 Pos, Vel;
             public float Age, Life, Gravity;
             public Color From, To;
+            public int Size;
         }
 
         private readonly List<Particle> list = new();
@@ -26,10 +27,10 @@ namespace SoulRelease.Presentation
         public int Count => list.Count;
         public Random Random => random;
 
-        public void Emit(Vector2 pos, Vector2 vel, float life, Color from, Color to, float gravity = 0f)
+        public void Emit(Vector2 pos, Vector2 vel, float life, Color from, Color to, float gravity = 0f, int size = 1)
         {
             if (list.Count >= Max) return;
-            list.Add(new Particle { Pos = pos, Vel = vel, Life = life, From = from, To = to, Gravity = gravity });
+            list.Add(new Particle { Pos = pos, Vel = vel, Life = life, From = from, To = to, Gravity = gravity, Size = size });
         }
 
         /// <summary>A random number between a and b.</summary>
@@ -53,15 +54,15 @@ namespace SoulRelease.Presentation
 
         public void Clear() => list.Clear();
 
-        /// <summary>Colours fade towards black as they age, which in the glow layer means they fade out.</summary>
-        public void Draw(PixelRenderer r)
+        /// <param name="shines">true for the glow layer (light is added), false for solid bits drawn in the world.</param>
+        public void Draw(PixelRenderer r, bool shines = true)
         {
             foreach (var p in list)
             {
                 float t = p.Age / p.Life;
                 var c = Color.Lerp(p.From, p.To, t);
                 float fade = 1f - t * t;
-                r.FillRect(p.Pos.X, p.Pos.Y, 1, 1, new Color((byte)(c.R * fade), (byte)(c.G * fade), (byte)(c.B * fade), (byte)0));
+                r.FillRect(p.Pos.X, p.Pos.Y, p.Size, p.Size, new Color((byte)(c.R * fade), (byte)(c.G * fade), (byte)(c.B * fade), shines ? (byte)0 : (byte)(255 * fade))); // premultiplied
             }
         }
     }

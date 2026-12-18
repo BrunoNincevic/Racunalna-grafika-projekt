@@ -98,6 +98,7 @@ namespace SoulRelease.Game
             renderer = new PixelRenderer(GraphicsDevice, EffectSystem);
             lighting = new SoulLighting();
             glowFx = new GlowEffects();
+            bestRuns = LoadBestRuns();
             shotTimes = ShotTimes(args);
             library = new SpriteLibrary(GraphicsDevice);
             boonScreen = new BoonScreen(GraphicsDevice);
@@ -130,8 +131,12 @@ namespace SoulRelease.Game
         /// <summary>(Re)builds the arena, player and enemies from the data files.</summary>
         private void StartRun()
         {
+            if (runMap != null) SubmitRun(); // the run being left
             GameEvents.Clear();
             var mapData = maps.Maps[mapIndex];
+            runMap = mapData.Id;
+            bestBefore = bestRuns.For(runMap);
+            runTime = 0f;
             map = TileMap.Load(GameData.PathOf(mapData.Level));
             arenaArt = ArtFor(mapData);
 
@@ -176,11 +181,14 @@ namespace SoulRelease.Game
             };
             kills = 0;
             deathTimer = 0f;
+            submittedWave = waves.Wave;
+            worldFx.Start(player);
             ScreenShake.Reset();
 
             GameEvents.EnemyDied += _ => kills++;
             GameEvents.PlayerHurt += _ => ScreenShake.Add(4f);
             GameEvents.PlayerDied += () => ScreenShake.Add(6f);
+            GameEvents.PlayerDied += SubmitRun;
             GameEvents.Hit += hit =>
             {
                 if (hit.Attacker == player) ScreenShake.Add(hit.Damage >= 3 ? 3f : 1.5f);
@@ -264,6 +272,9 @@ namespace SoulRelease.Game
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
             glowFx.Update(player, dt);
+            worldFx.Update(enemies, dt);
+            if (player.Alive) runTime += dt;
+            if (waves.Wave != submittedWave) SubmitRun();
             projectiles.Update(map, player, player.Body.Box.Center, dt);
             EnemyActor.Separate(enemies, dt);
             enemies.RemoveAll(e => e.Remove);
@@ -300,9 +311,11 @@ namespace SoulRelease.Game
             player.Draw(renderer);
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
+            worldFx.DrawWorld(renderer);
             arenaArt.DrawFront(renderer);
             renderer.BeginGlow(); // eyes and sparks: they shine by themselves in the dark
             glowFx.Draw(renderer, enemies, lighting);
+            worldFx.DrawGlow(renderer);
             renderer.BeginHud(); // from here on nothing is darkened by the soul's light
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
@@ -329,6 +342,33 @@ namespace SoulRelease.Game
 
         private SoulLighting lighting;
         private GlowEffects glowFx;
+        private readonly WorldEffects worldFx = new();
+
+        // ------------------------------------------------------------------ best results
+
+        private BestRuns bestRuns;
+        private RunResult bestBefore; // the record when this run began
+        private string runMap;
+        private float runTime;
+        private int submittedWave;
+
+        private RunResult ThisRun => new() { Wave = waves.Wave, Slain = kills, Seconds = runTime };
+
+        /// <summary>Runs helped by test flags don't touch the saved records, unless --best-file names another file.</summary>
+        private BestRuns LoadBestRuns()
+        {
+            int i = Array.IndexOf(args, "--best-file");
+            if (i >= 0 && i + 1 < args.Length) return new BestRuns(args[i + 1]);
+            bool helped = new[] { "--god", "--wave", "--boon", "--boon-test", "--autoplay", "--moves", "--pad-test", "--check-upgrades" }.Any(args.Contains);
+            return new BestRuns(helped ? null : BestRuns.DefaultPath);
+        }
+
+        /// <summary>On death, on leaving a run, and at each new wave (so closing the window loses little).</summary>
+        private void SubmitRun()
+        {
+            if (runMap != null) bestRuns.Submit(runMap, ThisRun);
+            submittedWave = waves.Wave;
+        }
         private float[] shotTimes;
         private float lastShotTime;
 
@@ -390,6 +430,7 @@ namespace SoulRelease.Game
 
         private void ToMapMenu()
         {
+            SubmitRun();
             paused = false; inMenu = true; menuTime = 0f; GameClock.Paused = false;
         }
 
@@ -630,17 +671,21 @@ namespace SoulRelease.Game
             if (!player.Alive && deathTimer > 0.8f)
             {
                 byte a = (byte)(Math.Clamp((deathTimer - 0.8f) / 1.2f, 0f, 1f) * 110);
-                renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, (int)a));
+                renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color((byte)0, (byte)0, (byte)0, a));
                 if (deathTimer > 1.4f)
                 {
                     const string died = "YOU DIED";
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
-                    string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   {(input.UsingPad ? $"{input.Pad.Label(input.Pad.Map.Confirm)} TO RISE AGAIN   -   {input.Pad.Label(input.Pad.Map.Back)} MENU" : "PRESS R TO RISE AGAIN   -   ESC MENU")}";
-                    renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
+                    var run = ThisRun;
+                    Centered(run.ToString(), 178, new Color(200, 180, 150), 2);
+                    if (run.Beats(bestBefore)) Centered("NEW BEST", 194, new Color(255, 214, 120), 2);
+                    else if (bestBefore != null) Centered($"BEST:   {bestBefore}", 194, new Color(150, 135, 120), 2);
+                    string sub = $"{(input.UsingPad ? $"{input.Pad.Label(input.Pad.Map.Confirm)} TO RISE AGAIN   -   {input.Pad.Label(input.Pad.Map.Back)} MENU" : "PRESS R TO RISE AGAIN   -   ESC MENU")}";
+                    renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 280, new Color(200, 180, 150), 2);
                     if (upgrades.Taken.Count > 0)
                     {
                         var names = upgrades.Taken.GroupBy(u => u.Name).Select(g => g.Count() > 1 ? $"{g.Key} X{g.Count()}" : g.Key);
-                        float ly = 210;
+                        float ly = 216;
                         foreach (var line in PixelRenderer.Wrap("BOONS: " + string.Join(",  ", names), 70))
                         {
                             renderer.Text(line, (PixelRenderer.Width - PixelRenderer.TextWidth(line)) / 2, ly, new Color(150, 135, 120));
@@ -736,7 +781,8 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
-            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest;
+            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest;
+            private readonly Dictionary<string, float> fxAt = new(); // picture name -> when to take it
             private int dodges, dodgeTries; private string dodgeFrom;
             private readonly Dictionary<EnemyActor, float> reached = new();
             private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
@@ -781,6 +827,18 @@ namespace SoulRelease.Game
                     // Two ghouls that really hurt. The hero gives up his soul and swings the whole time it is away.
                     var g = file.Enemies.First(e => e.Id == "ghoul"); g.SpawnTime = 0.05f; g.MaxHealth = 99;
                     game.SpawnEnemy(g, game.player.Body.Feet + new Vector2(110, 0)); game.SpawnEnemy(g, game.player.Body.Feet - new Vector2(110, 0));
+                    return;
+                }
+                fxTest = game.args.Contains("--fx-test");
+                if (fxTest)
+                {
+                    // A landing, a light hit, then a heavy one that kills: one picture of each effect.
+                    var g = file.Enemies.First(e => e.Id == "ghoul"); g.Brain = "dummy"; g.SpawnTime = 0.05f; g.MaxHealth = 4; g.ContactDamage = 0;
+                    game.SpawnEnemy(g, game.player.Body.Feet + new Vector2(40, 0));
+                    void Plan(string name, float after) => fxAt.TryAdd(name, time + after);
+                    GameEvents.PlayerLanded += () => Plan("land", 0.07f);
+                    GameEvents.Hit += _ => Plan("hit", 0.13f);
+                    GameEvents.EnemyDied += _ => Plan("death", 0.28f);
                     return;
                 }
                 dashTest = game.args.Contains("--dash-test");
@@ -869,6 +927,15 @@ namespace SoulRelease.Game
                     if (t > 9f) { System.IO.File.WriteAllText(System.IO.Path.Combine(d, "soul_test.txt"), trace + $"while away: lowest hp {awayMinHp}, attack frames {awayAttacks}, frames touching a ghoul {awayTouches}, lowest ghoul hp {awayGhoulHp}/99\nafter: attack frames {backAttacks}, hp {h.Health}"); game.Exit(); }
                     return;
                 }
+                if (fxTest)
+                {
+                    input.Override(0f, At(0.5f), t > 0.5f && t < 0.8f, false, At(2.0f), At(3.0f), false, false, false);
+                    if (game.enemies.Any(e => e.Crumbling)) fxAt.TryAdd("crumble", t + 0.25f);
+                    foreach (var (name, when) in fxAt.ToList())
+                        if (t >= when) { fxAt[name] = 999f; game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"fx_{name}.png")); }
+                    if (t > 7f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}"); game.Exit(); }
+                    return;
+                }
                 if (dashTest)
                 {
                     if (game.args.Contains("--boon"))
@@ -935,7 +1002,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest)
+                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest && !fxTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();

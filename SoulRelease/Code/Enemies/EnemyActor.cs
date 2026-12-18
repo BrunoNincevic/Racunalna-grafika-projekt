@@ -121,6 +121,8 @@ namespace SoulRelease.Enemies
         public Aabb Hurtbox => Data.Hurtbox != null ? Aabb.FromFeet(Body.Feet, Data.Hurtbox, Facing) : Body.Box;
         public bool CanBeHit => Current != State.Dead && Current != State.Spawning;
         public bool Alive => Current != State.Dead;
+        /// <summary>The corpse is fading away (it turns to ash, see WorldEffects).</summary>
+        public bool Crumbling => Current == State.Dead && timer > Data.CorpseTime - 0.5f;
 
         public void TakeHit(in HitInfo hit, Vector2 knockback)
         {
@@ -651,7 +653,7 @@ namespace SoulRelease.Enemies
             }
             else if (flashTimer > 0f) tint = new Color(255, 120, 120);
             else if (Lured) tint = new Color(255, 225, 160); // entranced by the soul
-            else if (Current == State.Dead && timer > Data.CorpseTime - 0.5f)
+            else if (Crumbling)
             {
                 byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / 0.5f, 0f, 1f));
                 tint = new Color(a, a, a, a);
