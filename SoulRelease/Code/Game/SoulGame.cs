@@ -282,7 +282,7 @@ namespace SoulRelease.Game
             base.Draw(gameTime);
 
             renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
-            lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, arenaArt);
+            lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, inMenu ? ArtFor(maps.Maps[mapIndex]) : arenaArt);
             if (inMenu)
             {
                 DrawMenu();
@@ -473,6 +473,7 @@ namespace SoulRelease.Game
             ArtFor(data).Update(new Vector2(PixelRenderer.Width * (0.5f + 0.5f * MathF.Sin(menuTime * 0.4f)), PixelRenderer.Height * 0.7f), 1f / 60f);
             ArtFor(data).Draw(renderer, LayoutFor(data)); // the chosen map is the backdrop
             renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 150));
+            renderer.BeginHud(); // the title and the list sit above the map's light and bloom
 
             var gold = new Color(214, 180, 110);
             var dim = new Color(150, 136, 120);
