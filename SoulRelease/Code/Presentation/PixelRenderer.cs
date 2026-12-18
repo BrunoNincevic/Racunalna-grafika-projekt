@@ -44,6 +44,7 @@ namespace SoulRelease.Presentation
         private static readonly ValueParameterKey<float> LightRadiusKey = ParameterKeys.NewValue(0f, "SoulLight.LightRadius");
         private static readonly ValueParameterKey<float> VignetteKey = ParameterKeys.NewValue(0f, "SoulLight.Vignette");
         private static readonly ValueParameterKey<Vector2> CanvasSizeKey = ParameterKeys.NewValue(Vector2.Zero, "SoulLight.CanvasSize");
+        private static readonly ValueParameterKey<float> SceneGlowKey = ParameterKeys.NewValue(0f, "SoulLight.SceneGlow");
         private static readonly ValueParameterKey<int> LightCountKey = ParameterKeys.NewValue(0, "SoulLight.LightCount");
         private static readonly ValueParameterKey<Vector4> LightsKey = ParameterKeys.NewValue(Vector4.Zero, "SoulLight.Lights");
         private static readonly ValueParameterKey<Vector4> LightColorsKey = ParameterKeys.NewValue(Vector4.Zero, "SoulLight.LightColors");
@@ -63,6 +64,8 @@ namespace SoulRelease.Presentation
         public float Vignette { get; set; }
         /// <summary>Weaker lights of the scene (moon, windows, candles), seen only while it is dark. Filled each frame.</summary>
         public List<SceneLight> SceneLights { get; } = new();
+        /// <summary>How much windows and candles brighten what is around them with the soul held (0 = as painted).</summary>
+        public float SceneGlow { get; set; } = 0.6f;
         /// <summary>Bloom: only colours brighter than this glow (0..1), how strongly (0 = off, 1 = most), how wide (blur step in half-canvas pixels).</summary>
         public float BloomThreshold { get; set; } = 0.8f;
         public float BloomStrength { get; set; } = 1f;
@@ -226,9 +229,10 @@ namespace SoulRelease.Presentation
                 for (int i = 0; i < MaxSceneLights; i++)
                 {
                     var l = i < n ? SceneLights[i] : default;
-                    lightData[i] = new Vector4(l.Pos.X / Width, l.Pos.Y / Height, l.Radius / Height, 0f);
+                    lightData[i] = new Vector4(l.Pos.X / Width, l.Pos.Y / Height, l.Radius / Height, l.Always ? 1f : 0f);
                     lightColors[i] = new Vector4(l.Color, 0f);
                 }
+                p.Set(SceneGlowKey, SceneGlow);
                 p.Set(LightCountKey, n);
                 p.Set(LightsKey, lightData);
                 p.Set(LightColorsKey, lightColors);

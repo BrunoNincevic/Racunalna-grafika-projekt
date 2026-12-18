@@ -10,8 +10,9 @@ namespace SoulRelease.Presentation
         public Vector2 Pos;    // canvas pixels
         public float Radius;   // canvas pixels
         public Vector3 Color;  // colour times strength (1 = as bright as painted at the centre)
+        public bool Always;    // also glows (weaker) with the soul held: windows, candles; not the moon (its halo is painted)
 
-        public SceneLight(Vector2 pos, float radius, Vector3 color) { Pos = pos; Radius = radius; Color = color; }
+        public SceneLight(Vector2 pos, float radius, Vector3 color, bool always) { Pos = pos; Radius = radius; Color = color; Always = always; }
     }
 
     /// <summary>

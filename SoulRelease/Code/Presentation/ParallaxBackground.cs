@@ -40,11 +40,12 @@ namespace SoulRelease.Presentation
             public float Radius;
             public Vector3 Color;
             public float Flicker;   // 0 = steady, 0.15 = a candle
+            public bool Always;     // glows a little even with the soul held
         }
         private readonly List<PaintedLight> lights = new();
 
-        private void Light(float x, float y, float depth, float radius, Vector3 color, float flicker = 0f) =>
-            lights.Add(new PaintedLight { Pos = new Vector2(x, y), Depth = depth, Radius = radius, Color = color, Flicker = flicker });
+        private void Light(float x, float y, float depth, float radius, Vector3 color, float flicker = 0f, bool always = false) =>
+            lights.Add(new PaintedLight { Pos = new Vector2(x, y), Depth = depth, Radius = radius, Color = color, Flicker = flicker, Always = always });
 
         /// <summary>The painted lights where they are drawn this frame (seen by the SoulLight shader in the dark).</summary>
         public void CollectLights(List<SceneLight> into)
@@ -54,7 +55,7 @@ namespace SoulRelease.Presentation
                 var l = lights[i];
                 float k = 1f;
                 if (l.Flicker > 0f) k = 1f - l.Flicker * (0.5f + 0.5f * MathF.Sin(time * 9.1f + i * 2.3f) * MathF.Sin(time * 13.7f + i));
-                into.Add(new SceneLight(new Vector2(l.Pos.X - camera.X * l.Depth, l.Pos.Y), l.Radius, l.Color * k));
+                into.Add(new SceneLight(new Vector2(l.Pos.X - camera.X * l.Depth, l.Pos.Y), l.Radius, l.Color * k, l.Always));
             }
         }
         private readonly List<Texture> owned = new();
@@ -188,9 +189,9 @@ namespace SoulRelease.Presentation
             // Its lights: the moon (the disc itself, then a wide cold glow), the rose window and the tall windows that still glow
             Light(470, 76, 0.4f, 34, new Vector3(0.78f, 0.74f, 0.66f));
             Light(470, 76, 0.4f, 125, new Vector3(0.26f, 0.29f, 0.4f));
-            Light(276, ground + 14 - 84, 2.5f, 46, new Vector3(0.9f, 0.56f, 0.32f));
+            Light(276, ground + 14 - 84, 2.5f, 46, new Vector3(0.9f, 0.56f, 0.32f), always: true);
             for (int i = 0; i < 5; i++)
-                if (Hash(i, 4) > 0.55f) Light(208 + i * 27 + 13.5f, ground + 14 - 36, 2.5f, 26, new Vector3(0.62f, 0.38f, 0.22f));
+                if (Hash(i, 4) > 0.55f) Light(208 + i * 27 + 13.5f, ground + 14 - 36, 2.5f, 26, new Vector3(0.62f, 0.38f, 0.22f), always: true);
             Add(3f, Mist(new Color(88, 72, 98), ground - 14, 40, 0.5f), drift: -1.2f);
             // Dead trees and crosses on a middle hill
             Add(4.5f, (x, y) =>
@@ -341,7 +342,7 @@ namespace SoulRelease.Presentation
             });
             // the candles' light (they sit every 236 px, flames at y ~199)
             for (int cx = 10 - 236; cx < W + MarginX + 236; cx += 236)
-                Light(cx, 199, 6.5f, 60, new Vector3(0.64f, 0.85f, 0.55f), flicker: 0.15f);
+                Light(cx, 199, 6.5f, 60, new Vector3(0.64f, 0.85f, 0.55f), flicker: 0.15f, always: true);
             Add(7f, Mist(new Color(44, 72, 56), H - 28, 36, 0.48f), drift: 1.8f);
             Add(0f, (x, y) =>
             {
