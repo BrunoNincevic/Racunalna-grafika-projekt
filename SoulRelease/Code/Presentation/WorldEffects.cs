@@ -20,7 +20,7 @@ namespace SoulRelease.Presentation
     {
         private static readonly Color SparkHot = new(255, 246, 214), SparkCool = new(220, 110, 40);
         private static readonly Color Blood = new(176, 30, 36), BloodDark = new(84, 14, 26);
-        private static readonly Color Dust = new(178, 166, 156), DustDark = new(86, 78, 82);
+        private static readonly Color Dust = new(178, 166, 156), DustDark = new(86, 78, 82), WallDust = new(214, 204, 192);
         private static readonly Color CutHot = new(255, 92, 70), CutCool = new(120, 10, 24);
         private static readonly Color Ash = new(172, 164, 156), AshDark = new(54, 48, 58);
 
@@ -29,19 +29,22 @@ namespace SoulRelease.Presentation
 
         private readonly Particles sparks = new() { Max = 900 }, solid = new() { Max = 900 };
         private readonly Dictionary<Body2D, Steps> steps = new(); // everyone who moves, as they were last frame
-        private sealed class Steps { public Vector2 Feet; public float Carry, FallSpeed; public bool Grounded; }
+        private sealed class Steps { public Vector2 Feet; public float Carry, WallCarry, FallSpeed; public int Wall; public bool Grounded; }
 
         /// <summary>What an enemy is made of: what a hit knocks out of it and what it falls apart into.</summary>
         private readonly struct Stuff
         {
             public readonly Color Wet, WetDark, Dry, DryDark;
             public readonly bool Ghostly; // light instead of matter: floats and shines
-            public Stuff(Color wet, Color wetDark, Color dry, Color dryDark, bool ghostly = false) { Wet = wet; WetDark = wetDark; Dry = dry; DryDark = dryDark; Ghostly = ghostly; }
+            public readonly float Amount; // how much flies out on a hit (1 = a ghoul)
+            public readonly int Chunk;    // pixel size of the biggest bits
+            public Stuff(Color wet, Color wetDark, Color dry, Color dryDark, bool ghostly = false, float amount = 1f, int chunk = 2)
+            { Wet = wet; WetDark = wetDark; Dry = dry; DryDark = dryDark; Ghostly = ghostly; Amount = amount; Chunk = chunk; }
         }
 
         private static readonly Stuff Flesh = new(Blood, BloodDark, Ash, AshDark);
-        private static readonly Stuff DeadFlesh = new(new(122, 16, 26), new(48, 8, 18), Ash, AshDark);
-        private static readonly Stuff Bone = new(new(226, 218, 192), new(116, 104, 88), Ash, AshDark);
+        private static readonly Stuff DeadFlesh = new(new(158, 12, 24), new(84, 6, 18), Ash, AshDark, amount: 2f, chunk: 3);
+        private static readonly Stuff Bone = new(new(250, 244, 222), new(168, 156, 132), Ash, AshDark, amount: 1.5f, chunk: 3);
         private static readonly Stuff Beetle = new(new(150, 92, 168), new(58, 34, 70), new(112, 84, 124), new(44, 32, 52));
         private static readonly Stuff Spirit = new(new(120, 205, 255), new(24, 84, 190), new(92, 176, 255), new(20, 60, 150), ghostly: true); // the blue of its death art
 
@@ -67,8 +70,8 @@ namespace SoulRelease.Presentation
                 {
                     float away = Away(hero.Body.Feet.X, e.Body.Feet.X, hero.Facing);
                     var stuff = StuffOf(e);
-                    HitSparks(hit.Point, away, hit.Damage, stuff.Ghostly);
-                    Bleed(hit.Point, away, stuff, Math.Min(10 + hit.Damage * 4, 26));
+                    HitSparks(hit.Point, away, hit.Damage, stuff);
+                    Bleed(hit.Point, away, stuff, (int)(Math.Min(10 + hit.Damage * 4, 26) * stuff.Amount));
                 }
                 else if (hit.Target == hero) Bleed(hero.Body.Box.Center, -hero.Facing, Flesh, 12); // he was turned towards the blow
             };
@@ -85,11 +88,18 @@ namespace SoulRelease.Presentation
             foreach (var e in enemies)
                 if (e.Alive && e.Current != EnemyActor.State.Spawning) EnemySteps(e);
             int crumbling = 0;
-            foreach (var e in enemies) if (e.Crumbling) crumbling++;
+            foreach (var e in enemies) if (e.Crumbling || e.Dissolved > 0f) crumbling++;
             ashCarry = crumbling == 0 ? 0f : ashCarry + AshRate * dt;
             for (; ashCarry >= 1f; ashCarry -= 1f)
                 foreach (var e in enemies)
                 {
+                    if (e.Dissolved > 0f)
+                    {
+                        // a spirit melts from the hem up: blue flakes wherever it is already coming apart
+                        for (int i = 0; i < 2; i++)
+                            Dry(e.Body.Feet + new Vector2(solid.Range(-13f, 13f), -6f - solid.Range(0f, 38f) * e.Dissolved), new Vector2(solid.Range(-22f, 22f), solid.Range(-40f, -6f)), solid.Range(0.4f, 0.9f), StuffOf(e), 0f, i + 1);
+                        continue;
+                    }
                     if (!e.Crumbling) continue;
                     // the corpse lies on the ground, a bit wider than the body that stood there
                     float half = e.Body.Box.W * 0.9f;
@@ -100,9 +110,10 @@ namespace SoulRelease.Presentation
             solid.Update(dt);
         }
 
-        private void HitSparks(Vector2 at, float dir, int damage, bool ghostly)
+        private void HitSparks(Vector2 at, float dir, int damage, in Stuff stuff)
         {
-            int count = Math.Min(8 + damage * 4, 28);
+            bool ghostly = stuff.Ghostly;
+            int count = (int)(Math.Min(8 + damage * 4, 28) / stuff.Amount); // where much flies out, the sparks must not hide it
             for (int i = 0; i < count; i++)
             {
                 float a = sparks.Range(-0.95f, 0.75f), s = sparks.Range(60f, 190f + damage * 15f); // a fan, away from the blade
@@ -114,7 +125,12 @@ namespace SoulRelease.Presentation
         {
             var layer = stuff.Ghostly ? sparks : solid;
             for (int i = 0; i < count; i++)
-                layer.Emit(at, new Vector2(dir * solid.Range(10f, 120f), solid.Range(-120f, 10f)), solid.Range(0.3f, 0.65f), stuff.Wet, stuff.WetDark, stuff.Ghostly ? -20f : 420f, i % 3 == 0 ? 2 : 1);
+            {
+                // mostly away from the blow; some sprays back, where the body doesn't hide it
+                float side = i % 3 == 2 ? -0.8f : 1f;
+                int size = i % 3 == 0 ? stuff.Chunk : i % 3 == 1 ? stuff.Chunk - 1 : 1 + stuff.Chunk / 3;
+                layer.Emit(at, new Vector2(dir * side * solid.Range(15f, 130f), solid.Range(-140f, 10f)), solid.Range(0.35f, 0.75f), stuff.Wet, stuff.WetDark, stuff.Ghostly ? -20f : 420f, size);
+            }
         }
 
         /// <summary>One flake of a dead enemy. A spirit's flakes shine.</summary>
@@ -166,9 +182,19 @@ namespace SoulRelease.Presentation
             if (hero.Current == PlayerController.State.WallSlide && body.WallContact != 0)
             {
                 // scraping down the wall
-                s.Carry += MathF.Abs(moved.Y);
-                for (; s.Carry >= 4f; s.Carry -= 4f)
-                    solid.Emit(body.Feet + new Vector2(body.WallContact * (body.Width * 0.5f - 1f), -solid.Range(4f, 30f)), new Vector2(-body.WallContact * solid.Range(4f, 28f), solid.Range(-30f, 5f)), solid.Range(0.25f, 0.5f), Dust, DustDark, 60f);
+                s.Wall = body.WallContact;
+                s.WallCarry += MathF.Abs(moved.Y);
+                for (; s.WallCarry >= 0.8f; s.WallCarry -= 0.8f)
+                    solid.Emit(WallPoint(body, s.Wall), new Vector2(-s.Wall * solid.Range(8f, 55f), solid.Range(-70f, -10f)), solid.Range(0.35f, 0.75f), WallDust, DustDark, 40f, solid.Range(0f, 1f) < 0.5f ? 2 : 1);
+            }
+            else if (hero.Current != PlayerController.State.WallSlide && s.Wall != 0)
+            {
+                // kicked off the wall: a puff where his feet were
+                if (body.Velocity.Y < -100f)
+                    for (int i = 0; i < 34; i++)
+                        solid.Emit(WallPoint(body, s.Wall) - moved, new Vector2(-s.Wall * solid.Range(5f, 75f), solid.Range(-50f, 50f)), solid.Range(0.35f, 0.75f), WallDust, DustDark, 0f, i % 2 + 1);
+                s.Wall = 0;
+                s.WallCarry = 0f;
             }
             if (hero.DashCuts)
             {
@@ -180,6 +206,9 @@ namespace SoulRelease.Presentation
                 }
             }
         }
+
+        /// <summary>Somewhere along his side that touches the wall, from the feet to the hip.</summary>
+        private Vector2 WallPoint(Body2D body, int wall) => body.Feet + new Vector2(wall * (body.Width * 0.5f - 1f), -solid.Range(0f, 18f));
 
         private void EnemySteps(EnemyActor e)
         {

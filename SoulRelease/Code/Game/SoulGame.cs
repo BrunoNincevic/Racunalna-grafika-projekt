@@ -531,9 +531,9 @@ namespace SoulRelease.Game
             if (input.MenuDownPressed) menuChoice = (menuChoice + 1) % items;
             if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
             int side = input.MenuRightPressed ? 1 : input.MenuLeftPressed ? -1 : 0;
-            if (side != 0 && menuChoice != 4)
+            if (side != 0 && menuChoice is >= 1 and <= 3)
             {
-                if (menuChoice <= 1) mapIndex = (mapIndex + side + n) % n;
+                if (menuChoice == 1) mapIndex = (mapIndex + side + n) % n;
                 else sound.ChangeVolume(musicOne: menuChoice == 2, side);
                 sound.Play("ui_move");
             }
@@ -546,7 +546,6 @@ namespace SoulRelease.Game
                 sound.Play("ui_pick");
                 StartRun();
             }
-            else if (input.ConfirmPressed && menuChoice == 1) { mapIndex = (mapIndex + 1) % n; sound.Play("ui_move"); }
             else if (input.ConfirmPressed && menuChoice == 4) { Exit(); return; }
             // --menu-shot: flip through the maps for screenshots, then quit
             if (args.Contains("--menu-shot") && menuTime > 1.2f)
@@ -566,7 +565,7 @@ namespace SoulRelease.Game
             renderer.BeginHud(); // the title and the list sit above the map's light and bloom
 
             Centered("SOUL RELEASE", 36, MenuGold, 6);
-            DrawMenuItems(new[] { MenuItems[0], $"< {data.Name.ToUpperInvariant()} >", Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), MenuItems[4] }, menuChoice, 92);
+            DrawMenuItems(new[] { MenuItems[0], menuChoice == 1 ? $"< {data.Name.ToUpperInvariant()} >" : data.Name.ToUpperInvariant(), Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), MenuItems[4] }, menuChoice, 92);
             Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
 
             // the best run on the chosen map
@@ -576,7 +575,7 @@ namespace SoulRelease.Game
             Centered(bestRuns.For(data.Id)?.ToString() ?? "NONE YET", 263, MenuPale, 2);
 
             string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   LEFT/RIGHT CHANGE   -   {input.Pad.Label(input.Pad.Map.Confirm)} PICK"
-                : "W/S CHOOSE   -   A/D CHANGE MAP OR VOLUME   -   ENTER, SPACE OR J TO PICK   -   ESC QUIT";
+                : "W/S CHOOSE   -   A/D CHANGE MAP OR VOLUME   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
             Centered(hint, PixelRenderer.Height - 30, MenuDim, 1);
             Centered("MUSIC: NORTH FANTASY MUSIC, TORONE, CONGUSBONGUS (CC BY 4.0, CC0)", PixelRenderer.Height - 16, new Color(105, 95, 88), 1);
         }
@@ -972,7 +971,7 @@ namespace SoulRelease.Game
                             e.TakeHit(hit, default); GameEvents.RaiseHit(hit);
                         }
                     if (At(9.6f)) fxAt.TryAdd("blood", t + 0.15f);
-                    if (At(10.6f)) { fxAt.TryAdd("deaths", t + 0.3f); fxAt.TryAdd("crumbling", t + 2.4f); }
+                    if (At(10.6f)) { fxAt.TryAdd("deaths", t + 0.3f); fxAt.TryAdd("crumbling", t + 2.4f); for (int i = 2; i <= 7; i++) fxAt.TryAdd($"vanish{i}", t + i * 0.2f); }
                     if (game.enemies.Any(e => e.Crumbling)) fxAt.TryAdd("crumble", t + 0.25f);
                     foreach (var (name, when) in fxAt.ToList())
                         if (t >= when) { fxAt[name] = 999f; game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"fx_{name}.png")); }

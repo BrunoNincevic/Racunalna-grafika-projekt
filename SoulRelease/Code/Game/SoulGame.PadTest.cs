@@ -60,12 +60,16 @@ namespace SoulRelease.Game
                 foreach (var g in game.Input.GamePads.Where(g => g != pad)) log.AppendLine($"real controller: {g.Name} {g.ProductId}");
                 foreach (var g in game.Input.GameControllers) log.AppendLine($"not understood: {g.Name} {g.ProductId}");
 
+                Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
+                Check("menu: d-pad right on FIGHT leaves the map alone", game.mapIndex == 0);
                 Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap;
                 Check("menu: d-pad down moves to MAP", game.menuChoice == 1);
                 Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
                 Check("menu: d-pad right changes the map", game.mapIndex == 1);
                 Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
                 Check("menu: d-pad left changes it back", game.mapIndex == 0);
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
+                Check("menu: confirm on MAP does nothing", game.mapIndex == 0 && game.inMenu);
                 Stick(0, 1); yield return 0.4f;
                 Check("menu: stick up moves once, not every frame", game.menuChoice == 0);
                 Shot("pad_menu.png");

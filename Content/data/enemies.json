@@ -84,6 +84,7 @@
       "maxHealth": 2, "moveSpeed": 85, "accel": 260, "flying": true, "knockbackScale": 1.2,
     "contactDamage": 1,
       "brain": "flier",
+      "corpseTime": 0.4,          // its death art already fades: gone right after it
       "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
       "attackCooldown": 1.8,
       "attack": {
