@@ -109,8 +109,8 @@ namespace SoulRelease.Presentation
                 var stuff = StuffOf(e);
                 if (e.Dissolved > 0f)
                 {
-                    // a spirit melts from the hem up: a few blue flakes (its death art already has many)
-                    for (int n = Chance(50f * dt); n > 0; n--)
+                    // a spirit melts from the hem up: blue flakes
+                    for (int n = Chance(110f * dt); n > 0; n--)
                         Dry(e.Body.Feet + new Vector2(solid.Range(-13f, 13f), -6f - solid.Range(0f, 38f) * e.Dissolved), new Vector2(solid.Range(-22f, 22f), solid.Range(-40f, -6f)), solid.Range(0.4f, 0.9f), stuff, 0f, solid.Range(1f, 2f));
                 }
                 else if (e.Crumbling)
@@ -165,7 +165,7 @@ namespace SoulRelease.Presentation
             var stuff = StuffOf(e);
             if (stuff.Bones) bones.Burst(box.Center, new Vector2(box.W * 0.4f, box.H * 0.35f), dir, 12, 1f);
             float mass = Mass(e);
-            int count = (int)((stuff.Ghostly ? 12f : 45f) * MathF.Max(0.35f, mass)); // bigger enemies, more and bigger flakes
+            int count = (int)((stuff.Ghostly ? 26f : 45f) * MathF.Max(0.35f, mass)); // bigger enemies, more and bigger flakes
             for (int i = 0; i < count; i++)
             {
                 var at = new Vector2(box.X + solid.Range(0f, box.W), box.Y + solid.Range(0f, box.H));

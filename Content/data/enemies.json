@@ -77,7 +77,7 @@
           "idle":   { "folder": "idle",   "fps": 9,  "loop": true },
           "attack": { "folder": "attack", "fps": 12, "loop": false },
           "hurt":   { "folder": "hurt",   "fps": 16, "loop": false },
-          "death":  { "folder": "death",  "fps": 22, "loop": false }
+          "death":  { "folder": "death",  "fps": 17, "loop": false }
         }
       },
       "body": { "w": 20, "h": 36 },
