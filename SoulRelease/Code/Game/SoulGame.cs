@@ -90,6 +90,7 @@ namespace SoulRelease.Game
             GraphicsDeviceManager.ApplyChanges();
             Window.Title = "Soul Release";
             Window.AllowUserResizing = true;
+            WindowIcon.Set(Window);
             fullscreen = new FullscreenWindow(Window);
             IsMouseVisible = true;
             if (args.Contains("--offscreen")) Window.Position = new Int2(-6000, -6000); // tests that stay out of the way

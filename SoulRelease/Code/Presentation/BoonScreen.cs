@@ -198,6 +198,13 @@ namespace SoulRelease.Presentation
             r.DrawStretched(tex, x - size, y - size, 18 * size, 18 * size, new Color(b, b, b, (byte)(255 * alpha)));
         }
 
+        /// <summary>One pixel of a boon's 16x16 icon, without the outline (see-through outside it).</summary>
+        public static Color IconPixel(string id, int x, int y)
+        {
+            var rows = Icons[id];
+            return y < 0 || y >= rows.Length || x < 0 || x >= rows[y].Length || rows[y][x] == '.' ? Color.Transparent : Paint[rows[y][x]];
+        }
+
         private static readonly Dictionary<char, Color> Paint = new()
         {
             ['W'] = new(246, 240, 226), ['w'] = new(182, 180, 190), ['s'] = new(104, 100, 120), ['G'] = new(255, 220, 138), ['g'] = new(206, 150, 74), ['d'] = new(122, 78, 44),
