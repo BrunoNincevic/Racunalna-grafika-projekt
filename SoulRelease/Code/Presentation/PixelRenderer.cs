@@ -18,14 +18,15 @@ namespace SoulRelease.Presentation
 
         private readonly GraphicsDevice device;
         private readonly SpriteBatch batch;
-        private readonly Texture canvas;
+        private Texture canvas;    // canvas, glow and hud have the window's resolution, but are drawn to in 640x360 units
         private readonly SpriteBatch backBatch;
         private Texture backdrop;  // the game area in real window pixels: background first, then the canvas on top
         private Texture lit;       // backdrop after the SoulLight shader, with the glow layer added: what bloom reads
         private int backdropScale; // window pixels per canvas pixel
         private readonly Texture white;
-        private readonly Texture glow; // things that shine by themselves (eyes, sparks): added after the light, never darkened
-        private readonly Texture hud;  // HUD and menus on top of everything: never darkened, never bloomed
+        private readonly SmoothShapes shapes;
+        private Texture glow; // things that shine by themselves (eyes, sparks): added after the light, never darkened
+        private Texture hud;  // HUD and menus on top of everything: never darkened, never bloomed
         private readonly Texture bloomA, bloomB; // half-size: bright parts, then blurred
         private GraphicsContext context;
 
@@ -78,9 +79,7 @@ namespace SoulRelease.Presentation
             this.device = device;
             batch = new SpriteBatch(device);
             backBatch = new SpriteBatch(device);
-            canvas = Target(Width, Height);
-            glow = Target(Width, Height);
-            hud = Target(Width, Height);
+            shapes = new SmoothShapes(device);
             bloomA = Target(Width / 2, Height / 2);
             bloomB = Target(Width / 2, Height / 2);
             white = Texture.New2D(device, 1, 1, PixelFormat.R8G8B8A8_UNorm, new[] { Color.White });
@@ -104,11 +103,13 @@ namespace SoulRelease.Presentation
             int scale = Math.Clamp((int)MathF.Ceiling(MathF.Min((float)backBuffer.Width / Width, (float)backBuffer.Height / Height)), 1, 6);
             if (backdrop == null || scale != backdropScale)
             {
-                backdrop?.Dispose();
-                lit?.Dispose();
+                foreach (var t in new[] { backdrop, lit, canvas, glow, hud }) t?.Dispose();
                 backdropScale = scale;
                 backdrop = Target(Width * scale, Height * scale);
                 lit = Target(Width * scale, Height * scale);
+                canvas = Target(Width * scale, Height * scale);
+                glow = Target(Width * scale, Height * scale);
+                hud = Target(Width * scale, Height * scale);
             }
             cl.SetRenderTargetAndViewport(null, backdrop);
             cl.Clear(backdrop, clear);
@@ -166,6 +167,27 @@ namespace SoulRelease.Presentation
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
             batch.Draw(canvas, new RectangleF(0, 0, Width, Height), Color.White);
             batch.End();
+        }
+
+        /// <summary>
+        /// Between BeginSmooth and EndSmooth, DrawShape draws particles at exact positions, any size and angle, off the pixel
+        /// grid. They stay in the current layer and in order with what is drawn before and after.
+        /// </summary>
+        public void BeginSmooth() => Restart(device.SamplerStates.LinearClamp);
+        public void EndSmooth() => Restart(device.SamplerStates.PointClamp);
+
+        private void Restart(SamplerState sampler)
+        {
+            batch.End();
+            batch.Begin(context, SpriteSortMode.Deferred, layer == Layer.Glow ? AddBlend : BlendStates.AlphaBlend, sampler);
+        }
+
+        /// <param name="color">Premultiplied; alpha 0 in the glow layer.</param>
+        public void DrawShape(Shape shape, Vector2 center, float w, float h, float angle, Color color)
+        {
+            var tex = shapes.Get(shape, MathF.Max(w, h) * backdropScale);
+            float size = tex.Width;
+            batch.Draw(tex, center, new RectangleF(0, 0, size, size), color, angle, new Vector2(size * 0.5f), new Vector2(w / size, h / size), SpriteEffects.None, ImageOrientation.AsIs, 0f);
         }
 
         /// <summary>
@@ -252,7 +274,7 @@ namespace SoulRelease.Presentation
             bright.Parameters.Set(ThresholdKey, BloomThreshold);
             bright.Parameters.Set(SourceTexelKey, new Vector2(1f / Width, 1f / Height));
             cl.SetRenderTargetAndViewport(null, bloomA);
-            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp, effect: bright);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.LinearClamp, effect: bright);
             batch.Draw(lit, full, Color.White);
             batch.End();
 
@@ -439,9 +461,10 @@ namespace SoulRelease.Presentation
             blur?.Dispose();
             backdrop?.Dispose();
             lit?.Dispose();
-            canvas.Dispose();
-            glow.Dispose();
-            hud.Dispose();
+            canvas?.Dispose();
+            glow?.Dispose();
+            hud?.Dispose();
+            shapes.Dispose();
             bloomA.Dispose();
             bloomB.Dispose();
             white.Dispose();

@@ -7,37 +7,16 @@ namespace SoulRelease.Presentation
 {
     /// <summary>
     /// Little bones knocked out of a skeleton: they tumble through the air, bounce on the floor, come to rest
-    /// and fade. Each is a few pixels painted from the patterns below (x = bone, o = its shaded side).
+    /// and fade. Drawn with smooth shapes (SmoothShapes), so they turn freely.
     /// </summary>
     public sealed class BoneDebris
     {
-        // every row is one bone, seen at the angles it tumbles through
-        private static readonly string[][][] Shapes =
-        {
-            new[] // a long bone with knobs at both ends
-            {
-                new[] { "x.....x", "xxxxxxx", "o.....o" },
-                new[] { "xx....", ".xx...", "..xx..", "...xxo", "....oo" },
-                new[] { "x.x", ".x.", ".x.", ".x.", ".x.", "o.o" },
-                new[] { "....xx", "...xx.", "..xx..", "oxx...", "oo...." },
-            },
-            new[] // a rib
-            {
-                new[] { ".xxx.", "x...x", "o...." },
-                new[] { "xx.", "..x", "..x", ".o." },
-                new[] { "....x", "o...x", ".ooo." },
-                new[] { ".x.", "x..", "x..", ".oo" },
-            },
-            new[] // a splinter
-            {
-                new[] { "xxo" }, new[] { "x.", ".o" }, new[] { "x", "x", "o" }, new[] { ".x", "o." },
-            },
-        };
+        private static readonly (Shape Shape, float W, float H)[] Kinds = { (Shape.Bone, 7.5f, 3f), (Shape.Rib, 6f, 3f), (Shape.Splinter, 4f, 1.4f) };
 
-        private static readonly Color Light = new(236, 228, 204), Shade = new(150, 138, 118);
+        private static readonly Color Light = new(236, 228, 204);
         private const float Gravity = 620f, FadeTime = 0.5f;
 
-        private struct Bone { public Vector2 Pos, Vel; public float Age, Life, Turn, Spin; public int Shape; public bool Rests; }
+        private struct Bone { public Vector2 Pos, Vel; public float Age, Life, Turn, Spin, Scale; public int Shape; public bool Rests; }
 
         private readonly List<Bone> bones = new();
         private readonly Random random = new();
@@ -54,7 +33,7 @@ namespace SoulRelease.Presentation
                 {
                     Pos = at + new Vector2(Range(-spread.X, spread.X), Range(-spread.Y, spread.Y)),
                     Vel = new Vector2(dir * Range(0f, 60f) + Range(-55f, 55f), Range(-190f, -60f)) * force,
-                    Life = Range(1.5f, 2.3f), Turn = Range(0f, 4f), Spin = Range(8f, 18f) * (i % 2 == 0 ? 1f : -1f),
+                    Life = Range(1.5f, 2.3f), Turn = Range(0f, 6.28f), Scale = Range(0.8f, 1.15f), Spin = Range(8f, 20f) * (i % 2 == 0 ? 1f : -1f),
                     Shape = i % 5 < 2 ? 0 : i % 5 == 2 ? 1 : 2, // two long bones, a rib and two splinters in every five
                 });
         }
@@ -78,7 +57,7 @@ namespace SoulRelease.Presentation
                     if (b.Vel.Y > 0f && b.Pos.Y <= top && (under == TileKind.Solid || under == TileKind.OneWay))
                     {
                         y = top;
-                        if (b.Vel.Y < 70f) { b.Rests = true; b.Turn = 0f; } // lies flat
+                        if (b.Vel.Y < 70f) { b.Rests = true; b.Turn = MathF.Round(b.Turn / MathF.PI) * MathF.PI; } // lies flat
                         else { b.Vel.Y *= -0.4f; b.Vel.X *= 0.6f; b.Spin *= 0.6f; }
                     }
                     b.Pos = new Vector2(x, y);
@@ -90,20 +69,16 @@ namespace SoulRelease.Presentation
         /// <summary>In the world layer, so the soul's darkness covers them too.</summary>
         public void Draw(PixelRenderer r)
         {
+            if (bones.Count == 0) return;
+            r.BeginSmooth();
             foreach (var b in bones)
             {
-                var angles = Shapes[b.Shape];
-                var rows = angles[((int)MathF.Floor(b.Turn) % 4 + 4) % 4];
+                var (shape, w, h) = Kinds[b.Shape];
                 float fade = Math.Clamp((b.Life - b.Age) / FadeTime, 0f, 1f);
-                float left = MathF.Round(b.Pos.X) - rows[0].Length / 2, top = MathF.Round(b.Pos.Y) - rows.Length;
-                for (int y = 0; y < rows.Length; y++)
-                for (int x = 0; x < rows[y].Length; x++)
-                {
-                    if (rows[y][x] == '.') continue;
-                    var c = rows[y][x] == 'x' ? Light : Shade;
-                    r.FillRect(left + x, top + y, 1, 1, new Color((byte)(c.R * fade), (byte)(c.G * fade), (byte)(c.B * fade), (byte)(255 * fade))); // premultiplied
-                }
+                r.DrawShape(shape, b.Pos - new Vector2(0f, h * b.Scale * 0.5f), w * b.Scale, h * b.Scale, b.Turn,
+                    new Color((byte)(Light.R * fade), (byte)(Light.G * fade), (byte)(Light.B * fade), (byte)(255 * fade))); // premultiplied
             }
+            r.EndSmooth();
         }
     }
 }

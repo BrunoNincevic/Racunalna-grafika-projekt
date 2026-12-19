@@ -14,7 +14,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 
 ## Maps
 
-The game opens on a menu: W/S picks a line (fight, map, music, effects, quit), A/D changes the map or the volume, Enter/Space/J confirms; Esc in a fight returns to it. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
+The game opens on a menu: W/S picks a line (fight, map, music, sound effects, quit), A/D changes the map or the volume, Enter/Space/J confirms; Esc in a fight returns to it. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
 
 ## Controls
 
@@ -30,7 +30,7 @@ The game opens on a menu: W/S picks a line (fight, map, music, effects, quit), A
 | Heavy attack | I or right mouse | Triangle / Y |
 | Dash (passes through enemies, even bosses; cuts off any attack at any moment) | L or Shift | Circle, R1 or R2 (B, RB, RT) |
 | Soul Release | E or O | L1 or L2 (LB, LT) |
-| Pause (resume, restart, main menu, music and effects volume, quit) | P | Options / Menu |
+| Pause (resume, restart, main menu, music and sound effects volume, quit) | P | Options / Menu |
 | Menus | W/S, A/D, Enter | Stick or D-pad, Cross / A picks, Circle / B goes back |
 | Show hitboxes | F1 | |
 | Restart | R | |
@@ -52,7 +52,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless |
 | `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path. `Presentation/BoonScreen` draws the choice as stained glass windows: a new boon needs a 16x16 icon there (`Icons`) and a glass colour (`Hue`) |
 | `SoulRelease/Code/Audio` | `SoundSystem` (plays names from `Content/data/sounds.json`), `Mixer`, `SoundDirector` (turns game events into sounds) |
-| `SoulRelease/Effects` | Our own Stride shaders (SDSL), run on the GPU after everything is drawn (`PixelRenderer.PostProcess`). `SoulLight.sdsl` lights the world: while the soul is out it goes dark, cold and grey except a circle of light around the soul and the map's own weak lights (up to 16: moon, cathedral windows, crypt candles, placed with `Light(...)` in `ParallaxBackground` and sliding with their layer), plus a vignette. `WorldEffects` adds hit sparks, landing dust and ash from dying enemies; it only listens to `GameEvents`. `BloomBright.sdsl` + `BloomBlur.sdsl` make the bloom: keep the bright parts at half size, blur them sideways then up and down, add them back. Layers: world (lit), then glow (`BeginGlow`: shines by itself, never darkened), then HUD (`BeginHud`: never darkened or bloomed). `Presentation/SoulLighting` moves the light, `Presentation/GlowEffects` draws the golden sparks of the soul and the enemies' golden eyes, `Presentation/Particles` is a small particle system. A new `.sdsl` file here is picked up by the build on its own |
+| `SoulRelease/Effects` | Our own Stride shaders (SDSL), run on the GPU after everything is drawn (`PixelRenderer.PostProcess`). `SoulLight.sdsl` lights the world: while the soul is out it goes dark, cold and grey except a circle of light around the soul and the map's own weak lights (up to 16: moon, cathedral windows, crypt candles, placed with `Light(...)` in `ParallaxBackground` and sliding with their layer), plus a vignette. `WorldEffects` adds hit sparks, dust, ash from dying enemies and blood (`BloodSplatter`: drops and stains that dry up in two seconds); it only listens to `GameEvents`. `BloomBright.sdsl` + `BloomBlur.sdsl` make the bloom: keep the bright parts at half size, blur them sideways then up and down, add them back. Layers: world (lit), then glow (`BeginGlow`: shines by itself, never darkened), then HUD (`BeginHud`: never darkened or bloomed). `Presentation/SoulLighting` moves the light, `Presentation/GlowEffects` draws the golden sparks of the soul and the enemies' golden eyes, `Presentation/Particles` is a small particle system. Characters and maps sit on the 640x360 pixel grid, but particles and light are drawn smoothly at window resolution (`PixelRenderer.BeginSmooth`, `DrawShape`, shapes in `SmoothShapes`). A new `.sdsl` file here is picked up by the build on its own |
 | `SoulRelease/Code/Presentation` | Sprites, animation, the 640x360 pixel renderer, arena art, and `ParallaxBackground`: 8 to 9 layers per map that glide a few pixels at most as the hero moves, drawn at window resolution so they never jump by a pixel (painted in code; swap in PNGs with `"layers"` in maps.json) |
 | `Content/data` | `player.json`, `enemies.json`: all tuning numbers, animations and hitboxes. `eyes.json`: where each enemy's eyes are in every frame, made by `tools/find_eyes.ps1` (run it again after changing enemy art, see the top of the script). `skins/`: the hero's looks (`duelist`) |
 | `Content/levels/arena.txt` | The arena drawn in text: `#` stone, `=` one-way platform, `P` player, `S` walker spawn, `F` flier spawn |
@@ -66,7 +66,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 
 ## Sound and music
 
-Everything is listed in `Content/data/sounds.json`: which file plays for which action, how loud, how much the pitch varies, which growl each enemy uses, and the loops for the menu, each map and boss waves. To change a sound, put an `.ogg` in `Content/audio/` and write its path there. Each player sets Music and Effects volume in the pause screen (saved in `settings.json` next to the exe). Sources and licenses are in [CREDITS.md](CREDITS.md): add a line there for every file you add, and only use files whose license allows sharing.
+Everything is listed in `Content/data/sounds.json`: which file plays for which action, how loud, how much the pitch varies, which growl each enemy uses, and the loops for the menu, each map and boss waves. To change a sound, put an `.ogg` in `Content/audio/` and write its path there. Each player sets Music and Sound effects volume in the pause screen (saved in `settings.json` next to the exe). Sources and licenses are in [CREDITS.md](CREDITS.md): add a line there for every file you add, and only use files whose license allows sharing.
 
 ## Testing without a keyboard
 

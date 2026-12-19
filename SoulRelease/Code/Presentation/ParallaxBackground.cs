@@ -175,7 +175,7 @@ namespace SoulRelease.Presentation
                     bool crater = (dx + 8) * (dx + 8) + (dy - 5) * (dy - 5) < 22 || (dx - 9) * (dx - 9) + (dy + 7) * (dy + 7) < 12 || (dx - 5) * (dx - 5) + (dy - 13) * (dy - 13) < 9;
                     return crater ? new Color(186, 166, 130) : Lerp(new Color(232, 214, 172), new Color(202, 180, 140), (dx + dy) / 50f + 0.3f);
                 }
-                return d < 84 ? Veil(new Color(150, 122, 104), MathF.Floor((84 - d) / 58f * 8f) / 8f * 0.3f) : Color.Transparent;
+                return d < 84 ? Veil(new Color(150, 122, 104), (84 - d) / 58f * (84 - d) / 58f * 0.3f) : Color.Transparent;
             });
             Add(0.8f, Mist(new Color(84, 70, 96), 96, 44, 0.42f), drift: 0.8f); // thin cloud
             // Far mountains
@@ -333,7 +333,7 @@ namespace SoulRelease.Presentation
                 if ((cx == -2 || cx == 1) && cy < 0 && cy > -5) return new Color(120, 132, 104);
                 if ((cx == -2 || cx == 1) && cy <= -5 && cy > -8) return new Color(196, 240, 160);
                 float gd = MathF.Sqrt(cx * cx + (cy + 6) * (cy + 6));
-                if (gd < 34) return Veil(new Color(104, 170, 104), MathF.Floor((34 - gd) / 34f * 6f) / 6f * 0.32f);
+                if (gd < 34) return Veil(new Color(104, 170, 104), (34 - gd) / 34f * 0.3f);
                 // hanging chains
                 int ch = Mod(x + 30, 148);
                 int len = 70 + (int)(Hash((x + 30 - ch) / 148, 8) * 80);

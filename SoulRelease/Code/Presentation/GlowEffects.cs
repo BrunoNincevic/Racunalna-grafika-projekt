@@ -58,7 +58,7 @@ namespace SoulRelease.Presentation
                         // spread along this frame's path so the trail has no gaps at high speed
                         var at = Vector2.Lerp(lastSoulPos, pos, sparks.Range(0f, 1f)) + new Vector2(sparks.Range(-2f, 2f), sparks.Range(-2f, 2f));
                         var v = -vel * 0.12f + new Vector2(sparks.Range(-22f, 22f), sparks.Range(-26f, 8f));
-                        sparks.Emit(at, v, sparks.Range(0.35f, 0.75f), SparkHot, SparkCool, 50f);
+                        sparks.Emit(at, v, sparks.Range(0.35f, 0.75f), SparkHot, SparkCool, 50f, sparks.Range(1f, 2.2f));
                     }
                 }
                 if (lastSoul == SoulOrb.State.Returning && soul.Current == SoulOrb.State.Held) Burst(pos, 16, 90f);
@@ -77,7 +77,7 @@ namespace SoulRelease.Presentation
             {
                 float a = sparks.Range(0f, MathF.PI * 2f);
                 float s = sparks.Range(0.35f, 1f) * speed;
-                sparks.Emit(at, new Vector2(MathF.Cos(a), MathF.Sin(a)) * s, sparks.Range(0.3f, 0.6f), SparkHot, SparkCool, 70f);
+                sparks.Emit(at, new Vector2(MathF.Cos(a), MathF.Sin(a)) * s, sparks.Range(0.3f, 0.6f), SparkHot, SparkCool, 70f, sparks.Range(1.1f, 2f), Look.Streak);
             }
         }
 

@@ -113,7 +113,7 @@ namespace SoulRelease.Player
             byte a = (byte)(255 * pulse);
             if (glow != null)
             {
-                float s = glow.Width;
+                const float s = 48f; // how wide the halo is
                 r.DrawStretched(glow, Position.X - s / 2, Position.Y - s / 2, s, s, new Color(a, a, a, a));
                 r.DrawStretched(glow, Position.X - s / 4, Position.Y - s / 4, s / 2, s / 2, new Color(a, a, a, a));
             }

@@ -5,27 +5,25 @@
 // - the soul: the strongest light, warm, follows the orb;
 // - scene lights (up to 16): the moon, the cathedral's windows, the crypt's candles... weak and coloured.
 // Windows and candles also glow a little with the soul held (SceneGlow), so the scene never looks unlit.
-// Light falls off in hard bands and is computed per canvas pixel, so it matches the pixel art
-// instead of looking like a smooth modern gradient.
+// Light falls off smoothly, at window resolution, like the particles.
 shader SoulLight : SpriteBase
 {
     stage float Darkness;     // 0 = world as painted, 1 = soul out
     stage float2 LightPos;    // centre of the soul's light, 0..1 across the picture
     stage float LightRadius;  // in picture heights
     stage float Vignette;     // 0 = none
-    stage float2 CanvasSize;  // 640 x 360: the light is computed once per canvas pixel
+    stage float2 CanvasSize;  // 640 x 360: for the picture's proportions
 
     stage float SceneGlow;         // how much scene lights brighten the world with the soul held (0 = as painted)
     stage int LightCount;          // how many scene lights are used
     stage float4 Lights[16];       // x, y (0..1 across the picture), radius (picture heights), glows with the soul held (0/1)
     stage float4 LightColors[16];  // rgb = colour times strength
 
-    // 1 at the centre, 0 at the radius, in 5 hard bands with soft corners
+    // 1 at the centre, 0 at the radius
     float Falloff(float2 uv, float2 pos, float radius, float aspect)
     {
         float dist = length((uv - pos) * float2(aspect, 1.0)) / max(radius, 0.0001);
-        float l = saturate(1.0 - dist);
-        l = ceil(l * 5.0) / 5.0;
+        float l = saturate(1.08 - dist * 1.08);
         return l * l * (3.0 - 2.0 * l);
     }
 
@@ -33,8 +31,7 @@ shader SoulLight : SpriteBase
     {
         float4 c = base.Shading();
 
-        // Snap to the centre of the canvas pixel, so light edges are pixel-sized steps
-        float2 uv = (floor(streams.TexCoord * CanvasSize) + 0.5) / CanvasSize;
+        float2 uv = streams.TexCoord;
         float aspect = CanvasSize.x / CanvasSize.y;
 
         // All light reaching this pixel, per colour channel
@@ -62,6 +59,8 @@ shader SoulLight : SpriteBase
         float edge = length((uv - 0.5) * float2(aspect, 1.0));
         rgb *= 1.0 - Vignette * smoothstep(0.45, 1.05, edge);
 
+        // A hair of noise: without it a dark, slow gradient shows steps on an 8-bit screen
+        rgb += (frac(sin(dot(uv, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
         return float4(rgb, c.a);
     }
 };

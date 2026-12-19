@@ -123,7 +123,7 @@ namespace SoulRelease.Enemies
         public bool Alive => Current != State.Dead;
         /// <summary>The corpse is fading away (it turns to ash, see WorldEffects).</summary>
         public bool Crumbling => Current == State.Dead && Animator.Finished && timer > Data.CorpseTime - FadeTime;
-        private float FadeTime => MathF.Min(0.5f, Data.CorpseTime);
+        private float FadeTime => MathF.Min(Data.Boss ? 0.9f : 0.5f, Data.CorpseTime); // a huge corpse takes longer to fall apart
         /// <summary>0..1: how far a dying spirit has dissolved. Its death art melts away from the hem up, from frame 4 on.</summary>
         public float Dissolved => Current != State.Dead || !Data.Flying || Animator.Frame < 4 ? 0f : Math.Clamp(Animator.Progress * 1.2f - 0.2f, 0.05f, 1f);
 

@@ -61,7 +61,7 @@ namespace SoulRelease.Game
 
         private bool paused;
         private int pauseChoice;
-        private static readonly string[] PauseItems = { "RESUME", "RESTART", "MAIN MENU", "MUSIC", "EFFECTS", "QUIT GAME" };
+        private static readonly string[] PauseItems = { "RESUME", "RESTART", "MAIN MENU", "MUSIC", "SOUND EFFECTS", "QUIT GAME" };
 
         private AutoPlay autoPlay;
         private MoveTest moveTest;
@@ -172,7 +172,7 @@ namespace SoulRelease.Game
             var spawn = map.FindMarker('P', new Vector2(map.PixelWidth / 2, map.PixelHeight - 32));
             player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn,
                 playerData.Soul?.Sprites != null ? library.LoadSet(playerData.Soul.Sprites) : null,
-                soulGlow ??= library.CreateGlow(40, new Color(255, 196, 96)));
+                soulGlow ??= library.CreateGlow(192, new Color(255, 196, 96)));
 
             enemies.Clear();
             enemyFile = GameData.Load<EnemyDataFile>("data/enemies.json");
@@ -329,6 +329,7 @@ namespace SoulRelease.Game
                 return;
             }
             arenaArt.Draw(renderer, map);
+            worldFx.DrawFloor(renderer);
             foreach (var e in enemies) e.Draw(renderer);
             player.Draw(renderer);
             projectiles.Draw(renderer);
@@ -541,7 +542,7 @@ namespace SoulRelease.Game
         private void Centered(string text, float y, Color color, int size) =>
             renderer.Text(text, (PixelRenderer.Width - PixelRenderer.TextWidth(text, size)) / 2, y, color, size);
 
-        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "EFFECTS", "QUIT GAME" };
+        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "SOUND EFFECTS", "QUIT GAME" };
         private int menuChoice;
 
         private void UpdateMenu(float dt)
@@ -668,6 +669,9 @@ namespace SoulRelease.Game
 
             string k = $"SLAIN {kills}";
             renderer.Text(k, PixelRenderer.Width - 22 - PixelRenderer.TextWidth(k, 2), 8, new Color(214, 180, 110), 2);
+
+            // the boons of this run (hearts already show in the top left corner)
+            boonScreen.DrawOwned(renderer, upgrades.Taken.Where(u => u.Effects.Any(e => e.Stat is not ("heal" or "maxHealth"))).GroupBy(u => u.Id).Select(g => (g.Key, g.Count())));
 
             var gold = new Color(214, 180, 110);
             string w = waves.Endless ? $"WAVE {waves.Wave}  ENDLESS" : $"WAVE {waves.Wave} / {waves.TotalWaves}";
@@ -992,12 +996,13 @@ namespace SoulRelease.Game
                             var hit = new HitInfo(game.player, e, "test", t > 10f ? 999 : 2, e.Hurtbox.Center);
                             e.TakeHit(hit, default); GameEvents.RaiseHit(hit);
                         }
-                    if (At(9.6f)) fxAt.TryAdd("blood", t + 0.15f);
+                    if (At(9.6f)) { fxAt.TryAdd("blood", t + 0.15f); fxAt.TryAdd("stains", t + 0.75f); }
                     if (At(10.6f)) { fxAt.TryAdd("deaths", t + 0.3f); fxAt.TryAdd("crumbling", t + 2.4f); for (int i = 2; i <= 7; i++) fxAt.TryAdd($"vanish{i}", t + i * 0.2f); }
                     if (game.enemies.Any(e => e.Crumbling)) fxAt.TryAdd("crumble", t + 0.25f);
+                    if (game.enemies.Any(e => e.Crumbling && e.Data.Boss)) fxAt.TryAdd("elder", t + 0.45f);
                     foreach (var (name, when) in fxAt.ToList())
                         if (t >= when) { fxAt[name] = 999f; game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"fx_{name}.png")); }
-                    if (t > 13.5f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}"); game.Exit(); }
+                    if (t > 17f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}"); game.Exit(); }
                     return;
                 }
                 if (dashTest)
