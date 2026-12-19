@@ -110,7 +110,7 @@ namespace SoulRelease.Presentation
                 if (e.Dissolved > 0f)
                 {
                     // a spirit melts from the hem up: a few blue flakes (its death art already has many)
-                    for (int n = Chance(26f * dt); n > 0; n--)
+                    for (int n = Chance(50f * dt); n > 0; n--)
                         Dry(e.Body.Feet + new Vector2(solid.Range(-13f, 13f), -6f - solid.Range(0f, 38f) * e.Dissolved), new Vector2(solid.Range(-22f, 22f), solid.Range(-40f, -6f)), solid.Range(0.4f, 0.9f), stuff, 0f, solid.Range(1f, 2f));
                 }
                 else if (e.Crumbling)
