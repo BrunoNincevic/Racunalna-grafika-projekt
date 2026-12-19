@@ -84,6 +84,8 @@ namespace SoulRelease.Enemies
         public bool Aggro { get; private set; }
         private float lostTimer, spotMark, lostMark;
         private int patrolDir = 1;
+        private bool nearLeft, nearRight; // another enemy is touching it on that side (set by Separate)
+        private float turnTimer;
 
         // wallcrawler (mite): a point on the surface, the surface normal (away from stone), direction around
         private Vector2 surf;   // where it is on the tile grid
@@ -432,25 +434,36 @@ namespace SoulRelease.Enemies
                     Facing = (int)moveX;
                     // Slide off an edge only to follow the hero down; never off into nothing above them
                     if (EdgeAhead(map, Facing) && dy < 12f) moveX = 0f;
-                    if (Body.WallContact == Facing) moveX = 0f;
+                    if (Body.WallContact == Facing || Near(Facing)) moveX = 0f; // the one in front is in the way: wait
                 }
             }
             else
             {
                 // Patrol: crawl to the end of the floor, turn round, repeat
                 if (Body.WallContact == patrolDir || EdgeAhead(map, patrolDir)) patrolDir = -patrolDir;
+                // Bumped into another one: both turn round. With no room behind, wait until it has crawled away.
+                turnTimer -= dt;
+                bool blocked = Near(patrolDir);
+                if (blocked && turnTimer <= 0f && !Near(-patrolDir) && Body.WallContact != -patrolDir && !EdgeAhead(map, -patrolDir, 10f))
+                {
+                    patrolDir = -patrolDir;
+                    turnTimer = 0.4f;
+                    blocked = false;
+                }
                 Facing = patrolDir;
-                moveX = patrolDir * Data.PatrolSpeed;
+                moveX = blocked ? 0f : patrolDir * Data.PatrolSpeed;
             }
 
             Animator.Play(sprites.Get(moveX != 0f ? (sprites.Has("walk") ? "walk" : "run") : "idle"));
             return moveX;
         }
 
+        private bool Near(int dir) => dir < 0 ? nearLeft : nearRight;
+
         /// <summary>True when the floor ends just ahead of the front of the body.</summary>
-        private bool EdgeAhead(TileMap map, int dir)
+        private bool EdgeAhead(TileMap map, int dir, float reach = 2f)
         {
-            float fx = Body.Feet.X + dir * (Body.Width * 0.5f + 2f);
+            float fx = Body.Feet.X + dir * (Body.Width * 0.5f + reach);
             int tx = TileMap.ToTile(fx), ty = TileMap.ToTile(Body.Feet.Y + 1f);
             return map.Get(tx, ty) == TileKind.Empty;
         }
@@ -622,9 +635,10 @@ namespace SoulRelease.Enemies
             Physics.Move(Body, map, dt);
         }
 
-        /// <summary>Keeps enemies from stacking on one spot.</summary>
+        /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them.</summary>
         public static void Separate(List<EnemyActor> list, float dt)
         {
+            foreach (var e in list) e.nearLeft = e.nearRight = false;
             for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
             {
@@ -633,7 +647,13 @@ namespace SoulRelease.Enemies
                 if (a.Data.Brain == "wallcrawler" || b.Data.Brain == "wallcrawler") continue;
                 float dx = b.Body.Feet.X - a.Body.Feet.X;
                 float minGap = (a.Body.Width + b.Body.Width) * 0.45f;
-                if (MathF.Abs(dx) >= minGap || MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
+                if (MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
+                if (MathF.Abs(dx) < (a.Body.Width + b.Body.Width) * 0.5f + 1f)
+                {
+                    if (dx >= 0f) { a.nearRight = true; b.nearLeft = true; }
+                    else { a.nearLeft = true; b.nearRight = true; }
+                }
+                if (MathF.Abs(dx) >= minGap) continue;
                 float push = (minGap - MathF.Abs(dx)) * 8f * dt * (dx >= 0 ? 1 : -1);
                 if (dx == 0f) push = 1f;
                 a.Body.Feet.X -= push;

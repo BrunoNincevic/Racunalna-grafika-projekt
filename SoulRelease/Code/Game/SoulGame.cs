@@ -832,6 +832,7 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
+            private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
             private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest;
             private readonly Dictionary<string, float> fxAt = new(); // picture name -> when to take it
             private int dodges, dodgeTries; private string dodgeFrom;
@@ -851,6 +852,13 @@ namespace SoulRelease.Game
                     var slug = file.Enemies.First(e => e.Id == "grave_crawler");
                     var mite = file.Enemies.First(e => e.Id == "tomb_mite");
                     slug.ContactDamage = 0; mite.ContactDamage = 0; slug.SpawnTime = mite.SpawnTime = 0.05f;
+                    if (game.args.Contains("--crowd"))
+                    {
+                        // Two on one ledge and three on another: they must turn round when they meet, not push each other
+                        foreach (float x in new[] { 60f, 150f }) game.SpawnEnemy(slug, new Vector2(x, 128));
+                        foreach (float x in new[] { 265f, 315f, 365f }) game.SpawnEnemy(slug, new Vector2(x, 192));
+                        return;
+                    }
                     game.SpawnEnemy(slug, new Vector2(100, 336));
                     game.SpawnEnemy(slug, new Vector2(90, 128));
                     game.SpawnEnemy(mite, new Vector2(130, 256));
@@ -926,6 +934,26 @@ namespace SoulRelease.Game
                         trace.AppendLine($"{(ok ? "ok  " : "FAIL")} {wait:0.00} s into: {dodgeFrom}");
                     }
                     input.Override(0f, air && Now(0.02f), air, false, kind != 1 && Now(swing), kind == 1 && Now(swing), Now(swing + wait), false, false);
+                    return;
+                }
+                if (crawlTest && game.args.Contains("--crowd"))
+                {
+                    // per crawler: seconds spent standing still or pushing, turns, the quickest two turns in a row
+                    input.Override(0f, false, false, false, false, false, false, false, false);
+                    foreach (var e in game.enemies)
+                    {
+                        var c = crowd.TryGetValue(e, out var cc) ? cc : (x: e.Body.Feet.X, dir: e.Facing, still: 0f, turns: 0, last: -9f, quickest: 99f, min: 999f, max: 0f);
+                        if (t > 1f && MathF.Abs(e.Body.Feet.X - c.x) < 8f * dt) c.still += dt;
+                        if (e.Facing != c.dir) { c.turns++; c.quickest = MathF.Min(c.quickest, t - c.last); c.last = t; }
+                        c.x = e.Body.Feet.X; c.dir = e.Facing; c.min = MathF.Min(c.min, c.x); c.max = MathF.Max(c.max, c.x);
+                        crowd[e] = c;
+                    }
+                    if (At(4f) || At(8f)) game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"crowd_{t:0}.png"));
+                    if (t > 25f)
+                    {
+                        System.IO.File.WriteAllLines(System.IO.Path.Combine(AppContext.BaseDirectory, "crowd_test.txt"), crowd.Select(k => $"y {k.Key.Body.Feet.Y:0} x {k.Value.min:0}-{k.Value.max:0} still {k.Value.still:0.0}s of 24 turns {k.Value.turns} quickest {k.Value.quickest:0.00}s aggro {k.Key.Aggro}"));
+                        game.Exit();
+                    }
                     return;
                 }
                 if (crawlTest)
