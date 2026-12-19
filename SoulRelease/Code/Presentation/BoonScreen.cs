@@ -36,6 +36,25 @@ namespace SoulRelease.Presentation
             if (taking < 0f) Centre(r, hint, W / 2f, H - 18, Dim, 1);
         }
 
+        /// <summary>The boons of this run as small icons in the top right corner, with a number when taken more than once.</summary>
+        public void DrawOwned(PixelRenderer r, IEnumerable<(string Id, int Count)> owned)
+        {
+            const int perRow = 7, step = 20;
+            int i = 0;
+            foreach (var (id, count) in owned)
+            {
+                float x = W - 22 - 18 - i % perRow * step, y = 22 + i / perRow * step;
+                r.FillRect(x, y, 18, 18, new Color((byte)6, (byte)4, (byte)10, (byte)120));
+                Icon(r, id, x + 1, y + 1, 1, 0.9f, 0.9f);
+                if (count > 1)
+                {
+                    r.FillRect(x + 13, y + 11, 5, 7, new Color((byte)6, (byte)4, (byte)10, (byte)230));
+                    r.Text(count.ToString(), x + 14, y + 12, GoldLight);
+                }
+                i++;
+            }
+        }
+
         // ------------------------------------------------------------------ the windows
 
         private void Windows(PixelRenderer r, IReadOnlyList<UpgradeData> offer, int selected, float time, float taking, Func<string, int> owned)
@@ -76,7 +95,7 @@ namespace SoulRelease.Presentation
         /// <summary>Glass colour by what a boon is about: 0 red = blade, 2 blue = soul, 3 green = body and movement (1 violet = rare).</summary>
         private static int Hue(string id) => id switch
         {
-            "whetted_edge" or "executioner" or "heavy_hand" or "quick_hands" => 0,
+            "whetted_edge" or "executioner" or "heavy_hand" or "quick_hands" or "reaping_step" => 0,
             "lingering_soul" or "restless_soul" or "binding_light" => 2,
             _ => 3,
         };
@@ -149,12 +168,15 @@ namespace SoulRelease.Presentation
 
         private static void Embers(PixelRenderer r, float x, float y, float w, float time, Color c)
         {
+            r.BeginSmooth();
             for (int i = 0; i < 16; i++)
             {
                 float life = (time * (0.16f + Hash(i, 3) * 0.16f) + Hash(i, 9)) % 1f, a = MathF.Sin(life * MathF.PI);
                 float px = x + Hash(i, 5) * w + MathF.Sin(time * 1.6f + i) * 4f, py = y - life * (90 + Hash(i, 7) * 90);
-                r.FillRect(px, py, i % 4 == 0 ? 2 : 1, i % 4 == 0 ? 2 : 1, Veil(c, a * 0.9f));
+                float size = i % 4 == 0 ? 2.4f : 1.5f;
+                r.DrawShape(Shape.Dot, new Vector2(px, py), size, size, 0f, Veil(c, a * 0.9f));
             }
+            r.EndSmooth();
         }
 
         private static void Gem(PixelRenderer r, float cx, float cy)
@@ -218,6 +240,11 @@ namespace SoulRelease.Presentation
             {
                 "................", "...........WWW..", "......BBB..WwW..", "..bbb.BbB..WwW..", "..b.b.BbB..WwW..", "..b.b.BbB..WwWW.", "..b.b.BbBB.WwwWW", "..b.bbBbbBBWwwwW",
                 "..b..bBBBBBWWWWW", "..bbbb..........", "................", ".bbb..BBB..WWWW.", "................", "..bb...BB...WW..", "................", "................",
+            },
+            ["reaping_step"] = new[]
+            {
+                "................", "....bBBBBBb.....", ".bb.............", ".......bBBBBBb..", "...g............", "...Gg...........", "...GgWWWWWWWw...", "rddGGwWWWWWWWWw.",
+                "RddGGwwwwwwwwwww", "...Ggsssssssss..", "...Gg...........", "...g.....R......", ".bBBBb...RR..R..", "..........r.....", "....bbBBBBb.....", "................",
             },
             ["mending_ember"] = new[]
             {

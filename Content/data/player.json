@@ -27,6 +27,8 @@
   "dashCooldown": 0.45,
   "dashBuffer": 0.12,       // pressed this much too early still counts; a dash also cuts off any attack
   "airDashes": 1,
+  "dashAttack": "dash",      // what a dash does to enemies it passes through: 0 damage until Reaping Step
+  "dashCutCooldown": 2.5,    // after a dash has cut someone, the next ones are plain dodges for this long
 
   // SOUL RELEASE (E key / LB). The hero kneels and lets the soul go as an orb; enemies hunt it instead of him.
   "soul": {
@@ -35,7 +37,7 @@
     "lureTime": 4.0,              // seconds normal enemies chase it
     "bossLureTime": 1.5,          // bosses lose interest sooner
     "returnSpeed": 260,
-    "cooldown": 12,
+    "cooldown": 8,                // seconds to recharge, counted from when the soul is back
     "protectsHero": true,         // while the soul is away he can't be hurt...
     "blocksAttacks": true,        // ...but can't attack: time to breathe and reposition
     "returnGrace": 0.5,           // seconds still safe (blinking) after it comes back
@@ -102,6 +104,10 @@
       "id": "heavy", "anim": "heavy",
       "damage": 3, "knockback": 240, "hitstop": 0.09,
       "lunge": 90, "moveControl": 0.0, "allowedInAir": false, "cancelAt": 0.85
+    },
+    "dash": {
+      "id": "dash", "damage": 0, "knockback": 60, "hitstop": 0.05,
+      "hitbox": { "x": -14, "y": -44, "w": 28, "h": 44 }
     }
   }
 }

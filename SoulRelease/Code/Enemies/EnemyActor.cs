@@ -121,6 +121,11 @@ namespace SoulRelease.Enemies
         public Aabb Hurtbox => Data.Hurtbox != null ? Aabb.FromFeet(Body.Feet, Data.Hurtbox, Facing) : Body.Box;
         public bool CanBeHit => Current != State.Dead && Current != State.Spawning;
         public bool Alive => Current != State.Dead;
+        /// <summary>The corpse is fading away (it turns to ash, see WorldEffects).</summary>
+        public bool Crumbling => Current == State.Dead && Animator.Finished && timer > Data.CorpseTime - FadeTime;
+        private float FadeTime => MathF.Min(Data.Boss ? 0.9f : 0.5f, Data.CorpseTime); // a huge corpse takes longer to fall apart
+        /// <summary>0..1: how far a dying spirit has dissolved. Its death art melts away from the hem up, from frame 4 on.</summary>
+        public float Dissolved => Current != State.Dead || !Data.Flying || Animator.Frame < 4 ? 0f : Math.Clamp(Animator.Progress * 1.2f - 0.2f, 0.05f, 1f);
 
         public void TakeHit(in HitInfo hit, Vector2 knockback)
         {
@@ -651,9 +656,9 @@ namespace SoulRelease.Enemies
             }
             else if (flashTimer > 0f) tint = new Color(255, 120, 120);
             else if (Lured) tint = new Color(255, 225, 160); // entranced by the soul
-            else if (Current == State.Dead && timer > Data.CorpseTime - 0.5f)
+            else if (Crumbling)
             {
-                byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / 0.5f, 0f, 1f));
+                byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / FadeTime, 0f, 1f));
                 tint = new Color(a, a, a, a);
             }
             if (Data.Brain == "wallcrawler" && Current != State.Dead)

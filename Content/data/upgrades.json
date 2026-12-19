@@ -31,6 +31,10 @@
       "description": "One more dash in the air.",
       "effects": [ { "stat": "airDashes", "value": 1 } ] },
 
+    { "id": "reaping_step", "name": "Reaping Step", "rarity": "rare", "weight": 0.6, "maxStacks": 1,
+      "description": "Your dash cuts for 1 damage, once every 2.5 s.",
+      "effects": [ { "stat": "attacks.dash.damage", "value": 1 } ] },
+
     { "id": "hollow_heart", "name": "Hollow Heart", "rarity": "rare", "weight": 0.6, "maxStacks": 3,
       "description": "One more heart, full.",
       "effects": [ { "stat": "maxHealth", "value": 1 } ] },

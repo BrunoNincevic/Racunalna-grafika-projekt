@@ -43,6 +43,10 @@ namespace SoulRelease.Player
         private float dashBufferTimer; // a dash pressed a moment too early still comes out
         private float dashExtra;
         private int airDashesLeft;
+        private AttackInstance dashCut; // this dash wounds whoever it passes through (Reaping Step), null = a plain dodge
+        private float dashCutTimer;
+        /// <summary>Dashing, and this dash wounds (WorldEffects draws its red trail).</summary>
+        public bool DashCuts => Current == State.Dash && dashCut != null;
         private bool jumpCutDone;
         private string bufferedAttack;
         private bool bufferedUp, bufferedDown;
@@ -113,6 +117,7 @@ namespace SoulRelease.Player
             jumpBufferTimer = input.JumpPressed ? Data.JumpBuffer : jumpBufferTimer - dt;
             dashCooldownTimer -= dt;
             dashBufferTimer -= dt;
+            dashCutTimer -= dt;
             invulnTimer -= dt;
             bufferTimer -= dt;
             wallJumpLockTimer -= dt;
@@ -396,6 +401,8 @@ namespace SoulRelease.Player
             dashExtra = 0f;
             dashCooldownTimer = Data.DashCooldown;
             Body.Velocity = new Vector2(Facing * Data.DashSpeed, 0f);
+            bool canCut = dashCutTimer <= 0f && !(SoulAway && Soul.Data.BlocksAttacks);
+            dashCut = canCut && Data.DashAttack != null && Data.Attacks.TryGetValue(Data.DashAttack, out var cut) && cut.Damage > 0 ? new AttackInstance(cut, this) : null;
             Animator.Play(sprites.Get("dash"), restart: true);
             GameEvents.RaisePlayerDashed();
         }
@@ -417,6 +424,7 @@ namespace SoulRelease.Player
         {
             dashTimer -= dt;
             Body.Velocity.Y = 0f;
+            if (dashCut != null && dashCut.Resolve(Body.Feet, Facing, targets) > 0) dashCutTimer = Data.DashCutCooldown;
             // Never stop inside an enemy: keep phasing through (even a boss) until clear, within a limit
             if (dashTimer <= 0f && dashExtra < Data.DashPhaseExtra && OverlapsEnemy(targets))
             {

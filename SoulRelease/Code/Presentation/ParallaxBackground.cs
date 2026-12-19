@@ -31,6 +31,33 @@ namespace SoulRelease.Presentation
         }
 
         private readonly List<Layer> layers = new();
+
+        /// <summary>A light painted into a layer (moon, window, candle): slides with its layer.</summary>
+        private struct PaintedLight
+        {
+            public Vector2 Pos;     // where it is painted, in canvas pixels
+            public float Depth;     // its layer's depth
+            public float Radius;
+            public Vector3 Color;
+            public float Flicker;   // 0 = steady, 0.15 = a candle
+            public bool Always;     // glows a little even with the soul held
+        }
+        private readonly List<PaintedLight> lights = new();
+
+        private void Light(float x, float y, float depth, float radius, Vector3 color, float flicker = 0f, bool always = false) =>
+            lights.Add(new PaintedLight { Pos = new Vector2(x, y), Depth = depth, Radius = radius, Color = color, Flicker = flicker, Always = always });
+
+        /// <summary>The painted lights where they are drawn this frame (seen by the SoulLight shader in the dark).</summary>
+        public void CollectLights(List<SceneLight> into)
+        {
+            for (int i = 0; i < lights.Count; i++)
+            {
+                var l = lights[i];
+                float k = 1f;
+                if (l.Flicker > 0f) k = 1f - l.Flicker * (0.5f + 0.5f * MathF.Sin(time * 9.1f + i * 2.3f) * MathF.Sin(time * 13.7f + i));
+                into.Add(new SceneLight(new Vector2(l.Pos.X - camera.X * l.Depth, l.Pos.Y), l.Radius, l.Color * k, l.Always));
+            }
+        }
         private readonly List<Texture> owned = new();
         private readonly GraphicsDevice device;
         private Vector2 camera, cameraSpeed; // camera.X is -1..1, follows the hero softly
@@ -148,7 +175,7 @@ namespace SoulRelease.Presentation
                     bool crater = (dx + 8) * (dx + 8) + (dy - 5) * (dy - 5) < 22 || (dx - 9) * (dx - 9) + (dy + 7) * (dy + 7) < 12 || (dx - 5) * (dx - 5) + (dy - 13) * (dy - 13) < 9;
                     return crater ? new Color(186, 166, 130) : Lerp(new Color(232, 214, 172), new Color(202, 180, 140), (dx + dy) / 50f + 0.3f);
                 }
-                return d < 84 ? Veil(new Color(150, 122, 104), MathF.Floor((84 - d) / 58f * 8f) / 8f * 0.3f) : Color.Transparent;
+                return d < 84 ? Veil(new Color(150, 122, 104), (84 - d) / 58f * (84 - d) / 58f * 0.3f) : Color.Transparent;
             });
             Add(0.8f, Mist(new Color(84, 70, 96), 96, 44, 0.42f), drift: 0.8f); // thin cloud
             // Far mountains
@@ -159,6 +186,12 @@ namespace SoulRelease.Presentation
             });
             // Ruined cathedral
             Add(2.5f, (x, y) => Cathedral(x, y, ground));
+            // Its lights: the moon (the disc itself, then a wide cold glow), the rose window and the tall windows that still glow
+            Light(470, 76, 0.4f, 34, new Vector3(0.78f, 0.74f, 0.66f));
+            Light(470, 76, 0.4f, 125, new Vector3(0.26f, 0.29f, 0.4f));
+            Light(276, ground + 14 - 84, 2.5f, 46, new Vector3(0.9f, 0.56f, 0.32f), always: true);
+            for (int i = 0; i < 5; i++)
+                if (Hash(i, 4) > 0.55f) Light(208 + i * 27 + 13.5f, ground + 14 - 36, 2.5f, 26, new Vector3(0.62f, 0.38f, 0.22f), always: true);
             Add(3f, Mist(new Color(88, 72, 98), ground - 14, 40, 0.5f), drift: -1.2f);
             // Dead trees and crosses on a middle hill
             Add(4.5f, (x, y) =>
@@ -276,6 +309,7 @@ namespace SoulRelease.Presentation
                 float d = MathF.Sqrt((x - 320) * (x - 320) * 0.35f + (y - 230) * (y - 230));
                 return Lerp(c, new Color(66, 104, 78), (170 - d) / 170f * 0.5f); // a sick light at the end of the halls
             });
+            Light(320, 230, 0f, 180, new Vector3(0.16f, 0.27f, 0.2f)); // the sick light at the end of the halls
             Add(1f, (x, y) => Arcade(x, y, 54, 15, 120, new Color(25, 40, 37), new Color(31, 49, 44), false));
             Add(1.5f, Mist(new Color(70, 110, 86), 250, 60, 0.4f), drift: 0.9f);
             Add(3f, (x, y) => Arcade(x + 20, y, 106, 32, 84, new Color(19, 29, 28), new Color(26, 38, 35), true));
@@ -299,13 +333,16 @@ namespace SoulRelease.Presentation
                 if ((cx == -2 || cx == 1) && cy < 0 && cy > -5) return new Color(120, 132, 104);
                 if ((cx == -2 || cx == 1) && cy <= -5 && cy > -8) return new Color(196, 240, 160);
                 float gd = MathF.Sqrt(cx * cx + (cy + 6) * (cy + 6));
-                if (gd < 34) return Veil(new Color(104, 170, 104), MathF.Floor((34 - gd) / 34f * 6f) / 6f * 0.32f);
+                if (gd < 34) return Veil(new Color(104, 170, 104), (34 - gd) / 34f * 0.3f);
                 // hanging chains
                 int ch = Mod(x + 30, 148);
                 int len = 70 + (int)(Hash((x + 30 - ch) / 148, 8) * 80);
                 if (ch < 3 && y < len && (Mod(y, 6) < 4 ? ch != 1 || Mod(y, 6) == 0 : ch == 1)) return new Color(11, 15, 15);
                 return Color.Transparent;
             });
+            // the candles' light (they sit every 236 px, flames at y ~199)
+            for (int cx = 10 - 236; cx < W + MarginX + 236; cx += 236)
+                Light(cx, 199, 6.5f, 60, new Vector3(0.64f, 0.85f, 0.55f), flicker: 0.15f, always: true);
             Add(7f, Mist(new Color(44, 72, 56), H - 28, 36, 0.48f), drift: 1.8f);
             Add(0f, (x, y) =>
             {

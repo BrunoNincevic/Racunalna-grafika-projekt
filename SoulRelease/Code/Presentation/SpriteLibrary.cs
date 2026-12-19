@@ -103,7 +103,7 @@ namespace SoulRelease.Presentation
             {
                 float d = MathF.Sqrt((x + 0.5f - r) * (x + 0.5f - r) + (y + 0.5f - r) * (y + 0.5f - r)) / r;
                 float a = MathF.Max(0f, 1f - d);
-                a = MathF.Ceiling(a * 3f) / 3f * 0.85f; // three hard bands, to match the pixel art
+                a = a * a * (3f - 2f * a) * 0.85f;
                 // alpha 0 with colour = additive light under premultiplied blending
                 px[y * size + x] = new Color((byte)(color.R * a), (byte)(color.G * a), (byte)(color.B * a), (byte)0);
             }
