@@ -19,6 +19,20 @@ namespace SoulRelease.Game
         {
             const float dt = 1f / 60f, seconds = 30f;
             var text = new StringBuilder();
+            if (args.Contains("crypt"))
+            {
+                // A crawler in the left pit (a pillar stands at x 160-192): it must see the hero in there, but not behind the pillar
+                var crawler = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.First(e => e.Brain == "crawler");
+                crawler.SpawnTime = 0.01f;
+                foreach (var (cx, hx) in new[] { (120f, 40f), (120f, 230f), (230f, 120f), (230f, 330f) })
+                {
+                    player.Body.Feet = new Vector2(hx, 336f);
+                    var e = new EnemyActor(crawler, library.LoadSet(crawler.Sprites), new Vector2(cx, 336f));
+                    bool saw = false;
+                    for (int i = 0; i < 30; i++) { e.Update(enemyContext, dt); saw |= e.Aggro; }
+                    text.AppendLine($"sight: crawler x {cx:0}, hero x {hx:0}: {(saw ? "sees" : "doesn't see")} {(saw == ((cx < 176f) == (hx < 176f)) ? "ok" : "WRONG")}");
+                }
+            }
             foreach (var data in GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.Where(e => e.Brain is "chaser" or "crawler"))
             {
                 data.SpawnTime = 0.01f;

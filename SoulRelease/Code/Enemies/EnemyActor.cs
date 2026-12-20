@@ -404,7 +404,7 @@ namespace SoulRelease.Enemies
             float dx = target.Feet.X - Body.Feet.X;
             float dy = target.Feet.Y - Body.Feet.Y; // > 0: target is below
             float sx = Data.SightRange[0], sy = Data.SightRange.Length > 1 ? Data.SightRange[1] : 40f;
-            bool sees = target.Valid && MathF.Abs(dx) <= sx && MathF.Abs(dy) <= sy;
+            bool sees = target.Valid && MathF.Abs(dx) <= sx && MathF.Abs(dy) <= sy && (Lured || InView(map, target.Center)); // the soul calls through stone
             bool stillTracking = target.Valid && MathF.Abs(dx) <= sx * 1.25f && dy > -sy * 1.6f && dy < sy * 3f;
 
             if (sees)
@@ -434,7 +434,7 @@ namespace SoulRelease.Enemies
                     Facing = (int)moveX;
                     // Slide off an edge only to follow the hero down; never off into nothing above them
                     if (EdgeAhead(map, Facing) && dy < 12f) moveX = 0f;
-                    if (Body.WallContact == Facing || Near(Facing)) moveX = 0f; // the one in front is in the way: wait
+                    if (WallAhead(map, Facing, 2f) || Near(Facing)) moveX = 0f; // the one in front is in the way: wait
                 }
             }
             else
@@ -468,14 +468,28 @@ namespace SoulRelease.Enemies
         {
             const float room = 12f;
             return Stops(-1) && Stops(1);
-            bool Stops(int dir)
+            bool Stops(int dir) => EdgeAhead(map, dir, room) || WallAhead(map, dir, room);
+        }
+
+        private bool WallAhead(TileMap map, int dir, float reach)
+        {
+            int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + reach));
+            for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); ty <= TileMap.ToTile(Body.Feet.Y - 1f); ty++)
+                if (map.Get(tx, ty) == TileKind.Solid) return true;
+            return false;
+        }
+
+        /// <summary>No stone on the straight line from here to the point (wooden ledges don't hide anything).</summary>
+        private bool InView(TileMap map, Vector2 point)
+        {
+            var from = Body.Box.Center;
+            int steps = Math.Max(1, (int)((point - from).Length() / 4f));
+            for (int i = 1; i < steps; i++)
             {
-                if (EdgeAhead(map, dir, room)) return true;
-                int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + room));
-                for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); ty <= TileMap.ToTile(Body.Feet.Y - 1f); ty++)
-                    if (map.Get(tx, ty) == TileKind.Solid) return true;
-                return false;
+                var p = Vector2.Lerp(from, point, i / (float)steps);
+                if (map.Get(TileMap.ToTile(p.X), TileMap.ToTile(p.Y)) == TileKind.Solid) return false;
             }
+            return true;
         }
 
         /// <summary>True when the floor ends just ahead of the front of the body.</summary>
