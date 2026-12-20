@@ -77,6 +77,32 @@ namespace SoulRelease.Game
             GraphicsDeviceManager.PreferredColorSpace = ColorSpace.Gamma; // pixel art colours as painted
             GraphicsDeviceManager.PreferredBackBufferFormat = PixelFormat.R8G8B8A8_UNorm;
             GraphicsDeviceManager.SynchronizeWithVerticalRetrace = true;
+            int f = Array.IndexOf(this.args, "--fps-test");
+            if (f < 0) return;
+            // as many frames as the computer can make, at the given size
+            GraphicsDeviceManager.SynchronizeWithVerticalRetrace = false;
+            IsFixedTimeStep = false;
+            fpsSize = f + 1 < this.args.Length && this.args[f + 1].Split('x') is { Length: 2 } wh ? new Int2(int.Parse(wh[0]), int.Parse(wh[1])) : new Int2(1280, 720);
+            GraphicsDeviceManager.PreferredBackBufferWidth = fpsSize.X;
+            GraphicsDeviceManager.PreferredBackBufferHeight = fpsSize.Y;
+        }
+
+        private Int2 fpsSize;
+        private readonly List<double> frameTimes = new();
+        private readonly System.Diagnostics.Stopwatch frameWatch = new();
+
+        /// <summary>--fps-test 1920x1080: no frame limit; after 14 s writes fps_test.txt and quits. Use with --autoplay --god.</summary>
+        private void FpsTest(float time)
+        {
+            if (fpsSize.X == 0) return;
+            if (time > 4f) frameTimes.Add(frameWatch.Elapsed.TotalMilliseconds); // the first seconds still load things
+            frameWatch.Restart();
+            if (time < 14f) return;
+            frameTimes.Sort();
+            var bb = GraphicsDevice.Presenter.BackBuffer;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fps_test.txt"),
+                $"{bb.Width}x{bb.Height} on {GraphicsDevice.Adapter.Description}: {1000 / frameTimes.Average():0} fps on average, middle frame {frameTimes[frameTimes.Count / 2]:0.0} ms, slowest 1% over {frameTimes[frameTimes.Count * 99 / 100]:0.0} ms, {frameTimes.Count} frames");
+            Exit();
         }
 
         protected override void BeginRun()
@@ -87,6 +113,7 @@ namespace SoulRelease.Game
             // washes out pixel art. Force Gamma + a plain UNorm back buffer here, after the settings load.
             GraphicsDeviceManager.PreferredColorSpace = ColorSpace.Gamma;
             GraphicsDeviceManager.PreferredBackBufferFormat = PixelFormat.R8G8B8A8_UNorm;
+            if (fpsSize.X > 0) { GraphicsDeviceManager.PreferredBackBufferWidth = fpsSize.X; GraphicsDeviceManager.PreferredBackBufferHeight = fpsSize.Y; }
             GraphicsDeviceManager.ApplyChanges();
             Window.Title = "Soul Release";
             Window.AllowUserResizing = true;
@@ -273,6 +300,7 @@ namespace SoulRelease.Game
                 ToMapMenu();
                 return;
             }
+            if (input.RenderStepPressed) renderer.ShowStep = (PixelRenderer.Step)(((int)renderer.ShowStep + 1) % PixelRenderer.StepNames.Length);
             if (UpdatePause()) return;
             if (!player.Alive && deathTimer > 1.4f)
             {
@@ -323,6 +351,7 @@ namespace SoulRelease.Game
             lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, inMenu ? ArtFor(maps.Maps[mapIndex]) : arenaArt);
             if (inMenu)
             {
+                renderer.ShowStep = PixelRenderer.Step.Finished;
                 DrawMenu();
                 renderer.EndCanvas();
                 renderer.Present(GraphicsDevice.Presenter.BackBuffer, null);
@@ -344,6 +373,7 @@ namespace SoulRelease.Game
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
             DrawPause();
+            DrawStepName();
             renderer.EndCanvas();
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
@@ -352,6 +382,7 @@ namespace SoulRelease.Game
             BoonTest((float)gameTime.Elapsed.TotalSeconds);
 
             SaveShots((float)gameTime.Total.TotalSeconds);
+            FpsTest((float)gameTime.Total.TotalSeconds);
 
             if (args.Contains("--grab-window") && gameTime.Total.TotalSeconds > 2 && !grabbed)
             {
@@ -363,6 +394,17 @@ namespace SoulRelease.Game
             }
         }
         private bool grabbed;
+
+        /// <summary>F2: names the step of making the picture that is being shown.</summary>
+        private void DrawStepName()
+        {
+            string name = PixelRenderer.StepNames[(int)renderer.ShowStep];
+            if (name == "") return;
+            int w = PixelRenderer.TextWidth(name, 2);
+            float x = (PixelRenderer.Width - w) / 2;
+            renderer.FillRect(0, 338, PixelRenderer.Width, 22, new Color(8, 7, 12, 255)); // over the line of keys
+            renderer.Text(name, x, 344, new Color(236, 214, 160), 2);
+        }
 
         private SoulLighting lighting;
         private GlowEffects glowFx;
@@ -834,6 +876,7 @@ namespace SoulRelease.Game
             private float animSince;
             private float time;
             private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
+            private float outAt;
             private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest;
             private readonly Dictionary<string, float> fxAt = new(); // picture name -> when to take it
             private int dodges, dodgeTries; private string dodgeFrom;
@@ -1005,7 +1048,20 @@ namespace SoulRelease.Game
                     if (h.SoulAway) { awayMinHp = Math.Min(awayMinHp, h.Health); if (h.Current == PlayerController.State.Attack) awayAttacks++; if (game.enemies.Any(e => e.Hurtbox.Intersects(h.Hurtbox))) awayTouches++; }
                     else if (t > 2f && h.Current == PlayerController.State.Attack) backAttacks++;
                     string d = AppContext.BaseDirectory;
-                    if (At(2.5f)) game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_test.png"));
+                    if (h.Soul.Current == SoulOrb.State.Out && outAt == 0f) outAt = t;
+                    foreach (float w in new[] { 0.05f, 0.15f, 0.3f }) if (outAt > 0f && At(outAt + w)) game.renderer.SaveCanvas(System.IO.Path.Combine(d, $"soul_wave_{w * 100:00}.png"));
+                    if (At(2.5f))
+                    {
+                        foreach (var step in Enum.GetValues<PixelRenderer.Step>()) // every step of the same frame (F2)
+                        {
+                            game.renderer.ShowStep = step;
+                            game.renderer.SaveCanvas(System.IO.Path.Combine(d, $"soul_step_{(int)step}.png"));
+                        }
+                        game.renderer.ShowStep = PixelRenderer.Step.Finished;
+                        game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_test.png"));
+                    }
+                    if (At(3f)) game.renderer.ShowStep = PixelRenderer.Step.Light; // with its name on the screen
+                    if (At(3.1f)) { game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_step_name.png")); game.renderer.ShowStep = PixelRenderer.Step.Finished; }
                     if (t > 9f) { System.IO.File.WriteAllText(System.IO.Path.Combine(d, "soul_test.txt"), trace + $"while away: lowest hp {awayMinHp}, attack frames {awayAttacks}, frames touching a ghoul {awayTouches}, lowest ghoul hp {awayGhoulHp}/99\nafter: attack frames {backAttacks}, hp {h.Health}"); game.Exit(); }
                     return;
                 }

@@ -32,6 +32,15 @@ namespace SoulRelease.Presentation
         public float Vignette = 0.3f;
         public float SoulVignette = 0.6f;
 
+        /// <summary>How thick the fog over the floor is (0..1).</summary>
+        public float Fog = 0.65f;
+        /// <summary>The shockwave of the soul leaving: how long it runs, how far, and how strongly it bends the picture (canvas pixels).</summary>
+        public float WaveTime = 0.6f;
+        public float WaveReach = 230f;
+        public float WaveBend = 11f;
+
+        private float waveAge = 99f;
+        private bool wasOut;
         private float darkness;
         private Vector2 lightPos;
         private float time;
@@ -54,6 +63,10 @@ namespace SoulRelease.Presentation
                 Darkness = 0f;
                 r.Darkness = 0f;
                 r.Vignette = 0f;
+                r.FogAmount = 0f; // would lie over the menu
+                r.WaveStrength = 0f;
+                waveAge = 99f;
+                wasOut = false;
                 return;
             }
 
@@ -78,6 +91,20 @@ namespace SoulRelease.Presentation
             r.Darkness = d;
             r.LightPos = lightPos;
             r.LightRadius = radius;
+
+            r.FogAmount = Fog;
+            r.FogColor = art?.FogColor ?? Vector3.Zero;
+            r.FogTime = time;
+
+            // The shockwave starts where the soul leaves the body: fast at first, then it slows down and dies out
+            bool isOut = soul != null && soul.Current == SoulOrb.State.Out;
+            if (isOut && !wasOut) { waveAge = 0f; r.WaveCenter = soul.Position; }
+            else waveAge += rawDt;
+            wasOut = isOut;
+            float k = MathUtil.Clamp(waveAge / WaveTime, 0f, 1f);
+            r.WaveRadius = 8f + WaveReach * (1f - (1f - k) * (1f - k));
+            r.WaveStrength = WaveBend * (1f - k) * (1f - k);
+
             r.Vignette = MathUtil.Lerp(Vignette, SoulVignette, d);
         }
     }

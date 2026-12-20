@@ -51,6 +51,15 @@ namespace SoulRelease.Presentation
         private static readonly ValueParameterKey<Vector4> LightColorsKey = ParameterKeys.NewValue(Vector4.Zero, "SoulLight.LightColors");
         public const int MaxSceneLights = 16; // as in SoulLight.sdsl
         private readonly Vector4[] lightData = new Vector4[MaxSceneLights], lightColors = new Vector4[MaxSceneLights];
+        private static readonly ValueParameterKey<float> FogAmountKey = ParameterKeys.NewValue(0f, "GroundFog.FogAmount");
+        private static readonly ValueParameterKey<Vector3> FogColorKey = ParameterKeys.NewValue(Vector3.Zero, "GroundFog.FogColor");
+        private static readonly ValueParameterKey<float> FogTimeKey = ParameterKeys.NewValue(0f, "GroundFog.FogTime");
+        private static readonly ValueParameterKey<float> FogFloorKey = ParameterKeys.NewValue(0f, "GroundFog.FogFloor");
+        private static readonly ValueParameterKey<float> FogHeightKey = ParameterKeys.NewValue(0f, "GroundFog.FogHeight");
+        private static readonly ValueParameterKey<Vector2> WaveCenterKey = ParameterKeys.NewValue(Vector2.Zero, "Shockwave.WaveCenter");
+        private static readonly ValueParameterKey<float> WaveRadiusKey = ParameterKeys.NewValue(0f, "Shockwave.WaveRadius");
+        private static readonly ValueParameterKey<float> WaveWidthKey = ParameterKeys.NewValue(0f, "Shockwave.WaveWidth");
+        private static readonly ValueParameterKey<float> WaveStrengthKey = ParameterKeys.NewValue(0f, "Shockwave.WaveStrength");
         private static readonly ValueParameterKey<float> ThresholdKey = ParameterKeys.NewValue(0f, "BloomBright.Threshold");
         private static readonly ValueParameterKey<Vector2> SourceTexelKey = ParameterKeys.NewValue(Vector2.Zero, "BloomBright.SourceTexel");
         private static readonly ValueParameterKey<Vector2> StepKey = ParameterKeys.NewValue(Vector2.Zero, "BloomBlur.Step");
@@ -67,6 +76,27 @@ namespace SoulRelease.Presentation
         public List<SceneLight> SceneLights { get; } = new();
         /// <summary>How much windows and candles brighten what is around them with the soul held (0 = as painted).</summary>
         public float SceneGlow { get; set; } = 0.6f;
+        /// <summary>Fog over the floor: how thick (0 = none), its colour, and its clock (seconds).</summary>
+        public float FogAmount { get; set; }
+        public Vector3 FogColor { get; set; }
+        public float FogTime { get; set; }
+        public float FogFloor { get; set; } = 336f;
+        public float FogHeight { get; set; } = 72f;
+        /// <summary>The ring that bends the picture when the soul leaves, in canvas pixels (strength 0 = none).</summary>
+        public Vector2 WaveCenter { get; set; }
+        public float WaveRadius { get; set; }
+        public float WaveWidth { get; set; } = 26f;
+        public float WaveStrength { get; set; }
+
+        /// <summary>Which step of making the picture to show (F2 in a fight), to explain how it is put together.</summary>
+        public enum Step { Finished, Painted, Fog, Light, Glow, Bright, Bloom }
+        public Step ShowStep { get; set; }
+        public static readonly string[] StepNames =
+        {
+            "", "1/6 PAINTED WORLD", "2/6 + FOG AND SHOCKWAVE", "3/6 + SOUL LIGHT", "4/6 + EYES AND SPARKS", "5/6 BRIGHT PARTS ONLY", "6/6 BLURRED: THE BLOOM",
+        };
+        private bool Shows(Step s) => ShowStep == Step.Finished || ShowStep >= s;
+
         /// <summary>Bloom: only colours brighter than this glow (0..1), how strongly (0 = off, 1 = most), how wide (blur step in half-canvas pixels).</summary>
         public float BloomThreshold { get; set; } = 0.8f;
         public float BloomStrength { get; set; } = 1f;
@@ -230,7 +260,7 @@ namespace SoulRelease.Presentation
         }
 
         /// <summary>
-        /// The GPU passes after drawing: light the world (SoulLight), add the glow layer, then bloom:
+        /// The GPU passes after drawing: bend, fog and light the world (SoulLight), add the glow layer, then bloom:
         /// keep only the bright parts at half size (BloomBright) and blur them sideways, then up and down (BloomBlur).
         /// </summary>
         private void PostProcess()
@@ -242,10 +272,11 @@ namespace SoulRelease.Presentation
             if (light != null)
             {
                 var p = light.Parameters;
-                p.Set(DarknessKey, Darkness);
+                bool lightOn = Shows(Step.Light), fogOn = Shows(Step.Fog);
+                p.Set(DarknessKey, lightOn ? Darkness : 0f);
                 p.Set(LightPosKey, new Vector2(LightPos.X / Width, LightPos.Y / Height));
                 p.Set(LightRadiusKey, LightRadius / Height);
-                p.Set(VignetteKey, Vignette);
+                p.Set(VignetteKey, lightOn ? Vignette : 0f);
                 p.Set(CanvasSizeKey, new Vector2(Width, Height));
                 int n = Math.Min(SceneLights.Count, MaxSceneLights);
                 for (int i = 0; i < MaxSceneLights; i++)
@@ -254,16 +285,25 @@ namespace SoulRelease.Presentation
                     lightData[i] = new Vector4(l.Pos.X / Width, l.Pos.Y / Height, l.Radius / Height, l.Always ? 1f : 0f);
                     lightColors[i] = new Vector4(l.Color, 0f);
                 }
-                p.Set(SceneGlowKey, SceneGlow);
+                p.Set(SceneGlowKey, lightOn ? SceneGlow : 0f);
                 p.Set(LightCountKey, n);
                 p.Set(LightsKey, lightData);
                 p.Set(LightColorsKey, lightColors);
+                p.Set(FogAmountKey, fogOn ? FogAmount : 0f);
+                p.Set(FogColorKey, FogColor);
+                p.Set(FogTimeKey, FogTime);
+                p.Set(FogFloorKey, FogFloor);
+                p.Set(FogHeightKey, FogHeight);
+                p.Set(WaveCenterKey, WaveCenter);
+                p.Set(WaveRadiusKey, WaveRadius);
+                p.Set(WaveWidthKey, WaveWidth);
+                p.Set(WaveStrengthKey, fogOn ? WaveStrength : 0f);
             }
             cl.SetRenderTargetAndViewport(null, lit);
-            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp, effect: light);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.LinearClamp, effect: light); // linear: the shockwave reads between pixels
             batch.Draw(backdrop, full, Color.White);
             batch.End();
-            if (glowUsed)
+            if (glowUsed && Shows(Step.Glow))
             {
                 batch.Begin(context, SpriteSortMode.Deferred, AddBlend, device.SamplerStates.PointClamp);
                 batch.Draw(glow, full, Color.White);
@@ -278,9 +318,13 @@ namespace SoulRelease.Presentation
             batch.Draw(lit, full, Color.White);
             batch.End();
 
+            if (ShowStep == Step.Bright) return;
             float step = BloomSpread * 2f; // in canvas pixels
             BlurPass(bloomA, bloomB, new Vector2(step / Width, 0f));
             BlurPass(bloomB, bloomA, new Vector2(0f, step / Height));
+            // The wide blur skips pixels and leaves a faint grid: a second, narrow one smooths it out
+            BlurPass(bloomA, bloomB, new Vector2(2f / Width, 0f));
+            BlurPass(bloomB, bloomA, new Vector2(0f, 2f / Height));
         }
 
         private bool BloomOn => bright != null && blur != null && BloomStrength > 0f;
@@ -298,10 +342,11 @@ namespace SoulRelease.Presentation
         private void Compose(RectangleF dest)
         {
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
-            batch.Draw(lit, dest, Color.White);
+            if (ShowStep is Step.Bright or Step.Bloom) batch.Draw(bloomA, dest, Color.White);
+            else batch.Draw(lit, dest, Color.White);
             batch.End();
 
-            if (BloomOn)
+            if (BloomOn && ShowStep == Step.Finished)
             {
                 float k = Math.Clamp(BloomStrength, 0f, 1f); // vertex colour tops out at 1
                 batch.Begin(context, SpriteSortMode.Deferred, AddBlend, device.SamplerStates.LinearClamp);

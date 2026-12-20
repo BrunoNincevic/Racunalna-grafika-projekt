@@ -6,7 +6,10 @@
 // - scene lights (up to 16): the moon, the cathedral's windows, the crypt's candles... weak and coloured.
 // Windows and candles also glow a little with the soul held (SceneGlow), so the scene never looks unlit.
 // Light falls off smoothly, at window resolution, like the particles.
-shader SoulLight : SpriteBase
+//
+// Two more shaders are mixed in (SDSL lets a shader inherit from several): Shockwave bends the picture,
+// GroundFog lays fog over it. Both come before the light, so the light falls on them too.
+shader SoulLight : SpriteBase, GroundFog, Shockwave
 {
     stage float Darkness;     // 0 = world as painted, 1 = soul out
     stage float2 LightPos;    // centre of the soul's light, 0..1 across the picture
@@ -29,9 +32,10 @@ shader SoulLight : SpriteBase
 
     stage override float4 Shading()
     {
-        float4 c = base.Shading();
-
         float2 uv = streams.TexCoord;
+        float2 at = Bend(uv * CanvasSize); // in canvas pixels
+        float4 c = Texture0.Sample(Sampler, at / CanvasSize);
+        c.rgb = AddFog(c.rgb, at);
         float aspect = CanvasSize.x / CanvasSize.y;
 
         // All light reaching this pixel, per colour channel
@@ -54,6 +58,9 @@ shader SoulLight : SpriteBase
         float3 lit = dark + (c.rgb - dark) * light;
         float3 normal = c.rgb * (1.0 + glow * SceneGlow);
         float3 rgb = lerp(normal, lit, Darkness);
+
+        // The edge of the shockwave catches the soul's light
+        rgb += float3(1.0, 0.84, 0.56) * pow(Crest(uv * CanvasSize), 6.0) * WaveStrength * 0.022;
 
         // Vignette: the corners fade into the dark
         float edge = length((uv - 0.5) * float2(aspect, 1.0));

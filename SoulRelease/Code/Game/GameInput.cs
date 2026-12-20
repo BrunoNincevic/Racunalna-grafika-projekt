@@ -37,6 +37,8 @@ namespace SoulRelease.Game
         public int NumberPressed { get; private set; }
 
         public bool DebugTogglePressed { get; private set; }
+        /// <summary>F2: the next step of how the picture is made (PixelRenderer.Step).</summary>
+        public bool RenderStepPressed { get; private set; }
         public bool FullscreenTogglePressed { get; private set; }
         public bool RestartPressed { get; private set; }
         public bool QuitPressed { get; private set; }
@@ -106,6 +108,7 @@ namespace SoulRelease.Game
             PausePressed = Pressed(Keys.P) || Pad.Pressed(map.Pause);
 
             DebugTogglePressed = Pressed(Keys.F1);
+            RenderStepPressed = Pressed(Keys.F2);
             FullscreenTogglePressed = Pressed(Keys.F11) || (Down(Keys.LeftAlt) && Pressed(Keys.Enter));
             RestartPressed = Pressed(Keys.R);
             QuitPressed = Pressed(Keys.Escape);
