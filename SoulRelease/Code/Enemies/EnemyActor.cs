@@ -257,12 +257,12 @@ namespace SoulRelease.Enemies
 
             // Find the way: which platform are we on, which is the target on, what's the next move?
             var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
-            var mine = nav.SegmentAt(Body.Feet, true);
+            var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
             var theirs = nav.SegmentAt(target.Feet, false);
             repathTimer -= dt;
             if (repathTimer <= 0f || navMove == null)
             {
-                navMove = nav.NextMove(mine, theirs);
+                navMove = nav.NextMove(mine, theirs, Body.Feet.X);
                 repathTimer = 0.3f;
             }
 
@@ -274,7 +274,7 @@ namespace SoulRelease.Enemies
                 // No way to reach the target from here (too high, too tight a gap): patrol this
                 // platform edge to edge instead of shuffling underneath, until a route opens up.
                 if (Body.WallContact == patrolDir || EdgeAhead(ctx.Map, patrolDir)) patrolDir = -patrolDir;
-                moveX = patrolDir;
+                moveX = Cramped(ctx.Map) ? 0f : patrolDir;
             }
             else if (navMove == null || mine == null)
             {
@@ -439,6 +439,9 @@ namespace SoulRelease.Enemies
             }
             else
             {
+                // Nowhere to go (the top of a low pillar): lie still until it sees the hero
+                if (Cramped(map)) { Animator.Play(sprites.Get("idle")); return 0f; }
+
                 // Patrol: crawl to the end of the floor, turn round, repeat
                 if (Body.WallContact == patrolDir || EdgeAhead(map, patrolDir)) patrolDir = -patrolDir;
                 // Bumped into another one: both turn round. With no room behind, wait until it has crawled away.
@@ -459,6 +462,21 @@ namespace SoulRelease.Enemies
         }
 
         private bool Near(int dir) => dir < 0 ? nearLeft : nearRight;
+
+        /// <summary>An edge or a wall close by on both sides: no room to patrol, it would only turn round on the spot.</summary>
+        private bool Cramped(TileMap map)
+        {
+            const float room = 12f;
+            return Stops(-1) && Stops(1);
+            bool Stops(int dir)
+            {
+                if (EdgeAhead(map, dir, room)) return true;
+                int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + room));
+                for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); ty <= TileMap.ToTile(Body.Feet.Y - 1f); ty++)
+                    if (map.Get(tx, ty) == TileKind.Solid) return true;
+                return false;
+            }
+        }
 
         /// <summary>True when the floor ends just ahead of the front of the body.</summary>
         private bool EdgeAhead(TileMap map, int dir, float reach = 2f)

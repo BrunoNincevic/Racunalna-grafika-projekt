@@ -1,0 +1,72 @@
+using System;
+using System.Linq;
+using System.Text;
+using SoulRelease.Data;
+using SoulRelease.Enemies;
+using SoulRelease.Physics2D;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Game
+{
+    /// <summary>
+    /// `--moves --path-test --map crypt`: puts every walking enemy on every platform (also half over its edges), the hero
+    /// on every other one, and plays each case out without drawing. Writes path_test.txt: who never arrived although
+    /// there is a way, and who turned left and right on the spot.
+    /// </summary>
+    public sealed partial class SoulGame
+    {
+        private void PathTest()
+        {
+            const float dt = 1f / 60f, seconds = 30f;
+            var text = new StringBuilder();
+            foreach (var data in GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.Where(e => e.Brain is "chaser" or "crawler"))
+            {
+                data.SpawnTime = 0.01f;
+                bool chases = data.Brain == "chaser";
+                var sprites = library.LoadSet(data.Sprites);
+                float leap = data.LeapSpeed > 0f ? data.LeapSpeed : data.MoveSpeed * 1.7f, half = data.Body.W / 2f;
+                var nav = enemyContext.NavFor(chases && data.CanJump ? data.JumpVelocity : 0f, data.Gravity, leap, data.Body.H, data.Body.W);
+                int cases = 0, ways = 0, late = 0, shaky = 0;
+                foreach (var from in nav.Segments)
+                foreach (float x in new[] { from.Left - half + 3f, from.Left + 4f, (from.Left + from.Right) / 2f, from.Right - 4f, from.Right + half - 3f })
+                {
+                    if (InStone(new Vector2(x, from.FeetY), data.Body.W, data.Body.H)) continue;
+                    foreach (var to in nav.Segments)
+                    {
+                        if (to == from) continue;
+                        player.Body.Feet = new Vector2((to.Left + to.Right) / 2f, to.FeetY);
+                        bool way = chases && nav.NextMove(from, to) != null;
+                        var e = new EnemyActor(data, sprites, new Vector2(x, from.FeetY));
+                        bool there = false;
+                        int dir = 0, turns = 0, quick = 0;
+                        float lastTurn = -9f, t = 0f;
+                        for (; t < seconds && !there; t += dt)
+                        {
+                            e.Update(enemyContext, dt);
+                            there = e.Current == EnemyActor.State.Attack;
+                            if (e.Facing == dir) continue;
+                            if (dir != 0) { turns++; if (t - lastTurn < 0.35f) quick++; lastTurn = t; }
+                            dir = e.Facing;
+                        }
+                        cases++;
+                        if (way) ways++;
+                        bool missed = way && !there, shakes = quick > 4;
+                        if (missed) late++;
+                        if (shakes) shaky++;
+                        if (missed || shakes) text.AppendLine($"  {data.Id} from row {from.Floor} x {x:0} to hero row {to.Floor} x {player.Body.Feet.X:0}: {(missed ? "NEVER ARRIVED" : way ? "arrived" : "no way")}, now {e.Body.Feet.X:0},{e.Body.Feet.Y:0}, turns {turns}, quick {quick}, {e.NavDebug}");
+                    }
+                }
+                text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}");
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_test_{(args.Contains("crypt") ? "crypt" : "graveyard")}.txt"), text.ToString());
+        }
+
+        private bool InStone(Vector2 feet, float w, float h)
+        {
+            for (float y = feet.Y - h + 1f; y < feet.Y + 7f; y += 8f)
+            for (float x = feet.X - w / 2f + 1f; x < feet.X + w / 2f + 7f; x += 8f)
+                if (map.Get(TileMap.ToTile(MathF.Min(x, feet.X + w / 2f - 1f)), TileMap.ToTile(MathF.Min(y, feet.Y - 1f))) == TileKind.Solid) return true;
+            return false;
+        }
+    }
+}

@@ -846,6 +846,7 @@ namespace SoulRelease.Game
             {
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
+                if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 crawlTest = game.args.Contains("--crawl-test");
                 if (crawlTest)
                 {
