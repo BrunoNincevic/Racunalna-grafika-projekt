@@ -164,7 +164,7 @@ namespace SoulRelease.Player
             if (!Body.Grounded) lastAirY = fallStartY;
 
             UpdateAnimation(input);
-            Animator.Update(dt);
+            Animator.Update(Attack != null ? dt * Attack.Data.Speed : dt);
             bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
             if (wasAway && !SoulAway && Soul.Data.ProtectsHero) invulnTimer = MathF.Max(invulnTimer, Soul.Data.ReturnGrace); // blinks: protection is ending
@@ -364,7 +364,8 @@ namespace SoulRelease.Player
                 }
             }
 
-            bool canCancel = Animator.Progress >= Attack.Data.CancelAt;
+            // never before the swing has had its chance to hit, whatever cancelAt says
+            bool canCancel = Animator.Progress >= Attack.Data.CancelAt && Animator.Frame > Attack.Data.ActiveFrames[0];
             if (canCancel && bufferedAttack != null)
             {
                 EndAttack();

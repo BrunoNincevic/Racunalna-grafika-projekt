@@ -877,7 +877,9 @@ namespace SoulRelease.Game
             private float time;
             private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
             private float outAt;
-            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest;
+            private bool spamPress;
+            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest, spamTest;
+            private readonly SortedDictionary<string, int> swings = new(), landed = new();
             private readonly Dictionary<string, float> fxAt = new(); // picture name -> when to take it
             private int dodges, dodgeTries; private string dodgeFrom;
             private readonly Dictionary<EnemyActor, float> reached = new();
@@ -947,6 +949,12 @@ namespace SoulRelease.Game
                 }
                 dashTest = game.args.Contains("--dash-test");
                 dodgeTest = game.args.Contains("--dodge-test");
+                spamTest = game.args.Contains("--spam-test");
+                if (spamTest)
+                {
+                    GameEvents.PlayerAttackStarted += id => swings[id] = swings.GetValueOrDefault(id) + 1;
+                    GameEvents.Hit += hit => { if (hit.Target is EnemyActor) landed[hit.AttackId] = landed.GetValueOrDefault(hit.AttackId) + 1; };
+                }
                 var dummy = file.Enemies.First(e => e.Id == (dashTest ? "husk_elder" : "ghoul"));
                 dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.SpawnTime = 0.05f;
                 if (!dashTest) dummy.ContactDamage = 0; // the dash test needs it to hurt
@@ -960,6 +968,21 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (spamTest)
+                {
+                    // Hammers the heavy attack for 6 s, then the light one: every swing must hit the dummy in front
+                    var foe = game.enemies[0];
+                    foe.Body.Feet = game.player.Body.Feet + new Vector2(game.player.Facing * 24, 0); // knockback would carry it away
+                    spamPress = !spamPress;
+                    input.Override(0f, false, false, false, spamPress && In(8f, 14f), spamPress && In(1f, 7f), false, false, false);
+                    if (t < 15.5f) return;
+                    int level = game.upgrades.Stacks("quick_hands");
+                    bool all = swings.Count > 0 && swings.All(s => landed.GetValueOrDefault(s.Key) == s.Value);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"spam_test_{level}.txt"),
+                        $"Quick Hands x{level}: {(all ? "ok" : "FAIL")}, " + string.Join(", ", swings.Select(s => $"{s.Key} {landed.GetValueOrDefault(s.Key)} hits of {s.Value} swings")));
+                    game.Exit();
+                    return;
+                }
                 if (dodgeTest)
                 {
                     // every 0.85 s: a swing (light, heavy, light in the air), then a dash after 0, 0.05 ... 0.4 s
@@ -1171,7 +1194,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest && !fxTest)
+                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest && !fxTest && !spamTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();

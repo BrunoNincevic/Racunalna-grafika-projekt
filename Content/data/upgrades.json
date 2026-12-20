@@ -66,10 +66,10 @@
                    { "stat": "attacks.heavy.knockback", "op": "mul", "value": 1.4 } ] },
 
     { "id": "quick_hands", "name": "Quick Hands", "rarity": "rare", "weight": 0.6, "maxStacks": 2,
-      "description": "Chain your slashes sooner.",
-      "effects": [ { "stat": "attacks.light.cancelAt", "op": "mul", "value": 0.8 },
-                   { "stat": "attacks.light2.cancelAt", "op": "mul", "value": 0.8 },
-                   { "stat": "attacks.heavy.cancelAt", "op": "mul", "value": 0.85 } ] },
+      "description": "Slashes 25% faster, heavy attack 18% faster.",
+      "effects": [ { "stat": "attacks.light.speed", "op": "mul", "value": 1.25 },
+                   { "stat": "attacks.light2.speed", "op": "mul", "value": 1.25 },
+                   { "stat": "attacks.heavy.speed", "op": "mul", "value": 1.18 } ] },
 
     { "id": "iron_will", "name": "Iron Will", "rarity": "common", "weight": 0.8, "maxStacks": 2,
       "description": "Stay untouchable 50% longer after being hit.",

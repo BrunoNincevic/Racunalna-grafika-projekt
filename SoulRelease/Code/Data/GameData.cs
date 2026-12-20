@@ -177,6 +177,8 @@ namespace SoulRelease.Data
         public float[] Muzzle { get; set; } = { 10, -30 };
         /// <summary>From this fraction of the animation on, a buffered attack can cancel into the next.</summary>
         public float CancelAt { get; set; } = 0.75f;
+        /// <summary>How fast the swing plays: 1 = as drawn, 1.25 = a quarter faster (windup, hit and recovery alike).</summary>
+        public float Speed { get; set; } = 1f;
         /// <summary>Hitting something with this attack bounces the hero up at this speed (down-air pogo). 0 = no bounce.</summary>
         public float Pogo { get; set; }
     }
