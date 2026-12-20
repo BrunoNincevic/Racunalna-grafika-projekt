@@ -185,18 +185,26 @@ namespace SoulRelease.Enemies
                 }
                 else
                 {
-                    // a solid top: jump from beside it and land just over its edge
-                    if (s.Left < to.Left - 4 && to.Left - s.Right < reach)
+                    // a solid top can't be jumped through: leap onto it from beside it, on either side. Try take-off and
+                    // landing spots, shortest leaps first, until the body really fits through (a step one tile wide
+                    // next to a wall only has room right at its edge)
+                    foreach (int side in new[] { -1, 1 })
                     {
-                        float take = Math.Min(s.Right - 8f, to.Left - 12f);
-                        if (take >= s.Left + 4f && to.Left + 12f - take < reach && ClearPath(s, to, take, to.Left + 12f))
-                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take - 6f, FromMax = take, LandX = to.Left + 12f, Cost = cost });
-                    }
-                    if (s.Right > to.Right + 4 && s.Left - to.Right < reach)
-                    {
-                        float take = Math.Max(s.Left + 8f, to.Right + 12f);
-                        if (take <= s.Right - 4f && take - (to.Right - 12f) < reach && ClearPath(s, to, take, to.Right - 12f))
-                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take, FromMax = take + 6f, LandX = to.Right - 12f, Cost = cost });
+                        var tries = new List<(float take, float land)>();
+                        for (float take = s.Left + 4f; take <= s.Right - 4f; take += 4f)
+                        {
+                            if (side < 0 ? take > to.Left - 4f : take < to.Right + 4f) continue; // must start beside it
+                            if (HitsStone(take, s.FeetY)) continue;
+                            for (float land = to.Left + 2f; land <= to.Right - 2f; land += 4f)
+                                if (MathF.Abs(land - take) < reach && !HitsStone(land, to.FeetY)) tries.Add((take, land));
+                        }
+                        tries.Sort((a, b) => MathF.Abs(a.take - a.land).CompareTo(MathF.Abs(b.take - b.land)));
+                        foreach (var (take, land) in tries)
+                        {
+                            if (!ClearPath(s, to, take, land)) continue;
+                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = side < 0 ? take - 6f : take, FromMax = side < 0 ? take : take + 6f, LandX = land, Cost = cost });
+                            break;
+                        }
                     }
                 }
             }

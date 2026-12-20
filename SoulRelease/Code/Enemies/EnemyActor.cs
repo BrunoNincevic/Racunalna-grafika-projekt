@@ -84,6 +84,7 @@ namespace SoulRelease.Enemies
         public bool Aggro { get; private set; }
         private float lostTimer, spotMark, lostMark;
         private int patrolDir = 1;
+        private bool waiting; // standing as close as it can get to a target out of reach
         private bool nearLeft, nearRight; // another enemy is touching it on that side (set by Separate)
         private float turnTimer;
 
@@ -271,10 +272,15 @@ namespace SoulRelease.Enemies
             stuckBelowTimer = navMove == null && theirs == mine && dy < -40f ? stuckBelowTimer + dt : 0f;
             if (navMove == null && mine != null && (theirs != mine || stuckBelowTimer > 0.6f) && Body.Grounded)
             {
-                // No way to reach the target from here (too high, too tight a gap): patrol this
-                // platform edge to edge instead of shuffling underneath, until a route opens up.
-                if (Body.WallContact == patrolDir || EdgeAhead(ctx.Map, patrolDir)) patrolDir = -patrolDir;
-                moveX = Cramped(ctx.Map) ? 0f : patrolDir;
+                // No way to reach the target from here (too high, or a Husk that can't jump): come as close as
+                // this platform allows and wait there, facing it, until it comes down or a way opens up.
+                // Starts walking only when the spot is well away, so it doesn't shuffle as the target moves.
+                float half = Body.Width * 0.5f + 2f;
+                float spot = Math.Clamp(target.Feet.X, MathF.Min(mine.Left + half, mine.Right - half), MathF.Max(mine.Left + half, mine.Right - half));
+                float off = spot - Body.Feet.X;
+                if (MathF.Abs(off) > 14f) waiting = false; else if (MathF.Abs(off) < 4f) waiting = true;
+                moveX = waiting || Cramped(ctx.Map) || EdgeAhead(ctx.Map, MathF.Sign(off) >= 0 ? 1 : -1) ? 0f : MathF.Sign(off);
+                if (moveX == 0f && MathF.Abs(dx) > 2f) Facing = dx < 0 ? -1 : 1;
             }
             else if (navMove == null || mine == null)
             {

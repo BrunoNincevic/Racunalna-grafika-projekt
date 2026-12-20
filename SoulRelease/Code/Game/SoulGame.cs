@@ -921,7 +921,8 @@ namespace SoulRelease.Game
                     int ci = Array.IndexOf(game.args, "--climb-test");
                     var spot = ci + 2 < game.args.Length ? game.args[ci + 1].Split(',') : new[] { "3", "6" };
                     game.player.Body.Feet = new Vector2(int.Parse(spot[0]) * 16 + 8, int.Parse(spot[1]) * 16);
-                    var ghoul = file.Enemies.First(e => e.Id == "ghoul");
+                    int ki = Array.IndexOf(game.args, "--climb-enemy"); // another walker instead of ghouls
+                    var ghoul = file.Enemies.First(e => e.Id == (ki >= 0 && ki + 1 < game.args.Length ? game.args[ki + 1] : "ghoul"));
                     ghoul.ContactDamage = 0; ghoul.SpawnTime = 0.05f;
                     foreach (float gx in new[] { 120f, 330f, 560f }) game.SpawnEnemy(ghoul, new Vector2(gx, 336));
                     var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.MoveSpeed * 1.7f, ghoul.Body.H, ghoul.Body.W);
