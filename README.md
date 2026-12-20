@@ -66,7 +66,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 
 ## Sound and music
 
-Everything is listed in `Content/data/sounds.json`: which file plays for which action, how loud, how much the pitch varies, which growl each enemy uses, and the loops for the menu, each map and boss waves. To change a sound, put an `.ogg` in `Content/audio/` and write its path there. Each player sets Music and Sound effects volume in the pause screen (saved in `settings.json` next to the exe). Sources and licenses are in [CREDITS.md](CREDITS.md): add a line there for every file you add, and only use files whose license allows sharing.
+Everything is listed in `Content/data/sounds.json`: which file plays for which action, how loud, how much the pitch varies, which growl each enemy uses and how it sounds falling to dust, and the loops for the menu, each map and boss waves. To change a sound, put an `.ogg` (or a short `.wav`) in `Content/audio/` and write its path there. Each player sets Music and Sound effects volume in the pause screen (saved in `settings.json` next to the exe). Sources and licenses are in [CREDITS.md](CREDITS.md): add a line there for every file you add, and only use files whose license allows sharing.
 
 ## Testing without a keyboard
 

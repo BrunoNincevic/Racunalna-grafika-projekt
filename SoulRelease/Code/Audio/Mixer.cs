@@ -5,7 +5,7 @@ using NVorbis;
 
 namespace SoulRelease.Audio
 {
-    /// <summary>A short sound held in memory, as stereo samples.</summary>
+    /// <summary>A short sound (.ogg or .wav) held in memory, as stereo samples.</summary>
     public sealed class Clip
     {
         public readonly float[] Samples; // left, right, left, right ...
@@ -14,9 +14,17 @@ namespace SoulRelease.Audio
 
         public Clip(string path)
         {
+            var all = new List<float>();
+            if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            {
+                using var w = new WaveFileReader(path);
+                Rate = w.WaveFormat.SampleRate;
+                while (w.ReadNextSampleFrame() is { } f) { all.Add(f[0]); all.Add(f[f.Length > 1 ? 1 : 0]); }
+                Samples = all.ToArray();
+                return;
+            }
             using var r = new VorbisReader(path);
             Rate = r.SampleRate;
-            var all = new List<float>();
             var buf = new float[r.Channels * 4096];
             int n;
             while ((n = r.ReadSamples(buf, 0, buf.Length)) > 0)

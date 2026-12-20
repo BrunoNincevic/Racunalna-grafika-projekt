@@ -312,7 +312,7 @@ namespace SoulRelease.Game
                 }
             }
             else deathTimer += dt;
-            soundDirector.Update(dt);
+            soundDirector.Update(dt, enemies);
         }
 
         protected override void Draw(GameTime gameTime)
@@ -1041,7 +1041,7 @@ namespace SoulRelease.Game
                     }
                     if (game.enemies.Any(e => e.Attack != null && e.Data.Flying)) fxAt.TryAdd("swoop1", t + 0.18f);
                     if (game.enemies.Any(e => e.Data.Flying && e.Attack != null && e.Attack.IsActiveOnFrame(e.Animator.Frame))) { fxAt.TryAdd("swoop2", t + 0.12f); fxAt.TryAdd("swoop3", t + 0.24f); }
-                    if (t > 17.5f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}"); game.Exit(); }
+                    if (t > 17.5f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}; sounds {string.Join(", ", game.sound.Played.Select(k => k.Key + " " + k.Value))}; missing {string.Join(", ", game.sound.Missing)}"); game.Exit(); }
                     return;
                 }
                 if (dashTest)
