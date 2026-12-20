@@ -84,7 +84,7 @@ namespace SoulRelease.Presentation
                     foreach (var line in PixelRenderer.Wrap(u.Name, 21)) { Centre(r, line, cx, ty, sel ? GoldLight : rare ? Rare : Bone, 2); ty += 13; }
                     r.Draw(Get("divider", 110, 7, (px, py) => Divider(px, py, 110)), cx - 55, ty + 1, sel ? Color.White : Fade(0.45f));
                     ty += 14;
-                    foreach (var line in PixelRenderer.Wrap(u.Description, 21)) { Centre(r, line, cx, ty, sel ? Bone : Dim, 2); ty += 12; }
+                    foreach (var line in PixelRenderer.Wrap(u.DescriptionFor(owned(u.Id)), 21)) { Centre(r, line, cx, ty, sel ? Bone : Dim, 2); ty += 12; }
                     int have = owned(u.Id); // a gem for each one already taken
                     for (int k = 0; k < have; k++) Gem(r, cx - (have - 1) * 5 + k * 10, y + h - 10);
                 }

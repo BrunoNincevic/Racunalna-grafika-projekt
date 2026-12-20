@@ -839,7 +839,7 @@ namespace SoulRelease.Game
             private int dodges, dodgeTries; private string dodgeFrom;
             private readonly Dictionary<EnemyActor, float> reached = new();
             private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
-            private float dashStartX;
+            private float dashStartX, dashCutAt; private int dashFoeHp;
             private bool soulWasAway; private int awayMinHp = 99, awayGhoulHp = 99, awayAttacks, awayTouches, backAttacks;
 
             public MoveTest(SoulGame game)
@@ -1048,12 +1048,17 @@ namespace SoulRelease.Game
                 {
                     if (game.args.Contains("--boon"))
                     {
-                        // Reaping Step: three dashes through the boss; the second comes before the cut has recharged
+                        // Reaping Step: dashes back and forth through the boss as often as it can; when did it cut?
                         var foe = game.enemies[0];
-                        bool go = At(1.0f) || At(1.6f) || At(2.8f);
-                        if (At(0.9f) || At(1.55f) || At(2.4f) || At(3.5f)) trace.AppendLine($"{t:0.00} boss hp {foe.Health} hero x {game.player.Body.Feet.X:0} boss x {foe.Body.Feet.X:0} hero hp {game.player.Health}");
+                        bool go = t > 1f && t % 0.1f < dt;
+                        if (foe.Health != dashFoeHp) { trace.AppendLine($"{t:0.00} boss hp {foe.Health}{(dashCutAt > 0f ? $", {t - dashCutAt:0.00} s after the last cut" : "")}"); if (foe.Health < dashFoeHp) dashCutAt = t; dashFoeHp = foe.Health; }
                         input.Override(go ? MathF.Sign(foe.Body.Feet.X - game.player.Body.Feet.X) : 0f, false, false, false, false, false, go, false, false);
-                        if (t > 3.6f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "dash_test.txt"), trace.ToString()); game.Exit(); }
+                        if (t > 14f)
+                        {
+                            int level = game.upgrades.Stacks("reaping_step");
+                            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"dash_test_{level}.txt"), $"level {level}, recharge {game.player.Data.DashCutCooldown:0.00} s\n{trace}");
+                            game.Exit();
+                        }
                         return;
                     }
                     // stand left of a boss, then dash right through it

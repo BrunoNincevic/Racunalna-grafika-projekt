@@ -2,6 +2,7 @@
 // Each effect changes one number in player.json by path, e.g. "attacks.light.damage" or "soul.cooldown".
 //   op "add" adds value, op "mul" multiplies by value. Special stat "heal" restores hearts.
 // weight = how often it shows up, maxStacks = how many times it can be taken per run (0 = no limit).
+// againDescription, againEffects (optional) = what it says and does from the second time on.
 {
   "choices": 3,
   "upgrades": [
@@ -31,9 +32,11 @@
       "description": "One more dash in the air.",
       "effects": [ { "stat": "airDashes", "value": 1 } ] },
 
-    { "id": "reaping_step", "name": "Reaping Step", "rarity": "rare", "weight": 0.6, "maxStacks": 1,
+    { "id": "reaping_step", "name": "Reaping Step", "rarity": "rare", "weight": 0.6, "maxStacks": 3,
       "description": "Your dash cuts for 1 damage, once every 2.5 s.",
-      "effects": [ { "stat": "attacks.dash.damage", "value": 1 } ] },
+      "effects": [ { "stat": "attacks.dash.damage", "value": 1 } ],
+      "againDescription": "Your dash can cut again 25% sooner.", // 2.5 s, then 1.9 s, then 1.4 s
+      "againEffects": [ { "stat": "dashCutCooldown", "op": "mul", "value": 0.75 } ] },
 
     { "id": "hollow_heart", "name": "Hollow Heart", "rarity": "rare", "weight": 0.6, "maxStacks": 3,
       "description": "One more heart, full.",
