@@ -17,16 +17,6 @@ def swell(n, attack, power):
     t = np.arange(n) / n
     return np.minimum(t / attack, 1) * (1 - t) ** power
 
-def grains(rng, n, count, where, lo, hi, length):
-    """Many tiny clicks of noise: single grains of sand or chips of bone. where = random times, 0..1."""
-    out = np.zeros(n)
-    for at in where(count):
-        size = int(RATE * rng.uniform(*length))
-        i = int(np.clip(at, 0, 1) * (n - size - 1))
-        t = np.arange(size) / size
-        out[i:i + size] += np.sin(2 * np.pi * rng.uniform(lo, hi) * np.arange(size) / RATE + rng.uniform(0, 6)) * np.exp(-6 * t) * rng.uniform(0.1, 1) ** 2
-    return out
-
 def loud(x, level=1.0):
     return x / np.max(np.abs(x)) * level
 
@@ -38,22 +28,42 @@ def save(name, x):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
         w.writeframes((x * 32767).astype("<i2").tobytes())
 
-def dust(seed):
-    """A body turning to dust: a soft fall of sand with a low breath under it."""
-    rng = np.random.default_rng(seed); n = int(RATE * 1.0)
-    sand = grains(rng, n, 1500, lambda c: rng.beta(1.5, 2.8, c), 1400, 6500, (0.002, 0.009))
-    hiss = band(rng.normal(size=n), 1800, 6500) * swell(n, 0.12, 2.2)
-    breath = band(rng.normal(size=n), 120, 480) * swell(n, 0.10, 2.8)
-    return loud(sand) * 0.55 + loud(hiss) * 0.4 + loud(breath) * 0.6
+def dust_in_the_air(n, start, crumble, shortest=0.4, longest=1.0):
+    """How much dust is on the screen at each moment: the corpse sheds it for `crumble` seconds, and every flake
+    fades within 0.4 to 1 s (the numbers in WorldEffects). The sound follows this, so it swells and settles with the picture."""
+    t = np.arange(n) / RATE - start
+    total = np.zeros(n)
+    for born in np.linspace(0, crumble, 40):
+        for life in np.linspace(shortest, longest, 7):
+            age = (t - born) / life
+            total += np.where((age >= 0) & (age < 1), 1 - age ** 2, 0)
+    return total / total.max()
+
+def grit(rng, n, speed, depth):
+    """Uneven loudness, so plain noise sounds like something falling apart. No tones: those sound like bubbles."""
+    rough = np.abs(band(rng.normal(size=n), speed * 0.3, speed))
+    return 1 - depth + depth * rough / np.mean(rough)
+
+def falling_noise(rng, n, high, low, seconds):
+    """Air whose sound sinks from `high` to `low` (Hz): the dust comes down."""
+    noise = rng.normal(size=n); t = np.arange(n) / RATE / seconds
+    out = np.zeros(n); centres = np.geomspace(high, low, 7)
+    for k, c in enumerate(centres):
+        out += loud(band(noise, c * 0.6, c * 1.5)) * np.exp(-((t - k / 6) / 0.28) ** 2)
+    return out
+
+def dust(seed, crumble, high, low):
+    """A body turning to dust. Bigger bodies take longer and sound deeper."""
+    rng = np.random.default_rng(seed); n = int(RATE * (crumble + 1.0))
+    amount = dust_in_the_air(n, 0, crumble)
+    return falling_noise(rng, n, high, low, crumble + 0.6) * grit(rng, n, 70, 0.45) * amount
 
 def bones(seed):
-    """Bones: a few knocks as the heap comes apart, then they crumble. Played at 0.8 speed (see sounds.json)."""
-    rng = np.random.default_rng(seed); n = int(RATE * 1.7)
-    knocks = grains(rng, n, 16, lambda c: rng.beta(1.2, 6, c) * 0.8, 700, 2100, (0.02, 0.05))
-    sand = grains(rng, n, 1100, lambda c: rng.normal(0.58, 0.16, c), 1800, 7000, (0.002, 0.007))
-    t = np.arange(n) / n
-    hiss = band(rng.normal(size=n), 2200, 7000) * np.exp(-((t - 0.58) / 0.2) ** 2)
-    return loud(knocks) * 0.7 + loud(sand) * 0.45 + loud(hiss) * 0.22
+    """The Bone Caster: first its robe, then the scattered bones (they lie for 0.9 to 1.7 s, then crumble for 0.6 s)."""
+    rng = np.random.default_rng(seed); n = int(RATE * 3.0)
+    robe = falling_noise(rng, n, 1500, 600, 1.1) * dust_in_the_air(n, 0, 0.5)
+    crackle = band(rng.normal(size=n), 1500, 5000) * grit(rng, n, 45, 0.95) ** 2
+    return loud(robe * grit(rng, n, 70, 0.45)) * 0.6 + loud(crackle * dust_in_the_air(n, 0.95, 1.2, 0.3, 0.7)) * 0.8
 
 def spirit(seed):
     """A ghost dissolving: air that rises and thins out, with a faint glassy shimmer. Played at 1.35 speed."""
@@ -65,6 +75,8 @@ def spirit(seed):
                 for f in np.array([880, 1318.5, 1760, 2637]) * rng.uniform(0.99, 1.01, 4))
     return loud(air * swell(n, 0.08, 1.2)) * 0.8 + loud(glass * swell(n, 0.25, 2.0)) * 0.22
 
-for i in (1, 2, 3): save(f"vanish_dust_{i}.wav", dust(i))
+for i in (1, 2, 3): save(f"vanish_dust_{i}.wav", dust(i, 0.5, 2400, 700))
+for i in (1, 2): save(f"vanish_brute_{i}.wav", dust(30 + i, 0.5, 1500, 380))
+save("vanish_elder.wav", dust(40, 0.9, 1100, 240))
 for i in (1, 2): save(f"vanish_bones_{i}.wav", bones(10 + i))
 for i in (1, 2): save(f"vanish_spirit_{i}.wav", spirit(20 + i))

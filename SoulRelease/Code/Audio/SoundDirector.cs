@@ -60,7 +60,7 @@ namespace SoulRelease.Audio
         public void Update(float dt, IReadOnlyList<EnemyActor> enemies)
         {
             foreach (var e in enemies)
-                if ((e.Crumbling || e.Dissolved > 0f) && vanished.Add(e)) Enemy(e, s => s.Vanish);
+                if ((e.Crumbling || e.Dissolved > 0f) && vanished.Add(e) && sound.Data.Enemies.TryGetValue(e.Data.Id, out var s)) sound.Play(s.Vanish, e.Body.Feet.X); // at its own speed, to last as long as the dust
 
             // Footsteps: one per stride while really running on the ground
             float speed = MathF.Abs(player.Body.Velocity.X);
