@@ -7,14 +7,14 @@ namespace SoulRelease.Presentation
 {
     /// <summary>
     /// Little bones knocked out of a skeleton: they tumble through the air, bounce on the floor, come to rest
-    /// and fade. Drawn with smooth shapes (SmoothShapes), so they turn freely.
+    /// and crumble to dust. Drawn with smooth shapes (SmoothShapes), so they turn freely.
     /// </summary>
     public sealed class BoneDebris
     {
         private static readonly (Shape Shape, float W, float H)[] Kinds = { (Shape.Bone, 7.5f, 3f), (Shape.Rib, 6f, 3f), (Shape.Splinter, 4f, 1.4f) };
 
         private static readonly Color Light = new(236, 228, 204);
-        private const float Gravity = 620f, FadeTime = 0.5f;
+        private const float Gravity = 620f, FadeTime = 0.6f, DustRate = 16f;
 
         private struct Bone { public Vector2 Pos, Vel; public float Age, Life, Turn, Spin, Scale; public int Shape; public bool Rests; }
 
@@ -38,13 +38,19 @@ namespace SoulRelease.Presentation
                 });
         }
 
-        public void Update(TileMap map, float dt)
+        /// <param name="dust">Told where a flake comes off a crumbling bone.</param>
+        public void Update(TileMap map, float dt, Action<Vector2> dust)
         {
             for (int i = bones.Count - 1; i >= 0; i--)
             {
                 var b = bones[i];
                 b.Age += dt;
                 if (b.Age >= b.Life) { bones.RemoveAt(i); continue; }
+                if (b.Age > b.Life - FadeTime && Range(0f, 1f) < DustRate * dt)
+                {
+                    float along = Range(-0.5f, 0.5f) * Kinds[b.Shape].W * b.Scale;
+                    dust(b.Pos + new Vector2(MathF.Cos(b.Turn) * along, MathF.Sin(b.Turn) * along - 1.5f));
+                }
                 if (!b.Rests)
                 {
                     b.Vel.Y += Gravity * dt;

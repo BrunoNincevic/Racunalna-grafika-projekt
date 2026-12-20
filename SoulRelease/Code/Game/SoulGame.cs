@@ -998,9 +998,10 @@ namespace SoulRelease.Game
                 {
                     var h = game.player;
                     bool dashes = game.args.Contains("--boon") && h.SoulAway && t > 2f && t % 0.7f < dt; // with Reaping Step: must not cut either
-                    input.Override(h.SoulAway && t > 2f ? MathF.Sign(game.enemies[0].Body.Feet.X - h.Body.Feet.X) : 0f, false, false, false, t > 1.2f && t % 0.3f < dt, t > 1.2f && t % 0.7f < dt, dashes, At(0.15f), false);
+                    bool jumps = game.args.Contains("--air") && t > 0.9f && t < 1.3f; // lets it go in the middle of a jump
+                    input.Override(h.SoulAway && t > 2f ? MathF.Sign(game.enemies[0].Body.Feet.X - h.Body.Feet.X) : 0f, jumps && At(0.95f), jumps, false, t > 1.2f && t % 0.3f < dt, t > 1.2f && t % 0.7f < dt, dashes, At(game.args.Contains("--air") ? 1.1f : 0.15f), false);
                     if (h.SoulAway) awayGhoulHp = game.enemies.Min(e => e.Health);
-                    if (h.SoulAway != soulWasAway) { soulWasAway = h.SoulAway; trace.AppendLine($"{t:0.00} soul {(soulWasAway ? "AWAY" : "back")} hp {h.Health}"); }
+                    if (h.SoulAway != soulWasAway) { soulWasAway = h.SoulAway; trace.AppendLine($"{t:0.00} soul {(soulWasAway ? "AWAY" : "back")} hp {h.Health} {(h.Body.Grounded ? "on the ground" : "in the air")}, soul {h.Soul.Current}"); }
                     if (h.SoulAway) { awayMinHp = Math.Min(awayMinHp, h.Health); if (h.Current == PlayerController.State.Attack) awayAttacks++; if (game.enemies.Any(e => e.Hurtbox.Intersects(h.Hurtbox))) awayTouches++; }
                     else if (t > 2f && h.Current == PlayerController.State.Attack) backAttacks++;
                     string d = AppContext.BaseDirectory;
@@ -1032,7 +1033,15 @@ namespace SoulRelease.Game
                     if (game.enemies.Any(e => e.Crumbling && e.Data.Boss)) fxAt.TryAdd("elder", t + 0.45f);
                     foreach (var (name, when) in fxAt.ToList())
                         if (t >= when) { fxAt[name] = 999f; game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"fx_{name}.png")); }
-                    if (t > 17f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}"); game.Exit(); }
+                    if (At(13.8f))
+                    {
+                        // a live Wraith: one picture as it gathers light, one in the swoop
+                        var w = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.First(e => e.Id == "wraith"); w.SpawnTime = 0.05f; w.AttackCooldown = 0.6f;
+                        game.SpawnEnemy(w, game.player.Body.Feet + new Vector2(80, -30));
+                    }
+                    if (game.enemies.Any(e => e.Attack != null && e.Data.Flying)) fxAt.TryAdd("swoop1", t + 0.18f);
+                    if (game.enemies.Any(e => e.Data.Flying && e.Attack != null && e.Attack.IsActiveOnFrame(e.Animator.Frame))) { fxAt.TryAdd("swoop2", t + 0.12f); fxAt.TryAdd("swoop3", t + 0.24f); }
+                    if (t > 17.5f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}"); game.Exit(); }
                     return;
                 }
                 if (dashTest)

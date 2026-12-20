@@ -25,6 +25,20 @@ namespace SoulRelease.Presentation
         public float[] FramePivotY;
         public int Facing;
 
+        /// <summary>The painted (not see-through) pixels of each frame; null for sprite sheets.</summary>
+        public (short X, short Y)[][] Painted;
+
+        /// <summary>How much is painted in a frame, in canvas pixels: how big the thing really looks.</summary>
+        public float AreaOf(int frame) => Painted == null ? 0f : Painted[frame].Length * Scale * Scale;
+
+        /// <summary>Where painted pixel number i of a frame is in the world, for art drawn with these feet and facing.</summary>
+        public Vector2 PaintedPoint(int frame, int i, Vector2 feet, int facing)
+        {
+            var (x, y) = Painted[frame][i];
+            float dx = (x + 0.5f - Pivot.X) * (facing != Facing ? -1f : 1f);
+            return feet + new Vector2(dx, y + 0.5f - PivotYOf(frame)) * Scale;
+        }
+
         public float PivotYOf(int frame) => FramePivotY != null ? FramePivotY[frame] : Pivot.Y;
 
         public float Duration => Frames.Length / Fps;
@@ -56,6 +70,8 @@ namespace SoulRelease.Presentation
         /// <summary>Lowest non-transparent row of each loaded image (for alignFeet).</summary>
         private readonly Dictionary<string, int> bottoms = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<string, (short X, short Y)[]> painted = new(StringComparer.OrdinalIgnoreCase);
+
         public SpriteLibrary(GraphicsDevice device) => this.device = device;
 
         public Texture LoadTexture(string path)
@@ -85,6 +101,9 @@ namespace SoulRelease.Presentation
                         int bottom = -1;
                         for (int i = px.Length - 1; i >= 0; i--) if (px[i].A > 60) { bottom = i / buf.Width; break; }
                         bottoms[path] = bottom;
+                        var points = new List<(short, short)>();
+                        for (int i = 0; i < px.Length; i++) if (px[i].A > 60) points.Add(((short)(i % buf.Width), (short)(i / buf.Width)));
+                        painted[path] = points.ToArray();
                     }
                 }
             }
@@ -174,6 +193,7 @@ namespace SoulRelease.Presentation
                 {
                     Name = name,
                     Frames = files.Select(LoadTexture).ToArray(),
+                    Painted = files.All(painted.ContainsKey) ? files.Select(f => painted[f]).ToArray() : null,
                     FramePivotY = anim.AlignFeet
                         ? files.Select(f => bottoms.TryGetValue(f, out var b) && b >= 0 ? b + 1f : pivot[1]).ToArray()
                         : null,

@@ -11,9 +11,11 @@ namespace SoulRelease.Presentation
     /// <summary>
     /// Particles that answer what happens in the fight (it only listens to GameEvents, never changes the game):
     /// - sparks when a blow lands on an enemy (glow layer), and what flies out of whoever was hit (see StuffOf);
-    /// - dust under anyone who runs, jumps or lands, wisps behind the floating Wraith;
+    /// - dust under anyone who runs, jumps or lands, wisps and blue flakes around the floating Wraith;
+    /// - blue light gathers in the Wraith before it swoops, and trails behind it while it does;
     /// - a red trail behind a dash that cuts (Reaping Step);
-    /// - enemies burst into ash when they die, and the corpse crumbles away while it fades: the bigger the enemy, the more;
+    /// - enemies burst into ash when they die, and the corpse crumbles away while it fades: flakes come off
+    ///   the painted pixels of its art, so they fit its shape and there are more of them the bigger it looks;
     /// - whoever really bleeds leaves stains on the floor, which dry up quickly (BloodSplatter).
     /// Dust, blood and ash are drawn in the world, so the soul's darkness covers them too.
     /// </summary>
@@ -28,7 +30,7 @@ namespace SoulRelease.Presentation
         /// <summary>Flakes of ash per second from a crumbling corpse the size of a ghoul.</summary>
         public float AshRate = 110f;
 
-        private readonly Particles sparks = new() { Max = 900 }, solid = new() { Max = 1600 };
+        private readonly Particles sparks = new() { Max = 900 }, solid = new() { Max = 2400 };
         private readonly BloodSplatter blood = new();
         private readonly Dictionary<Body2D, Steps> steps = new(); // everyone who moves, as they were last frame
         private sealed class Steps { public Vector2 Feet; public float Carry, WallCarry, FallSpeed; public int Wall; public bool Grounded; }
@@ -40,14 +42,13 @@ namespace SoulRelease.Presentation
             public readonly bool Ghostly; // light instead of matter: floats and shines
             public readonly float Amount; // how much flies out on a hit (1 = a ghoul)
             public readonly bool Bleeds;  // drops that stain the floor
-            public readonly float Heap;   // how high its corpse lies, as a part of its standing height
             public readonly bool Bones;   // little bones fly out too (BoneDebris)
-            public Stuff(Color wet, Color wetDark, Color dry, Color dryDark, bool ghostly = false, float amount = 1f, bool bleeds = true, bool bones = false, float heap = 0.35f)
-            { Wet = wet; WetDark = wetDark; Dry = dry; DryDark = dryDark; Ghostly = ghostly; Amount = amount; Bleeds = bleeds; Bones = bones; Heap = heap; }
+            public Stuff(Color wet, Color wetDark, Color dry, Color dryDark, bool ghostly = false, float amount = 1f, bool bleeds = true, bool bones = false)
+            { Wet = wet; WetDark = wetDark; Dry = dry; DryDark = dryDark; Ghostly = ghostly; Amount = amount; Bleeds = bleeds; Bones = bones; }
         }
 
         private static readonly Stuff Flesh = new(Blood, BloodDark, Ash, AshDark);
-        private static readonly Stuff DeadFlesh = new(new(158, 12, 24), new(84, 6, 18), Ash, AshDark, amount: 2.5f, heap: 0.55f);
+        private static readonly Stuff DeadFlesh = new(new(158, 12, 24), new(84, 6, 18), Ash, AshDark, amount: 2.5f);
         private static readonly Stuff Bone = new(new(250, 244, 222), new(168, 156, 132), new(222, 214, 190), new(104, 96, 84), bleeds: false, bones: true);
         private static readonly Stuff Beetle = new(new(150, 92, 168), new(58, 34, 70), new(112, 84, 124), new(44, 32, 52));
         private static readonly Stuff Spirit = new(new(120, 205, 255), new(24, 84, 190), new(92, 176, 255), new(20, 60, 150), ghostly: true, amount: 0.6f, bleeds: false); // the blue of its death art
@@ -61,8 +62,25 @@ namespace SoulRelease.Presentation
             _ => Flesh,
         };
 
-        /// <summary>How big an enemy is next to a ghoul (Tomb Mite 0.25, Husk Brute 1.7, Husk Elder 3.5).</summary>
-        private static float Mass(EnemyActor e) => Math.Clamp(e.Body.Width * e.Body.Height / 800f, 0.25f, 5f);
+        /// <summary>
+        /// How big a dead enemy is next to a ghoul, by the painted area of its corpse
+        /// (Tomb Mite 0.15, Bone Caster 0.6, Grave Crawler 1.3, Husk Brute 2.2, Husk Elder 5).
+        /// </summary>
+        private static float Mass(EnemyActor e)
+        {
+            var death = e.Animator.Current;
+            return death?.Painted == null ? 1f : Math.Clamp(death.AreaOf(death.Frames.Length - 1) / 580f, 0.15f, 6f);
+        }
+
+        /// <summary>A random spot on the enemy as it is drawn right now.</summary>
+        private Vector2 SpotOn(EnemyActor e)
+        {
+            var anim = e.Animator.Current;
+            int count = anim?.Painted == null ? 0 : anim.Painted[e.Animator.Frame].Length;
+            if (count > 0) return anim.PaintedPoint(e.Animator.Frame, solid.Random.Next(count), e.Body.Feet, e.Facing);
+            var box = e.Body.Box;
+            return new Vector2(box.X + solid.Range(0f, box.W), box.Y + solid.Range(0f, box.H));
+        }
 
         private readonly BoneDebris bones = new();
         private readonly HashSet<EnemyActor> collapsed = new(); // skeletons whose corpse already came apart
@@ -103,22 +121,21 @@ namespace SoulRelease.Presentation
             foreach (var e in enemies) // the heap of a dead skeleton falls apart as it starts to fade
                 if (e.Crumbling && StuffOf(e).Bones && collapsed.Add(e))
                     bones.Burst(e.Body.Feet - new Vector2(0f, 8f), new Vector2(e.Body.Width * 0.9f, 4f), 0f, 14, 0.7f);
-            bones.Update(map, dt);
+            bones.Update(map, dt, at => Dry(at, new Vector2(solid.Range(-12f, 12f), solid.Range(-36f, -8f)), solid.Range(0.4f, 0.9f), Bone, -12f, solid.Range(1f, 2f)));
             foreach (var e in enemies)
             {
                 var stuff = StuffOf(e);
                 if (e.Dissolved > 0f)
                 {
                     // a spirit melts from the hem up: blue flakes
-                    for (int n = Chance(110f * dt); n > 0; n--)
-                        Dry(e.Body.Feet + new Vector2(solid.Range(-13f, 13f), -6f - solid.Range(0f, 38f) * e.Dissolved), new Vector2(solid.Range(-22f, 22f), solid.Range(-40f, -6f)), solid.Range(0.4f, 0.9f), stuff, 0f, solid.Range(1f, 2f));
+                    for (int n = Chance(190f * dt); n > 0; n--)
+                        Dry(SpotOn(e), new Vector2(solid.Range(-22f, 22f), solid.Range(-40f, -6f)), solid.Range(0.4f, 0.9f), stuff, 0f, solid.Range(1f, 2f));
                 }
                 else if (e.Crumbling)
                 {
-                    // all over the corpse: it lies on the ground, a bit wider than the body that stood there
-                    float mass = Mass(e), half = e.Body.Width * 0.9f, high = e.Body.Height * stuff.Heap;
+                    float mass = Mass(e);
                     for (int n = Chance(AshRate * mass * dt); n > 0; n--)
-                        Dry(e.Body.Feet + new Vector2(solid.Range(-half, half), -solid.Range(0f, high)), new Vector2(solid.Range(-14f, 14f), solid.Range(-50f, -14f)), solid.Range(0.4f, 1f), stuff, -12f, FlakeSize(mass));
+                        Dry(SpotOn(e), new Vector2(solid.Range(-14f, 14f), solid.Range(-50f, -14f)), solid.Range(0.4f, 1f), stuff, -12f, FlakeSize(mass));
                 }
             }
             blood.Update(map, dt);
@@ -129,7 +146,7 @@ namespace SoulRelease.Presentation
         /// <summary>A rate turned into a whole number for this frame (1.3 = one, and sometimes two).</summary>
         private int Chance(float amount) => (int)(amount + solid.Range(0f, 1f));
 
-        private float FlakeSize(float mass) => solid.Range(1f, 1.9f + 0.35f * mass);
+        private float FlakeSize(float mass) => solid.Range(1f, 1.9f + 0.3f * mass);
 
         private void HitSparks(Vector2 at, float dir, int damage, in Stuff stuff)
         {
@@ -165,11 +182,10 @@ namespace SoulRelease.Presentation
             var stuff = StuffOf(e);
             if (stuff.Bones) bones.Burst(box.Center, new Vector2(box.W * 0.4f, box.H * 0.35f), dir, 12, 1f);
             float mass = Mass(e);
-            int count = (int)((stuff.Ghostly ? 26f : 45f) * MathF.Max(0.35f, mass)); // bigger enemies, more and bigger flakes
+            int count = (int)(stuff.Ghostly ? 48f : 45f * MathF.Max(0.2f, mass)); // bigger enemies, more and bigger flakes
             for (int i = 0; i < count; i++)
             {
-                var at = new Vector2(box.X + solid.Range(0f, box.W), box.Y + solid.Range(0f, box.H));
-                Dry(at, new Vector2(dir * solid.Range(-15f, 85f), solid.Range(-70f, 15f)), solid.Range(0.35f, 0.9f), stuff, 90f, stuff.Ghostly ? solid.Range(1f, 2f) : FlakeSize(mass));
+                Dry(SpotOn(e), new Vector2(dir * solid.Range(-15f, 85f), solid.Range(-70f, 15f)), solid.Range(0.35f, 0.9f), stuff, 90f, stuff.Ghostly ? solid.Range(1f, 2f) : FlakeSize(mass));
             }
         }
 
@@ -250,8 +266,13 @@ namespace SoulRelease.Presentation
                 // wisps drift off the hem of its cloak
                 s.Carry += moved.Length() + 0.25f;
                 var stuff = StuffOf(e);
-                for (; s.Carry >= 4f; s.Carry -= 4f)
+                for (; s.Carry >= 2.6f; s.Carry -= 2.6f)
+                {
                     sparks.Emit(body.Feet - moved * sparks.Range(0f, 1f) + new Vector2(sparks.Range(-8f, 8f), sparks.Range(-12f, 0f)), new Vector2(sparks.Range(-6f, 6f), sparks.Range(-4f, 16f)), sparks.Range(0.35f, 0.8f), stuff.WetDark, new Color(6, 16, 40), 0f, sparks.Range(3f, 6f), Look.Puff);
+                    if (sparks.Range(0f, 1f) < 0.55f) // and flakes of light come off the rest of it
+                        Dry(SpotOn(e), new Vector2(sparks.Range(-12f, 12f), sparks.Range(-6f, 16f)), sparks.Range(0.4f, 0.9f), stuff, 0f, sparks.Range(0.9f, 1.8f));
+                }
+                if (e.Attack != null) SwoopLight(e, stuff, moved);
             }
             else
             {
@@ -260,6 +281,22 @@ namespace SoulRelease.Presentation
                 if (e.Data.Id == "grave_crawler" && body.Grounded && MathF.Abs(moved.X) > solid.Range(0f, 12f))
                     blood.Add(body.Feet + new Vector2(-e.Facing * solid.Range(8f, 16f), -3f), new Vector2(0f, solid.Range(-12f, 0f)), solid.Range(0.8f, 1.4f), Flesh.Wet, Flesh.WetDark);
             }
+        }
+
+        /// <summary>The warning before a spirit's swoop: light rushes into it. Then it leaves a bright trail.</summary>
+        private void SwoopLight(EnemyActor e, in Stuff stuff, Vector2 moved)
+        {
+            var chest = e.Body.Box.Center;
+            if (e.Animator.Frame < e.Attack.Data.ActiveFrames[0])
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = sparks.Range(0f, MathF.PI * 2f), far = sparks.Range(20f, 36f), life = sparks.Range(0.16f, 0.26f);
+                    var ray = new Vector2(MathF.Cos(a), MathF.Sin(a));
+                    sparks.Emit(chest + ray * far, ray * (-far / life), life, stuff.Dry, stuff.Wet, 0f, sparks.Range(1.1f, 1.9f), Look.Streak);
+                }
+            else if (e.Attack.IsActiveOnFrame(e.Animator.Frame))
+                for (int i = 0; i < 5; i++)
+                    sparks.Emit(SpotOn(e) - moved * sparks.Range(0f, 1f), e.Body.Velocity * sparks.Range(-0.12f, 0.3f), sparks.Range(0.25f, 0.55f), stuff.Wet, stuff.WetDark, 0f, sparks.Range(1.2f, 2.4f), Look.Streak);
         }
 
         private void Land(Vector2 feet, float width, float speed)

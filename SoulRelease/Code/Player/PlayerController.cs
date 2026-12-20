@@ -211,14 +211,7 @@ namespace SoulRelease.Player
                 return;
             }
 
-            if (input.SoulPressed && Soul != null && Soul.Ready && Body.Grounded)
-            {
-                Current = State.SoulCast;
-                soulSpawned = false;
-                moveAnim = null;
-                Animator.Play(sprites.Get(Soul.Data.CastAnim), restart: true);
-                return;
-            }
+            if (TrySoulCast(input)) return;
 
             // Wall slide: in the air, falling, pushing into a wall
             if (Data.WallSlideSpeed > 0f && !Body.Grounded && Body.Velocity.Y > 0f && Body.WallContact != 0
@@ -250,6 +243,8 @@ namespace SoulRelease.Player
                 if (sprites.Has("wallJump")) PlayMove("wallJump");
                 return;
             }
+
+            if (TrySoulCast(input)) return;
 
             bool stillOnWall = Body.WallContact != 0 && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact;
             if (Body.Grounded || !stillOnWall)
@@ -407,9 +402,20 @@ namespace SoulRelease.Player
             GameEvents.RaisePlayerDashed();
         }
 
+        /// <summary>E: let the soul go. Works on the ground, in the air and on a wall.</summary>
+        private bool TrySoulCast(GameInput input)
+        {
+            if (!input.SoulPressed || Soul == null || !Soul.Ready) return false;
+            Current = State.SoulCast;
+            soulSpawned = false;
+            moveAnim = null;
+            Animator.Play(sprites.Get(Soul.Data.CastAnim), restart: true);
+            return true;
+        }
+
         private void UpdateSoulCast(float dt)
         {
-            Run(0f, 0f, dt);
+            if (Body.Grounded) Run(0f, 0f, dt); // in the air he keeps flying the way he was
             if (!soulSpawned && Animator.Frame >= Soul.Data.ReleaseFrame)
             {
                 soulSpawned = true;
@@ -417,7 +423,8 @@ namespace SoulRelease.Player
                 Soul.Release(Body.Feet + new Vector2(Facing * o[0], o[1]), Facing);
                 GameEvents.RaiseSoulReleased();
             }
-            if (Animator.Finished) Current = State.Normal;
+            // in the air the kneeling ends as soon as the soul is out, and he can steer again
+            if (Animator.Finished || soulSpawned && !Body.Grounded && Animator.Frame >= Soul.Data.ReleaseFrame + 2) Current = State.Normal;
         }
 
         private void UpdateDash(IEnumerable<IHittable> targets, float dt)
