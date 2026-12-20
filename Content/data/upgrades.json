@@ -35,8 +35,9 @@
     { "id": "reaping_step", "name": "Reaping Step", "rarity": "rare", "weight": 0.6, "maxStacks": 3,
       "description": "Your dash cuts for 1 damage, once every 2.5 s.",
       "effects": [ { "stat": "attacks.dash.damage", "value": 1 } ],
-      "againDescription": "Your dash can cut again 25% sooner.", // 2.5 s, then 1.9 s, then 1.4 s
-      "againEffects": [ { "stat": "dashCutCooldown", "op": "mul", "value": 0.75 } ] },
+      "againDescription": "Your dash cuts for 1 more damage, and 25% sooner.", // 1 damage every 2.5 s, 2 every 1.9 s, 3 every 1.4 s
+      "againEffects": [ { "stat": "attacks.dash.damage", "value": 1 },
+                        { "stat": "dashCutCooldown", "op": "mul", "value": 0.75 } ] },
 
     { "id": "hollow_heart", "name": "Hollow Heart", "rarity": "rare", "weight": 0.6, "maxStacks": 3,
       "description": "One more heart, full.",

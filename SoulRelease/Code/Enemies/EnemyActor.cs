@@ -667,8 +667,8 @@ namespace SoulRelease.Enemies
             Physics.Move(Body, map, dt);
         }
 
-        /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them.</summary>
-        public static void Separate(List<EnemyActor> list, float dt)
+        /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them. Never pushes anyone into a wall.</summary>
+        public static void Separate(List<EnemyActor> list, TileMap map, float dt)
         {
             foreach (var e in list) e.nearLeft = e.nearRight = false;
             for (int i = 0; i < list.Count; i++)
@@ -688,9 +688,14 @@ namespace SoulRelease.Enemies
                 if (MathF.Abs(dx) >= minGap) continue;
                 float push = (minGap - MathF.Abs(dx)) * 8f * dt * (dx >= 0 ? 1 : -1);
                 if (dx == 0f) push = 1f;
-                a.Body.Feet.X -= push;
-                b.Body.Feet.X += push;
+                // whoever has a wall behind him stays, and the other one moves for both
+                float restA = -push - Physics.Push(a.Body, map, -push);
+                float restB = push - Physics.Push(b.Body, map, push);
+                if (restA != 0f) Physics.Push(b.Body, map, -restA);
+                if (restB != 0f) Physics.Push(a.Body, map, -restB);
             }
+            foreach (var e in list)
+                if (e.Alive && e.Data.Brain != "wallcrawler") Physics.Unstick(e.Body, map);
         }
 
         // ------------------------------------------------------------------ drawing

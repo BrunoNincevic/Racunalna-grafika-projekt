@@ -327,7 +327,7 @@ namespace SoulRelease.Game
             if (player.Alive) runTime += dt;
             if (waves.Wave != submittedWave) SubmitRun();
             projectiles.Update(map, player, player.Body.Box.Center, dt);
-            EnemyActor.Separate(enemies, dt);
+            EnemyActor.Separate(enemies, map, dt);
             enemies.RemoveAll(e => e.Remove);
             ContactDamage();
 
@@ -878,7 +878,9 @@ namespace SoulRelease.Game
             private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
             private float outAt;
             private bool spamPress;
-            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest, spamTest;
+            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest, spamTest, pushTest;
+            private int stoneFrames;
+            private string pushWorst = "", pushOut = "never";
             private readonly SortedDictionary<string, int> swings = new(), landed = new();
             private readonly Dictionary<string, float> fxAt = new(); // picture name -> when to take it
             private int dodges, dodgeTries; private string dodgeFrom;
@@ -949,6 +951,17 @@ namespace SoulRelease.Game
                 }
                 dashTest = game.args.Contains("--dash-test");
                 dodgeTest = game.args.Contains("--dodge-test");
+                pushTest = game.args.Contains("--push-test");
+                if (pushTest)
+                {
+                    // A boss and a crowd, all after a hero who stands in a corner
+                    foreach (var id in new[] { "husk_elder", "husk_brute", "husk_brute", "husk_brute", "ghoul", "ghoul", "ghoul", "bone_caster" })
+                    {
+                        var k = file.Enemies.First(e => e.Id == id); k.SpawnTime = 0.05f; k.ContactDamage = 0;
+                        game.SpawnEnemy(k, new Vector2(240 + game.enemies.Count * 12, 336));
+                    }
+                    return;
+                }
                 spamTest = game.args.Contains("--spam-test");
                 if (spamTest)
                 {
@@ -968,6 +981,24 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (pushTest)
+                {
+                    // Left corner, right corner, then the boss starts inside the left wall and has to get out
+                    bool crypt = game.runMap == "crypt"; float left = crypt ? 28 : 76, right = 640 - left;
+                    var boss = game.enemies[0];
+                    game.player.Heal(99);
+                    game.player.Body.Feet = new Vector2(t < 8f ? left : t < 16f ? right : 320f, 336);
+                    if (At(16f)) boss.Body.Feet = new Vector2(crypt ? 12 : 28, 336);
+                    foreach (var e in game.enemies)
+                        if (e.Alive && t > 0.5f && t < 16f && Physics.InStone(e.Body, game.map)) { stoneFrames++; pushWorst = $", last {e.Data.Id} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0}"; }
+                    if (t > 16.05f && pushOut == "never" && !Physics.InStone(boss.Body, game.map) && boss.Body.Feet.X > left + 30) pushOut = $"after {t - 16f:0.0} s";
+                    input.Override(0f, false, false, false, false, false, false, false, false);
+                    if (t < 22f) return;
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"push_test_{game.runMap}.txt"),
+                        $"{game.runMap}: {(stoneFrames == 0 && pushOut != "never" ? "ok" : "FAIL")}, enemies in stone {stoneFrames} times{pushWorst}; a boss put inside the wall walks out: {pushOut}");
+                    game.Exit();
+                    return;
+                }
                 if (spamTest)
                 {
                     // Hammers the heavy attack for 6 s, then the light one: every swing must hit the dummy in front
@@ -1194,7 +1225,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest && !fxTest && !spamTest)
+                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest && !fxTest && !spamTest && !pushTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();
