@@ -47,6 +47,11 @@
       "spread": 360, "gravity": 300, "drag": 0.9,
       "colors": [[255, 120, 110], [200, 60, 60], [255, 230, 220]]
     },
+    "block": {           // a blow caught on a shield: hot sparks thrown back at the hero
+      "count": 12, "speed": [90, 240], "life": [0.1, 0.26], "size": [1, 2],
+      "spread": 110, "gravity": 420, "drag": 0.88,
+      "colors": [[255, 250, 220], [255, 214, 120], [200, 205, 225]]
+    },
     "jumpDust": {
       "count": 6, "speed": [15, 45], "life": [0.25, 0.4], "size": [1, 2],
       "spread": 50, "gravity": -20, "drag": 0.97,

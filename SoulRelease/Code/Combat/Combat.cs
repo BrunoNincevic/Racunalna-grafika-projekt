@@ -13,6 +13,8 @@ namespace SoulRelease.Combat
         Aabb Hurtbox { get; }
         bool CanBeHit { get; }
         void TakeHit(in HitInfo hit, Vector2 knockback);
+        /// <summary>True when it catches this blow on its shield: no damage, and it has already reacted.</summary>
+        bool TryBlock(in HitInfo hit, AttackData attack) => false;
     }
 
     /// <summary>
@@ -24,6 +26,9 @@ namespace SoulRelease.Combat
         public readonly AttackData Data;
         public readonly object Owner;
         private readonly HashSet<IHittable> alreadyHit = new();
+
+        /// <summary>The last Resolve hit a shield (whoever swings is thrown back a little).</summary>
+        public bool Blocked { get; private set; }
 
         public AttackInstance(AttackData data, object owner) { Data = data; Owner = owner; }
 
@@ -37,6 +42,7 @@ namespace SoulRelease.Combat
             var box = HitboxAt(feet, facing);
             int count = 0;
             bool killed = false;
+            Blocked = false;
             var feel = FeelData.Current;
             foreach (var t in targets)
             {
@@ -44,6 +50,13 @@ namespace SoulRelease.Combat
                 alreadyHit.Add(t);
                 var point = (box.Center + t.Hurtbox.Center) * 0.5f;
                 var hit = new HitInfo(Owner, t, Data.Id, Data.Damage, point);
+                if (t.TryBlock(hit, Data))
+                {
+                    Blocked = true;
+                    GameEvents.RaiseBlocked(hit);
+                    GameClock.Hitstop(0.05f * feel.Hitstop.Scale);
+                    continue;
+                }
                 t.TakeHit(hit, new Vector2(facing * Data.Knockback, -Data.Knockback * feel.EnemyKnockback.Lift));
                 GameEvents.RaiseHit(hit);
                 if (t is Enemies.EnemyActor { Alive: false }) killed = true;

@@ -215,7 +215,15 @@ namespace SoulRelease.Waves
                 if (farTops.Count > 0) return farTops[rng.Next(farTops.Count)];
                 if (tops.Count > 0) return tops[rng.Next(tops.Count)];
             }
-            char marker = !string.IsNullOrEmpty(p.At) ? p.At[0] : isFlier(p.Enemy) ? 'F' : 'S';
+            if (p.At == "ground")
+            {
+                // On a wide floor of solid stone, where nobody can hit it from below (Shieldbearers)
+                var floors = map.Markers.Where(m => m.Id == 'S' && StoneRun(m.Feet) >= 8).Select(m => m.Feet).ToList();
+                var farFloors = floors.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
+                if (farFloors.Count > 0) floors = farFloors;
+                if (floors.Count > 0) return Close(floors, playerFeet) ?? floors[rng.Next(floors.Count)];
+            }
+            char marker = p.At == "ground" ? 'S' : !string.IsNullOrEmpty(p.At) ? p.At[0] : isFlier(p.Enemy) ? 'F' : 'S';
             var points = map.Markers.Where(m => m.Id == marker).Select(m => m.Feet).ToList();
             if (points.Count == 0) points = map.Markers.Where(m => m.Id == 'S').Select(m => m.Feet).ToList();
             if (points.Count == 0) return new Vector2(map.PixelWidth / 2, TileMap.TileSize * 3);
@@ -224,6 +232,16 @@ namespace SoulRelease.Waves
             var far = points.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
             if (far.Count > 0) points = far;
             return Close(points, playerFeet) ?? points[rng.Next(points.Count)];
+        }
+
+        /// <summary>How many tiles of stone floor in a row lie under this spot, with room to walk on them.</summary>
+        private int StoneRun(Vector2 feet)
+        {
+            int x = TileMap.ToTile(feet.X), y = TileMap.ToTile(feet.Y + 1f), n = 0;
+            bool Walkable(int c) => map.Get(c, y) == TileKind.Solid && map.Get(c, y - 1) != TileKind.Solid;
+            for (int c = x; Walkable(c); c--) n++;
+            for (int c = x + 1; Walkable(c); c++) n++;
+            return n;
         }
 
         /// <summary>

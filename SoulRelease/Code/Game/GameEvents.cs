@@ -24,6 +24,7 @@ namespace SoulRelease.Game
     public static class GameEvents
     {
         public static event Action<HitInfo> Hit;
+        public static event Action<HitInfo> Blocked;     // caught on a shield: no damage
         public static event Action<string> PlayerAttackStarted;
         public static event Action PlayerJumped;
         public static event Action PlayerLanded;
@@ -38,6 +39,7 @@ namespace SoulRelease.Game
         public static event Action<Vector2> ProjectileLanded;
 
         public static void RaiseHit(in HitInfo hit) => Hit?.Invoke(hit);
+        public static void RaiseBlocked(in HitInfo hit) => Blocked?.Invoke(hit);
         public static void RaisePlayerAttackStarted(string attackId) => PlayerAttackStarted?.Invoke(attackId);
         public static void RaisePlayerJumped() => PlayerJumped?.Invoke();
         public static void RaisePlayerLanded() => PlayerLanded?.Invoke();
@@ -55,6 +57,7 @@ namespace SoulRelease.Game
         public static void Clear()
         {
             Hit = null;
+            Blocked = null;
             PlayerAttackStarted = null;
             PlayerJumped = null;
             PlayerLanded = null;

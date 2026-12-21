@@ -36,6 +36,7 @@ namespace SoulRelease.Audio
             GameEvents.PlayerHurt += _ => Hero("hurt");
             GameEvents.PlayerDied += () => { Hero("hurt"); Hero("defeat"); };
             GameEvents.Hit += OnHit;
+            GameEvents.Blocked += hit => At(hit.Damage >= 2 ? "block_heavy" : "block", hit.Point.X);
             GameEvents.EnemyDied += e => Enemy(e, s => s.Death);
             GameEvents.EnemyAttackStarted += e => Enemy(e, s => s.Attack);
             GameEvents.EnemySpotted += e => Enemy(e, s => s.Spot);

@@ -364,6 +364,7 @@ namespace SoulRelease.Player
             if (Attack.IsActiveOnFrame(Animator.Frame))
             {
                 int hits = Attack.Resolve(Body.Feet, Facing, targets);
+                if (Attack.Blocked) Body.Velocity.X = -Facing * Data.BlockedRecoil; // his blade bounces off a shield
                 if (hits > 0 && Attack.Data.Pogo > 0f)
                 {
                     // Down-air pogo: bounce off what you hit

@@ -275,6 +275,8 @@ namespace SoulRelease.Data
 
         /// <summary>Seconds of invulnerability after being hit (the hero blinks).</summary>
         public float HurtInvulnerability { get; set; } = 1.0f;
+        /// <summary>How fast he is pushed back when his swing is caught on a shield.</summary>
+        public float BlockedRecoil { get; set; } = 150f;
         /// <summary>Seconds without control after being hit.</summary>
         public float HurtStun { get; set; } = 0.3f;
 
@@ -355,6 +357,8 @@ namespace SoulRelease.Data
         /// <summary>Chaser: wanders its platform until it sees the hero (sightRange ahead, sightBehind at its back), and only then runs.</summary>
         public bool NeedsSight { get; set; }
         public float SightBehind { get; set; } = 60f;
+        /// <summary>Once it is after the hero it sees this much farther (1 = loses him right at the edge of its sight).</summary>
+        public float AggroSight { get; set; } = 1.5f;
         /// <summary>Chaser: distance it keeps from the hero while its attack isn't ready (0 = just runs into him).</summary>
         public float Standoff { get; set; }
         /// <summary>Chaser with a standoff: speed while stepping back, as a fraction of moveSpeed.</summary>
@@ -364,6 +368,10 @@ namespace SoulRelease.Data
         /// <summary>Seconds it takes to rise out of the ground when spawned (cannot act meanwhile).</summary>
         public float SpawnTime { get; set; } = 0.6f;
         public AttackData Attack { get; set; }
+
+        // Shieldbearer
+        /// <summary>Its shield numbers (null = no shield).</summary>
+        public ShieldData Shield { get; set; }
 
         // Flier (Wraith)
         /// <summary>Where a flier hovers relative to the player before swooping (x is "behind/in front" distance, y up).</summary>
@@ -376,6 +384,31 @@ namespace SoulRelease.Data
         public bool Boss { get; set; }
         /// <summary>Overrides how long this enemy chases a released soul (null = the soul's default).</summary>
         public float? LureTime { get; set; }
+    }
+
+    /// <summary>
+    /// A shield that stops every blow, except a dash that cuts, a pogo from above, a blow from below, and anything
+    /// that lands while it swings its own sword or just after.
+    /// </summary>
+    public sealed class ShieldData
+    {
+        /// <summary>From this frame of its attack on, the guard is down.</summary>
+        public int OpenFrame { get; set; } = 1;
+        /// <summary>Seconds after its swing (or after being hit in it) before the shield is up again.</summary>
+        public float Recover { get; set; } = 0.5f;
+        /// <summary>With the hero this near (px) it raises the shield, once it knows about him.</summary>
+        public float RaiseRange { get; set; } = 150f;
+        /// <summary>Distance it likes to keep while it waits for its moment.</summary>
+        public float Spacing { get; set; } = 72f;
+        /// <summary>Seconds it watches the hero before it goes in [least, most].</summary>
+        public float[] Wait { get; set; } = { 0.5f, 1.3f };
+        /// <summary>Seconds it steps back after a swing [least, most].</summary>
+        public float[] BackOff { get; set; } = { 0.5f, 1.1f };
+        /// <summary>Speeds behind the shield, as parts of moveSpeed: going in, stepping back.</summary>
+        public float Advance { get; set; } = 1f;
+        public float Retreat { get; set; } = 0.75f;
+        /// <summary>After this many blocked blows in a row it strikes back at once.</summary>
+        public int CounterAfter { get; set; } = 3;
     }
 
     public sealed class EnemyDataFile

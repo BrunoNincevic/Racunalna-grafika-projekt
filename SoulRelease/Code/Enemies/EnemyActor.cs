@@ -47,12 +47,13 @@ namespace SoulRelease.Enemies
     /// is picked by the "brain" field:
     ///   "dummy"  - stands still and takes hits (training target)
     ///   "chaser" - Ghoul, Husk Brute: runs at the player, jumps up / drops down platforms, melee attack
+    ///   "shieldbearer" - keeps to stone floors, holds its shield up, waits, strikes, backs off (EnemyActor.Shield.cs)
     ///   "flier"  - Wraith: floats to a spot near the player, then swoops through them
     ///   "caster" - Bone Caster: keeps its distance and fires projectiles
     ///   "crawler" - Grave Crawler: patrols its floor edge to edge; chases only while it can see you
     ///   "wallcrawler" - Tomb Mite: circles the ledge it lives on (paces the ground); ignores you
     /// </summary>
-    public sealed class EnemyActor : IHittable
+    public sealed partial class EnemyActor : IHittable
     {
         public enum State { Spawning, Idle, Chase, Attack, Hurt, Dead }
 
@@ -143,6 +144,7 @@ namespace SoulRelease.Enemies
             Health -= hit.Damage;
             if (Data.NeedsSight) Alert();
             flashTimer = feel.EnemyFlash.Time;
+            if (Data.Shield != null && Attack != null) SwingDone(); // hit in its own swing: a moment to hit it again
             Body.Velocity += knockback * Data.KnockbackScale * feel.EnemyKnockback.Scale * (Health <= 0 ? feel.EnemyKnockback.KillScale : 1f);
             if (hit.Attacker is PlayerController p && Current != State.Attack) Facing = p.Body.Feet.X < Body.Feet.X ? -1 : 1;
 
@@ -171,6 +173,7 @@ namespace SoulRelease.Enemies
             flashTimer -= dt;
             attackCooldown -= dt;
             jumpCooldown -= dt;
+            openTimer -= dt;
             var player = ctx.Player;
 
             // Pick a target: the soul while lured, otherwise the hero
@@ -199,6 +202,7 @@ namespace SoulRelease.Enemies
                     {
                         case "flier": UpdateFlier(target, dt); break;
                         case "caster": moveX = UpdateCaster(target); break;
+                        case "shieldbearer": moveX = UpdateShieldbearer(ctx.Map, target, dt); break;
                         case "crawler": moveX = UpdateCrawler(ctx.Map, target, dt); break;
                         case "wallcrawler": UpdateWallCrawler(ctx.Map, dt); break;
                         default: moveX = UpdateChaser(ctx, target, dt); break;
@@ -387,8 +391,8 @@ namespace SoulRelease.Enemies
             if (Lured) return true;
             float dx = target.Feet.X - Body.Feet.X, dy = MathF.Abs(target.Feet.Y - Body.Feet.Y);
             float sx = Data.SightRange[0], sy = Data.SightRange.Length > 1 ? Data.SightRange[1] : 80f;
-            float reach = Aggro ? sx * 1.5f : dx * Facing >= 0f ? sx : Data.SightBehind;
-            if (MathF.Abs(dx) <= reach && dy <= (Aggro ? sy * 1.5f : sy) && InView(map, target.Center))
+            float reach = Aggro ? sx * Data.AggroSight : dx * Facing >= 0f ? sx : Data.SightBehind;
+            if (MathF.Abs(dx) <= reach && dy <= (Aggro ? sy * Data.AggroSight : sy) && InView(map, target.Center))
             {
                 if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
                 Alert();
@@ -407,7 +411,7 @@ namespace SoulRelease.Enemies
             wanderTimer -= dt;
             if (wanderTimer < -wanderFor) { wanderTimer = 0.7f + (float)Random.Shared.NextDouble() * 1.2f; wanderFor = 2f + (float)Random.Shared.NextDouble() * 3f; if (Random.Shared.Next(3) == 0) patrolDir = -patrolDir; }
             if (wanderTimer > 0f || Cramped(map)) { Animator.Play(sprites.Get("idle")); return 0f; }
-            if (EdgeAhead(map, patrolDir, 4f) || WallAhead(map, patrolDir, 3f) || Near(patrolDir) && !Near(-patrolDir))
+            if (Data.Shield != null && !Room(map, patrolDir) || EdgeAhead(map, patrolDir, 4f) || WallAhead(map, patrolDir, 3f) || Near(patrolDir) && !Near(-patrolDir))
             {
                 patrolDir = -patrolDir;
                 wanderTimer = 0.5f; // stops before it turns back
@@ -754,6 +758,7 @@ namespace SoulRelease.Enemies
                 Attack = null;
                 attackCooldown = Data.AttackCooldown;
                 Current = State.Chase;
+                if (Data.Shield != null) SwingDone();
             }
         }
 

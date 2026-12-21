@@ -289,6 +289,11 @@ namespace SoulRelease.Game
                 }
                 else if (hit.Target == player) particles.Burst(fx.Hurt, hit.Point, -MathF.PI / 2);
             };
+            GameEvents.Blocked += hit =>
+            {
+                particles.Burst(fx.Block, hit.Point, hit.Point.X >= player.Body.Feet.X ? MathF.PI : 0f);
+                ScreenShake.Event("hit");
+            };
             GameEvents.EnemyDied += e =>
             {
                 if (e is EnemyActor enemy) particles.Burst(fx.Kill, enemy.Hurtbox.Center, -MathF.PI / 2);
@@ -417,7 +422,7 @@ namespace SoulRelease.Game
             RunDust(dt);
             particles.Update(dt);
 
-            if (player.Alive && moveTest == null && !args.Contains("--tour"))
+            if (player.Alive && moveTest == null && !args.Contains("--tour") && !args.Contains("--duel"))
             {
                 foreach (var s in waves.Update(dt, enemies.Count(e => e.Alive), player.Body.Feet))
                 {
@@ -972,7 +977,7 @@ namespace SoulRelease.Game
             string big = null, small = null;
             switch (waves.Current)
             {
-                case WaveDirector.Phase.Banner when !args.Contains("--tour"):
+                case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel"):
                     big = $"WAVE {waves.Wave}";
                     small = waves.IsBossWave ? "THE HUSK ELDER AWAKENS" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
                     break;
@@ -1133,6 +1138,7 @@ namespace SoulRelease.Game
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
+                if (game.args.Contains("--shield-test")) { game.ShieldTest(); game.Exit(); return; }
                 crawlTest = game.args.Contains("--crawl-test");
                 if (crawlTest)
                 {
@@ -1519,6 +1525,7 @@ namespace SoulRelease.Game
             {
                 frame++;
                 if (game.args.Contains("--tour")) { Tour(input); return; }
+                if (game.args.Contains("--duel")) { Duel(input); return; }
                 var p = game.player;
                 float move = 0f; bool jp = false, jh = false, light = false, heavy = false, dash = false;
                 bool god = game.args.Contains("--god");
@@ -1567,6 +1574,45 @@ namespace SoulRelease.Game
                 bool climb = dy < -6f, jump = p.Body.Grounded && still % 3 == 1 && (climb && MathF.Abs(dx) < 112f || p.Body.WallContact != 0);
                 bool drop = dy > 20f && MathF.Abs(dx) < 12f && p.Body.Grounded && still % 20 == 0;
                 input.Override(move, jump || drop, !drop, drop, false, false, false, false);
+            }
+
+            // --duel: one Shieldbearer against a hero who tries the shield, waits for the swing, strikes back, and now and then pogoes
+            private int duelStep, tries, round;
+            private EnemyActor rival;
+            private readonly System.Text.StringBuilder duel = new();
+            private void Duel(GameInput input)
+            {
+                var p = game.player;
+                if (rival == null)
+                {
+                    var d = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.First(e => e.Id == "shieldbearer");
+                    if (game.map.Width > 60) p.Body.Feet = new Vector2(47 * 16, 33 * 16); // the abbey floor
+                    game.SpawnEnemy(d, p.Body.Feet + new Vector2(185, 0));
+                    rival = game.enemies[^1];
+                    GameEvents.Hit += h => { duel.AppendLine($"{frame / 60f:0.0}s {(h.Target == p ? "HERO hit by" : "shieldbearer hit by")} {h.AttackId}, his health {rival.Health}"); Save(); };
+                    GameEvents.Blocked += h => { duel.AppendLine($"{frame / 60f:0.0}s blocked {h.AttackId}"); Save(); tries++; };
+                    void Save() => System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "duel.txt"), duel.ToString());
+                }
+                float dx = rival.Body.Feet.X - p.Body.Feet.X, gap = MathF.Abs(dx), move = 0f;
+                int to = MathF.Sign(dx);
+                bool light = false, jump = false, down = false, open = !rival.Guarded && rival.Alive;
+                duelStep++;
+                if (!rival.Alive || frame < 50) { input.Override(0f, false, false, false, false, false, false); return; }
+                bool swings = rival.Current == EnemyActor.State.Attack, danger = swings && rival.Animator.Frame < 8;
+                if (round % 3 == 2 && !swings)
+                {
+                    // over his head and down on it
+                    if (p.Body.Grounded) { move = gap > 62f ? to : 0f; if (gap <= 66f && duelStep > 20) { jump = true; duelStep = 0; } }
+                    else { move = gap > 6f ? to : 0f; down = p.Body.Velocity.Y > -60f && gap < 22f; light = down && frame % 6 == 0; if (p.Body.Velocity.Y > 0f && p.Body.Feet.Y > rival.Body.Feet.Y - 20f) round++; }
+                    input.Override(move, jump, true, down, light, false, false);
+                    return;
+                }
+                if (danger) { move = gap < 92f ? -to : 0f; if (tries >= 2) { tries = 0; round++; } }
+                else if (open) { move = gap > 36f ? to : 0f; light = gap < 48f && frame % 6 == 0 && p.Facing == to; }
+                else if (tries < 2) { move = gap > 38f ? to : 0f; light = gap < 46f && frame % 26 == 0 && p.Facing == to; }
+                // else: stands and waits for him to come
+                if (move == 0f && p.Facing != to) move = to * 0.3f;
+                input.Override(move, false, false, false, light, false, false);
             }
 
             private float soundPeak;

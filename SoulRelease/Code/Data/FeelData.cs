@@ -45,6 +45,7 @@ namespace SoulRelease.Data
         public ParticleKind SlashStreak { get; set; }
         public ParticleKind Kill { get; set; }
         public ParticleKind Hurt { get; set; }
+        public ParticleKind Block { get; set; }
         public ParticleKind JumpDust { get; set; }
         public ParticleKind LandDust { get; set; }
         public ParticleKind HardLandDust { get; set; }

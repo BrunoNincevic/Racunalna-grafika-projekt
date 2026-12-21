@@ -1,7 +1,7 @@
 // Enemy types. Art ("sprites") and gameplay (body, stats, attack) are separate, so new sprites only touch "sprites".
 // Missing animations fall back to "idle" (Wraith move and Brute walk are not drawn yet).
 // brain: "chaser" (runs at you, melee, pathfinds up/down platforms), "flier" (hovers, swoops), "caster" (keeps distance, shoots),
-// "crawler" (patrols, chases only while it sees you), "wallcrawler" (circles its ledge, ignores you), "dummy".
+// "shieldbearer" (guard up, waits, strikes, backs off; see "shield"), "crawler" (patrols, chases only while it sees you), "wallcrawler" (circles its ledge, ignores you), "dummy".
 // Attack hitboxes are relative to the feet as if facing right; activeFrames count animation frames from 0.
 {
   "enemies": [
@@ -94,6 +94,50 @@
         "activeFrames": [4, 6],
         "hitbox": { "x": 2, "y": -38, "w": 34, "h": 32 },
         "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
+      }
+    },
+    {
+      // Slow and careful. Wanders with its guard lowered; near the hero the shield goes up and stops every blow. Open only
+      // while it swings and just after, to a dash that cuts (Reaping Step), a pogo from above and a blow from below.
+      // Stays on stone floors, so hardly anyone gets below it.
+      "id": "shieldbearer", "name": "Shieldbearer",
+      "sprites": {
+        "folder": "shieldbearer", "facing": 1, "pivot": [44, 82],
+        "animations": {
+          "idle":       { "folder": "idle",       "fps": 6,  "loop": true },  // guard lowered
+          "walk":       { "folder": "walk",       "fps": 8,  "loop": true },
+          "raise":      { "folder": "raise",      "fps": 16, "loop": false }, // shield up
+          "lower":      { "folder": "lower",      "fps": 10, "loop": false }, // and down again
+          "guard":      { "folder": "guard",      "fps": 5,  "loop": true },  // waiting behind it
+          "guard_walk": { "folder": "guard_walk", "fps": 14, "loop": true },
+          "block":      { "folder": "block",      "fps": 16, "loop": false }, // a blow hits the shield
+          "attack":     { "folder": "attack",     "fps": 12, "loop": false },
+          "hurt":       { "folder": "hurt",       "fps": 14, "loop": false },
+          "death":      { "folder": "death",      "fps": 12, "loop": false }
+        }
+      },
+      "body": { "w": 24, "h": 50 },
+      "maxHealth": 7, "moveSpeed": 50, "accel": 500, "knockbackScale": 0.5,
+      "contactDamage": 1,
+      "brain": "shieldbearer", "canJump": false,
+      "needsSight": true, "sightRange": [170, 70], "sightBehind": 90, // notices him easily...
+      "aggroSight": 1.1, "loseAggroTime": 1.0, "patrolSpeed": 0.5,    // ...and loses him easily
+      "attackRange": 48, "attackCooldown": 1.0,
+      "attack": {
+        "id": "shield_sword", "anim": "attack",
+        "activeFrames": [6, 7],
+        "hitbox": { "x": 2, "y": -54, "w": 42, "h": 52 },
+        "damage": 1, "knockback": 200, "hitstop": 0.07, "lunge": 120, "lungeFrame": 6
+      },
+      "shield": {
+        "openFrame": 1,          // from this frame of its swing on the guard is down
+        "recover": 0.55,         // seconds after the swing before the shield is up again
+        "raiseRange": 150,       // the hero nearer than this: shield up
+        "spacing": 74,           // distance it keeps while it waits
+        "wait": [0.5, 1.3],      // seconds it watches before it goes in
+        "backOff": [0.5, 1.1],   // seconds it steps back after a swing
+        "advance": 1.0, "retreat": 0.75, // parts of moveSpeed
+        "counterAfter": 3        // this many blocked blows in a row and it strikes back at once
       }
     },
     {

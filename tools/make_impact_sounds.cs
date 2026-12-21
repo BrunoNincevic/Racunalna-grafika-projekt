@@ -14,6 +14,28 @@ Write("impact_kill.wav", Impact(seed: 4, f0: 150, f1: 38, body: 0.22, crack: 0.0
 Write("hero_hurt_1.wav", Hurt(seed: 5, sting0: 620, sting1: 300));
 Write("hero_hurt_2.wav", Hurt(seed: 6, sting0: 560, sting1: 270));
 
+Write("block_1.wav", Block(seed: 7, tone: 410));
+Write("block_2.wav", Block(seed: 8, tone: 365));
+
+// A blade on a stone shield: a hard knock, a short dull ring of tones that don't fit together, grit
+float[] Block(int seed, double tone)
+{
+    var rng = new Random(seed);
+    var s = new float[(int)(0.32 * Rate)];
+    double[] ratio = { 1, 2.32, 3.91, 5.43 }, loud = { 0.55, 0.4, 0.25, 0.12 }, dies = { 0.07, 0.05, 0.035, 0.02 };
+    double lp = 0;
+    for (int i = 0; i < s.Length; i++)
+    {
+        double t = (double)i / Rate, v = 0;
+        for (int k = 0; k < 4; k++) v += Math.Sin(2 * Math.PI * tone * ratio[k] * t) * loud[k] * Math.Exp(-t / dies[k]);
+        double n = rng.NextDouble() * 2 - 1;
+        lp += (n - lp) * 0.45;
+        v += lp * (0.9 * Math.Exp(-t / 0.012) + 0.16 * Math.Exp(-t / 0.08));
+        s[i] = (float)Math.Tanh(v * 1.3 * Math.Min(1, t / 0.0008));
+    }
+    return s;
+}
+
 float[] Impact(int seed, double f0, double f1, double body, double crack, double bright, bool extraLow = false)
 {
     var rng = new Random(seed);
