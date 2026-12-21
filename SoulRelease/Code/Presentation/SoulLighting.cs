@@ -56,7 +56,7 @@ namespace SoulRelease.Presentation
         {
             time += rawDt;
             r.SceneLights.Clear();
-            art?.CollectLights(r.SceneLights);
+            art?.CollectLights(r);
             if (player == null)
             {
                 darkness = 0f;

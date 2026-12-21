@@ -16,6 +16,8 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 
 The game opens on a menu: W/S picks a line (fight, map, music, sound effects, quit), A/D changes the map or the volume, Enter/Space/J confirms; Esc in a fight returns to it. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
 
+The Fallen Abbey is bigger than the screen (120x48 tiles) and the camera follows the hero (`Presentation/GameCamera.cs`: looks ahead where he runs, moves up or down when he lands, stops at the edges of the map). Such a map has an extra file named by `"world"` in maps.json, here `Content/levels/abbey_art.json`: which stone the ground is painted with, the walls behind, the far layers, and every piece (tree, scaffold, buttress...) with its place. The platforms you jump up through belong to the pieces (`"walk"`), so moving a piece moves its platform. `--map abbey --autoplay --god --map-shot` saves the whole map as `map_[column]_[row].png`; `--map abbey --autoplay --god --tour` runs the hero over all of it and through the tunnel exits (`tour.txt`).
+
 ## Controls
 
 | Action | Keyboard | Gamepad |

@@ -80,6 +80,7 @@
   "music": {
     "menu":      { "file": "audio/music/menu.ogg", "volume": 0.8 },
     "graveyard": { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
+    "abbey": { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
     "crypt":     { "file": "audio/music/crypt.ogg", "volume": 0.6 },
     "boss":      { "file": "audio/music/boss.ogg", "volume": 0.6 }
   },
@@ -87,6 +88,7 @@
   // Background noise under the music, by map id.
   "ambience": {
     "graveyard": { "file": "audio/ambience/wind.ogg", "volume": 0.35 },
+    "abbey": { "file": "audio/ambience/wind.ogg", "volume": 0.35 },
     "crypt":     { "file": "audio/ambience/crypt_air.ogg", "volume": 0.45 }
   }
 }

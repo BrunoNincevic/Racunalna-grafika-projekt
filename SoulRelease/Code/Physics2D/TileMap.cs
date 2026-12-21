@@ -23,6 +23,9 @@ namespace SoulRelease.Physics2D
         public float PixelWidth => Width * TileSize;
         public float PixelHeight => Height * TileSize;
 
+        /// <summary>Height of the lowest floor in pixels: the ground fog lies on it.</summary>
+        public float FogFloor => Math.Max(1, Height - 2) * TileSize;
+
         private readonly TileKind[,] tiles;
         private readonly List<(char Id, Vector2 Feet)> markers = new();
 
@@ -60,6 +63,13 @@ namespace SoulRelease.Physics2D
                 rows.Add(line.TrimEnd());
             }
             return new TileMap(rows.ToArray());
+        }
+
+        /// <summary>Adds a one-way platform (a prop you can stand on); stone stays stone.</summary>
+        public void AddLedge(int x0, int x1, int row)
+        {
+            for (int x = Math.Max(0, x0); x <= Math.Min(Width - 1, x1); x++)
+                if (row >= 0 && row < Height && tiles[x, row] == TileKind.Empty) tiles[x, row] = TileKind.OneWay;
         }
 
         public Vector2 FindMarker(char id, Vector2 fallback)

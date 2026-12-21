@@ -66,7 +66,7 @@ namespace SoulRelease.Presentation
         public ParallaxBackground(GraphicsDevice device, string theme)
         {
             this.device = device;
-            if (theme == "crypt") BuildCrypt(); else BuildGraveyard();
+            if (theme == "crypt") BuildCrypt(); else BuildGraveyard(skyOnly: theme == "sky");
         }
 
         public ParallaxBackground(IEnumerable<(Texture Tex, float Depth, float Drift, bool Front)> art)
@@ -154,7 +154,8 @@ namespace SoulRelease.Presentation
 
         // ------------------------------------------------------------------ graveyard: far = pale and hazy, near = dark
 
-        private void BuildGraveyard()
+        /// <param name="skyOnly">just the sky, the moon and far mountains (big maps bring their own nearer layers).</param>
+        private void BuildGraveyard(bool skyOnly = false)
         {
             const int ground = H - 60;
 
@@ -184,6 +185,12 @@ namespace SoulRelease.Presentation
                 float top = 226 + MathF.Sin(x * 0.011f + 1f) * 22 + MathF.Sin(x * 0.037f) * 9 + MathF.Abs(Mod(x, 46) - 23) * 0.35f;
                 return y < top ? Color.Transparent : Lerp(new Color(50, 40, 62), new Color(64, 50, 72), (y - top) / 90f);
             });
+            if (skyOnly)
+            {
+                Light(470, 76, 0.4f, 34, new Vector3(0.78f, 0.74f, 0.66f));
+                Light(470, 76, 0.4f, 125, new Vector3(0.26f, 0.29f, 0.4f));
+                return;
+            }
             // Ruined cathedral
             Add(2.5f, (x, y) => Cathedral(x, y, ground));
             // Its lights: the moon (the disc itself, then a wide cold glow), the rose window and the tall windows that still glow

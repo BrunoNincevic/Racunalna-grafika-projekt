@@ -54,6 +54,7 @@ namespace SoulRelease.Presentation
         private static readonly ValueParameterKey<float> FogAmountKey = ParameterKeys.NewValue(0f, "GroundFog.FogAmount");
         private static readonly ValueParameterKey<Vector3> FogColorKey = ParameterKeys.NewValue(Vector3.Zero, "GroundFog.FogColor");
         private static readonly ValueParameterKey<float> FogTimeKey = ParameterKeys.NewValue(0f, "GroundFog.FogTime");
+        private static readonly ValueParameterKey<Vector2> FogViewKey = ParameterKeys.NewValue(Vector2.Zero, "GroundFog.FogView");
         private static readonly ValueParameterKey<float> FogFloorKey = ParameterKeys.NewValue(0f, "GroundFog.FogFloor");
         private static readonly ValueParameterKey<float> FogHeightKey = ParameterKeys.NewValue(0f, "GroundFog.FogHeight");
         private static readonly ValueParameterKey<Vector2> WaveCenterKey = ParameterKeys.NewValue(Vector2.Zero, "Shockwave.WaveCenter");
@@ -66,7 +67,7 @@ namespace SoulRelease.Presentation
 
         /// <summary>How dark the world is away from the light (0 = as painted, 1 = soul out: dark, cold and grey).</summary>
         public float Darkness { get; set; }
-        /// <summary>Centre of the soul's light, in canvas pixels.</summary>
+        /// <summary>Centre of the soul's light, in world pixels.</summary>
         public Vector2 LightPos { get; set; }
         /// <summary>Radius of the soul's light, in canvas pixels.</summary>
         public float LightRadius { get; set; } = 80f;
@@ -103,6 +104,21 @@ namespace SoulRelease.Presentation
         public float BloomSpread { get; set; } = 2.2f;
 
         public Texture White => white;
+
+        private Vector2 view;
+        /// <summary>
+        /// Top left corner of what is on screen, in world pixels. The world and glow layers are drawn relative to it;
+        /// background layers, menus and the HUD are not. Kept on whole window pixels.
+        /// </summary>
+        public Vector2 View { get => view; set => view = new Vector2(Snap(value.X), Snap(value.Y)); }
+
+        /// <summary>What to add to a position in the current layer.</summary>
+        private Vector2 Off => layer == Layer.Hud ? Vector2.Zero : -view;
+
+        /// <summary>Rounds to a whole window pixel (finer than a canvas pixel), so things glide with the camera instead of shivering.</summary>
+        public float Snap(float v) => backdropScale > 0 ? MathF.Round(v * backdropScale) / backdropScale : MathF.Round(v);
+
+        private float Place(float v) => layer == Layer.Hud ? MathF.Round(v) : Snap(v);
 
         public PixelRenderer(GraphicsDevice device, EffectSystem effects = null)
         {
@@ -217,7 +233,7 @@ namespace SoulRelease.Presentation
         {
             var tex = shapes.Get(shape, MathF.Max(w, h) * backdropScale);
             float size = tex.Width;
-            batch.Draw(tex, center, new RectangleF(0, 0, size, size), color, angle, new Vector2(size * 0.5f), new Vector2(w / size, h / size), SpriteEffects.None, ImageOrientation.AsIs, 0f);
+            batch.Draw(tex, center + Off, new RectangleF(0, 0, size, size), color, angle, new Vector2(size * 0.5f), new Vector2(w / size, h / size), SpriteEffects.None, ImageOrientation.AsIs, 0f);
         }
 
         /// <summary>
@@ -233,6 +249,10 @@ namespace SoulRelease.Presentation
 
         /// <summary>Draws a texture at an exact, unrounded position (in canvas pixels).</summary>
         public void DrawSmooth(Texture tex, float x, float y, float w, float h) => backBatch.Draw(tex, new RectangleF(x, y, w, h), Color.White);
+        public void DrawSmooth(Texture tex, float x, float y, Color color, bool flip) =>
+            backBatch.Draw(tex, new RectangleF(x, y, tex.Width, tex.Height), null, color, 0f, Vector2.Zero, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+
+        public void FillSmooth(float x, float y, float w, float h, Color color) => backBatch.Draw(white, new RectangleF(x, y, w, h), color);
 
         public void EndBackdrop()
         {
@@ -267,7 +287,7 @@ namespace SoulRelease.Presentation
         /// <summary>Draws one rig part, filtered, at an unrounded position (canvas pixels).</summary>
         public void DrawPart(Texture tex, Vector2 position, Vector2 origin, Vector2 scale, float angle, bool flip, Color tint)
         {
-            backBatch.Draw(tex, position, null, tint, angle, origin, scale,
+            backBatch.Draw(tex, position - view, null, tint, angle, origin, scale,
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, ImageOrientation.AsIs, 0f);
         }
 
@@ -305,7 +325,7 @@ namespace SoulRelease.Presentation
                 var p = light.Parameters;
                 bool lightOn = Shows(Step.Light), fogOn = Shows(Step.Fog);
                 p.Set(DarknessKey, lightOn ? Darkness : 0f);
-                p.Set(LightPosKey, new Vector2(LightPos.X / Width, LightPos.Y / Height));
+                p.Set(LightPosKey, new Vector2((LightPos.X - view.X) / Width, (LightPos.Y - view.Y) / Height));
                 p.Set(LightRadiusKey, LightRadius / Height);
                 p.Set(VignetteKey, lightOn ? Vignette : 0f);
                 p.Set(CanvasSizeKey, new Vector2(Width, Height));
@@ -323,9 +343,10 @@ namespace SoulRelease.Presentation
                 p.Set(FogAmountKey, fogOn ? FogAmount : 0f);
                 p.Set(FogColorKey, FogColor);
                 p.Set(FogTimeKey, FogTime);
-                p.Set(FogFloorKey, FogFloor);
+                p.Set(FogFloorKey, FogFloor - view.Y);
+                p.Set(FogViewKey, view);
                 p.Set(FogHeightKey, FogHeight);
-                p.Set(WaveCenterKey, WaveCenter);
+                p.Set(WaveCenterKey, WaveCenter - view);
                 p.Set(WaveRadiusKey, WaveRadius);
                 p.Set(WaveWidthKey, WaveWidth);
                 p.Set(WaveStrengthKey, fogOn ? WaveStrength : 0f);
@@ -397,7 +418,7 @@ namespace SoulRelease.Presentation
 
         public void Draw(Texture tex, float x, float y, Color color)
         {
-            batch.Draw(tex, new RectangleF(MathF.Round(x), MathF.Round(y), tex.Width, tex.Height), color);
+            batch.Draw(tex, new RectangleF(Place(x) + Off.X, Place(y) + Off.Y, tex.Width, tex.Height), color);
         }
 
         /// <summary>
@@ -420,7 +441,7 @@ namespace SoulRelease.Presentation
             float s = anim.Scale;
             float px = (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s;
             feet += new Vector2(flip ? -anim.Offset.X : anim.Offset.X, anim.Offset.Y) * s;
-            var dest = new RectangleF(MathF.Round(feet.X - px), MathF.Round(feet.Y - anim.PivotYOf(frame) * s),
+            var dest = new RectangleF(Place(feet.X - px) + Off.X, Place(feet.Y - anim.PivotYOf(frame) * s) + Off.Y,
                 MathF.Round(src.Width * s), MathF.Round(src.Height * s));
             batch.Draw(tex, dest, src, Multiply(tint, anim.Tint), 0f, Vector2.Zero,
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
@@ -441,7 +462,7 @@ namespace SoulRelease.Presentation
             var tex = anim.Frames[frame];
             var src = anim.SourceOf(frame);
             var pivot = flip ? new Vector2(src.Width - anim.Pivot.X, anim.Pivot.Y) : anim.Pivot;
-            var at = new Vector2(MathF.Round(center.X), MathF.Round(center.Y));
+            var at = new Vector2(Place(center.X), Place(center.Y)) + Off;
             var fx = flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             batch.Draw(tex, at, src, Multiply(tint, anim.Tint), angle, pivot, new Vector2(anim.Scale), fx, ImageOrientation.AsIs, 0f);
             if (white > 0f && anim.Whites?[frame] is { } w)
@@ -450,14 +471,25 @@ namespace SoulRelease.Presentation
 
         private static Color Multiply(Color a, Color b) =>
             new Color((byte)(a.R * b.R / 255), (byte)(a.G * b.G / 255), (byte)(a.B * b.B / 255), a.A);
+
+        /// <summary>Draws part of a texture 1:1 in the world (big painted terrain: only the part on screen).</summary>
+        public void DrawPiece(Texture tex, in RectangleF part, float x, float y, Color color, bool flip = false)
+        {
+            batch.Draw(tex, new RectangleF(Place(x) + Off.X, Place(y) + Off.Y, part.Width, part.Height), part, color, 0f, Vector2.Zero,
+                flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        }
+
+        /// <summary>Is any of this world rectangle on screen?</summary>
+        public bool Sees(float x, float y, float w, float h) => x < view.X + Width && x + w > view.X && y < view.Y + Height && y + h > view.Y;
+
         public void DrawStretched(Texture tex, float x, float y, float w, float h, Color color)
         {
-            batch.Draw(tex, new RectangleF(MathF.Round(x), MathF.Round(y), MathF.Round(w), MathF.Round(h)), color);
+            batch.Draw(tex, new RectangleF(Place(x) + Off.X, Place(y) + Off.Y, MathF.Round(w), MathF.Round(h)), color);
         }
 
         public void FillRect(float x, float y, float w, float h, Color color)
         {
-            batch.Draw(white, new RectangleF(MathF.Round(x), MathF.Round(y), MathF.Round(w), MathF.Round(h)), color);
+            batch.Draw(white, new RectangleF(Place(x) + Off.X, Place(y) + Off.Y, MathF.Round(w), MathF.Round(h)), color);
         }
 
         public void FillRect(in Aabb r, Color color) => FillRect(r.X, r.Y, r.W, r.H, color);

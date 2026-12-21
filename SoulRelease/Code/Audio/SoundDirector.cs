@@ -39,29 +39,40 @@ namespace SoulRelease.Audio
             GameEvents.EnemyDied += e => Enemy(e, s => s.Death);
             GameEvents.EnemyAttackStarted += e => Enemy(e, s => s.Attack);
             GameEvents.EnemySpotted += e => Enemy(e, s => s.Spot);
-            GameEvents.ProjectileFired += at => sound.Play("bolt_fire", at.X);
-            GameEvents.ProjectileLanded += at => sound.Play("bolt_hit", at.X);
+            GameEvents.ProjectileFired += at => At("bolt_fire", at.X);
+            GameEvents.ProjectileLanded += at => At("bolt_hit", at.X);
         }
 
-        private void Hero(string name) => sound.Play(name, player.Body.Feet.X);
+        /// <summary>Middle of the screen in the world: sounds left of it play on the left, far ones are fainter.</summary>
+        public float Ear { get; set; } = Presentation.PixelRenderer.Width / 2f;
+
+        private void At(string name, float x, float pitch = 1f)
+        {
+            const float half = Presentation.PixelRenderer.Width / 2f;
+            float off = x - Ear, beyond = MathF.Max(0f, MathF.Abs(off) - half);
+            float volume = 1f - beyond / 420f;
+            if (volume > 0.05f) sound.Play(name, half + off, pitch, MathF.Min(1f, volume));
+        }
+
+        private void Hero(string name) => At(name, player.Body.Feet.X);
 
         private void Enemy(object who, Func<EnemySoundData, string> pick)
         {
-            if (who is EnemyActor e && sound.Data.Enemies.TryGetValue(e.Data.Id, out var s)) sound.Play(pick(s), e.Body.Feet.X, s.Pitch);
+            if (who is EnemyActor e && sound.Data.Enemies.TryGetValue(e.Data.Id, out var s)) At(pick(s), e.Body.Feet.X, s.Pitch);
         }
 
         private void OnHit(HitInfo hit)
         {
             if (hit.Target is not EnemyActor e) return; // the hero being hit has its own event
             // the killing blow gets its own heavier sound; heavy blows (damage 2+) the deeper one
-            sound.Play(!e.Alive && sound.Data.Sounds.ContainsKey("hit_kill") ? "hit_kill" : hit.Damage >= 2 ? "hit_heavy" : "hit", hit.Point.X);
+            At(!e.Alive && sound.Data.Sounds.ContainsKey("hit_kill") ? "hit_kill" : hit.Damage >= 2 ? "hit_heavy" : "hit", hit.Point.X);
             if (e.Alive) Enemy(e, s => s.Hurt);
         }
 
         public void Update(float dt, IReadOnlyList<EnemyActor> enemies)
         {
             foreach (var e in enemies)
-                if ((e.Crumbling || e.Dissolved > 0f) && vanished.Add(e) && sound.Data.Enemies.TryGetValue(e.Data.Id, out var s)) sound.Play(s.Vanish, e.Body.Feet.X); // at its own speed, to last as long as the dust
+                if ((e.Crumbling || e.Dissolved > 0f) && vanished.Add(e) && sound.Data.Enemies.TryGetValue(e.Data.Id, out var s)) At(s.Vanish, e.Body.Feet.X); // at its own speed, to last as long as the dust
 
             // Footsteps: one per stride while really running on the ground
             float speed = MathF.Abs(player.Body.Velocity.X);
@@ -80,7 +91,7 @@ namespace SoulRelease.Audio
             {
                 if (soul.Current != soulWas)
                 {
-                    if (soul.Current == SoulOrb.State.Out) sound.Play("soul_release", soul.Position.X);
+                    if (soul.Current == SoulOrb.State.Out) At("soul_release", soul.Position.X);
                     if (soul.Current == SoulOrb.State.Held) Hero("soul_return");
                     soulWas = soul.Current;
                 }

@@ -2,6 +2,8 @@
 // "theme" picks the placeholder look, "background"/"tiles" (optional, under Content/) swap in real art.
 {
   "maps": [
+    { "id": "abbey", "name": "The Fallen Abbey", "subtitle": "Three screens of ruins, and tunnels below",
+      "level": "levels/abbey.txt", "theme": "graveyard", "world": "levels/abbey_art.json" },
     { "id": "graveyard", "name": "Cathedral Graveyard", "subtitle": "Moonlight over the ruined cathedral",
       "level": "levels/arena.txt", "theme": "graveyard" },
     { "id": "crypt", "name": "The Sunken Crypt", "subtitle": "Below the graveyard, where the bones climb",

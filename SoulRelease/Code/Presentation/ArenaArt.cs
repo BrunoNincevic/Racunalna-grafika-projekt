@@ -16,6 +16,7 @@ namespace SoulRelease.Presentation
     {
         private readonly Texture background;          // one flat picture (maps.json "background"), or...
         private readonly ParallaxBackground parallax; // ...layers at different distances
+        private readonly WorldArt world;              // a big scrolling map paints everything itself
         private readonly Texture stone;
         private readonly Texture stoneTop;
         private readonly Texture ledge;
@@ -25,8 +26,14 @@ namespace SoulRelease.Presentation
 
         public ArenaArt(GraphicsDevice device, MapData data = null, SpriteLibrary library = null)
         {
+            FogColor = data?.Theme == "crypt" ? new Vector3(0.30f, 0.40f, 0.34f) : new Vector3(0.42f, 0.46f, 0.60f);
+            if (data?.World != null)
+            {
+                world = new WorldArt(device, GameData.Load<WorldArtData>(data.World), WorldArtData.LoadMap(data));
+                FogColor = world.FogColor;
+                return;
+            }
             paintCrypt = data?.Theme == "crypt";
-            FogColor = paintCrypt ? new Vector3(0.30f, 0.40f, 0.34f) : new Vector3(0.42f, 0.46f, 0.60f);
             background = Png(library, data?.Background);
             if (background == null) parallax = LayersFromFiles(library, data) ?? new ParallaxBackground(device, data?.Theme);
             stone = Png(library, data?.SolidTile) ?? Make(device, 16, 16, (x, y) => PaintStone(x, y, false));
@@ -51,16 +58,20 @@ namespace SoulRelease.Presentation
         }
 
         /// <summary>Adds the map's own lights (moon, windows, candles) where they are drawn this frame.</summary>
-        public void CollectLights(System.Collections.Generic.List<SceneLight> into) => parallax?.CollectLights(into);
+        public void CollectLights(PixelRenderer r) { parallax?.CollectLights(r.SceneLights); world?.CollectLights(r); }
 
         /// <summary>Slides the background layers as the hero moves.</summary>
-        public void Update(Vector2 focus, float dt) => parallax?.Update(focus, dt);
+        public void Update(Vector2 focus, float dt) { parallax?.Update(focus, dt); world?.Update(dt); }
+
+        /// <summary>Which part of the map the menu shows (top left corner, world pixels).</summary>
+        public Vector2 MenuView => world?.MenuView ?? Vector2.Zero;
 
         /// <summary>Dark weeds and rubble in front of everything, only over the floor strip.</summary>
-        public void DrawFront(PixelRenderer r) => parallax?.Draw(r, front: true);
+        public void DrawFront(PixelRenderer r) { parallax?.Draw(r, front: true); }
 
         public void Draw(PixelRenderer r, TileMap map)
         {
+            if (world != null) { world.Draw(r); return; }
             // A half-size background (e.g. 320x180) is drawn at double size, pixels kept square
             if (parallax != null) parallax.Draw(r, front: false);
             else if (background.Width * 2 <= PixelRenderer.Width) r.DrawStretched(background, 0, 0, PixelRenderer.Width, PixelRenderer.Height, Color.White);
@@ -156,6 +167,7 @@ namespace SoulRelease.Presentation
             foreach (var tex in owned) tex.Dispose();
             owned.Clear();
             parallax?.Dispose();
+            world?.Dispose();
         }
     }
 }

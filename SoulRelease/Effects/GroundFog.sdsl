@@ -5,6 +5,7 @@ shader GroundFog
     stage float FogAmount;   // 0 = none, 1 = hides what is behind it
     stage float3 FogColor;
     stage float FogTime;     // seconds, moves the clouds
+    stage float2 FogView;    // where the camera is, so the clouds stay in the world as it moves
     stage float FogFloor;    // height of the floor, in canvas pixels from the top
     stage float FogHeight;   // how far up it reaches, in canvas pixels
 
@@ -27,6 +28,7 @@ shader GroundFog
         float up = FogFloor - at.y;
         float band = up > 0.0 ? saturate(1.0 - up / FogHeight) : saturate(1.0 + up / 16.0);
         band *= band;
+        at += FogView;
         // two layers of clouds that drift against each other, so the pattern keeps changing
         float n = FogNoise(at * float2(0.011, 0.030) + float2(FogTime * 0.16, 0.0)) * 0.6
                 + FogNoise(at * float2(0.027, 0.065) + float2(-FogTime * 0.11, FogTime * 0.07)) * 0.4;

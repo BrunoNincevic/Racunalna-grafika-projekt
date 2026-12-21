@@ -322,7 +322,7 @@ namespace SoulRelease.Enemies
                 int f = (int)MathF.Round(feet.Y / TileMap.TileSize);
                 if (f >= 0 && f <= map.Height && byTile[x, Math.Min(f, map.Height)] is { } s) return s;
                 if (f >= 0 && f <= map.Height && halfWidth > 0f)
-                    foreach (float side in new[] { -halfWidth + 0.1f, halfWidth - 0.1f })
+                    foreach (float side in new[] { -halfWidth - 0.5f, halfWidth + 0.5f })
                         if (byTile[Math.Clamp((int)((feet.X + side) / TileMap.TileSize), 0, map.Width - 1), f] is { } held) return held;
             }
             return LandingBelow(x, (int)((feet.Y + 2f) / TileMap.TileSize));

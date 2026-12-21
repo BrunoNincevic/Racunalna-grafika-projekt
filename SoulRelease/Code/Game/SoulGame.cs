@@ -195,7 +195,7 @@ namespace SoulRelease.Game
             runMap = mapData.Id;
             bestBefore = bestRuns.For(runMap);
             runTime = 0f;
-            map = TileMap.Load(GameData.PathOf(mapData.Level));
+            map = WorldArtData.LoadMap(mapData);
             arenaArt = ArtFor(mapData);
 
             // --skin <name> tries another look without editing player.json
@@ -212,6 +212,9 @@ namespace SoulRelease.Game
                     rigs[playerData.Rig] = rig = new Rig(GameData.Load<RigFile>($"data/rigs/{playerData.Rig}.json"), GraphicsDevice);
                 player.Rig = new RigPlayer(rig);
             }
+
+            if (player.Soul != null) player.Soul.Room = new Vector2(map.PixelWidth, map.PixelHeight);
+            camera.Start(map, player);
 
             enemies.Clear();
             enemyFile = GameData.Load<EnemyDataFile>("data/enemies.json");
@@ -366,7 +369,7 @@ namespace SoulRelease.Game
             padTest?.Step((float)gameTime.Elapsed.TotalSeconds);
             input.Update();
             sound.Update((float)gameTime.Elapsed.TotalSeconds, quiet: paused || offer != null);
-            autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
+            autoPlay?.Apply(input, Recording ? recordFrame / 60f : (float)gameTime.Total.TotalSeconds);
             moveTest?.Apply(input, FrameDelta((float)gameTime.Elapsed.TotalSeconds));
 
             if (input.FullscreenTogglePressed) fullscreen.Toggle();
@@ -399,6 +402,8 @@ namespace SoulRelease.Game
             if (args.Contains("--god")) player.Heal(99); // testing only
 
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
+            camera.Update(player, dt);
+            soundDirector.Ear = camera.View.X + PixelRenderer.Width / 2f;
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
             glowFx.Update(player, dt);
@@ -412,7 +417,7 @@ namespace SoulRelease.Game
             RunDust(dt);
             particles.Update(dt);
 
-            if (player.Alive && moveTest == null)
+            if (player.Alive && moveTest == null && !args.Contains("--tour"))
             {
                 foreach (var s in waves.Update(dt, enemies.Count(e => e.Alive), player.Body.Feet))
                 {
@@ -431,6 +436,9 @@ namespace SoulRelease.Game
             renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
             if (args.Contains("--rig-shot") && player.Rig != null) { DrawRigShot(); return; }
             if (args.Contains("--rig-video") && player.Rig != null) { DrawRigVideo(); return; }
+            renderer.View = inMenu ? ArtFor(maps.Maps[mapIndex]).MenuView : camera.View;
+            if (MapShotView() is { } spot) renderer.View = spot;
+            renderer.FogFloor = inMenu ? 336f : map.FogFloor;
             lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, inMenu ? ArtFor(maps.Maps[mapIndex]) : arenaArt);
             if (inMenu)
             {
@@ -461,16 +469,17 @@ namespace SoulRelease.Game
             renderer.BeginGlow(); // eyes and sparks: they shine by themselves in the dark
             glowFx.Draw(renderer, enemies, lighting);
             worldFx.DrawGlow(renderer);
-            renderer.BeginHud(); // from here on nothing is darkened by the soul's light
             if (debugDraw) DrawDebug();
-            DrawHud(gameTime);
+            renderer.BeginHud(); // from here on nothing is darkened by the soul's light
+            if (mapShot < 0) { DrawFarEnemies(); DrawHud(gameTime); }
             DrawPause();
             DrawStepName();
             renderer.EndCanvas();
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
-            autoPlay?.AfterPresent((float)gameTime.Total.TotalSeconds);
+            autoPlay?.AfterPresent(Recording ? recordFrame / 60f : (float)gameTime.Total.TotalSeconds);
             RecordAfterPresent();
+            SaveMapShot();
             moveTest?.AfterDraw();
             BoonTest((float)gameTime.Elapsed.TotalSeconds);
 
@@ -497,6 +506,29 @@ namespace SoulRelease.Game
             float x = (PixelRenderer.Width - w) / 2;
             renderer.FillRect(0, 338, PixelRenderer.Width, 22, new Color(8, 7, 12, 255)); // over the line of keys
             renderer.Text(name, x, 344, new Color(236, 214, 160), 2);
+        }
+
+        private readonly GameCamera camera = new();
+
+        /// <summary>The last few enemies of a wave, when none is on screen: a small red mark at the edge of the screen shows the way.</summary>
+        private void DrawFarEnemies()
+        {
+            if (offer != null || paused || waves.RemainingToSpawn > 0 || !player.Alive) return;
+            var alive = enemies.Where(e => e.Alive).ToList();
+            if (alive.Count is 0 or > 3) return;
+            foreach (var e in alive)
+            {
+                var box = e.Hurtbox;
+                if (renderer.Sees(box.X, box.Y, box.W, box.H)) continue;
+                var to = box.Center - camera.View;
+                float x = Math.Clamp(to.X, 14f, PixelRenderer.Width - 14f), y = Math.Clamp(to.Y, 46f, PixelRenderer.Height - 22f);
+                float pulse = 0.65f + 0.35f * MathF.Sin(GameClock.Time * 5f);
+                var c = new Color((byte)(200 * pulse), (byte)(50 * pulse), (byte)(46 * pulse), (byte)255);
+                float dx = to.X - x, dy = to.Y - y;
+                for (int i = 0; i < 5; i++) // a small arrowhead pointing off screen
+                    if (MathF.Abs(dx) >= MathF.Abs(dy)) renderer.FillRect(x + MathF.Sign(dx) * i, y - (4 - i), 1, (4 - i) * 2 + 1, c);
+                    else renderer.FillRect(x - (4 - i), y + MathF.Sign(dy) * i, (4 - i) * 2 + 1, 1, c);
+            }
         }
 
         private SoulLighting lighting;
@@ -548,6 +580,25 @@ namespace SoulRelease.Game
             lastShotTime = time;
         }
 
+        private int mapShot = -1;
+
+        /// <summary>--map-shot: photographs the whole map, screen by screen, into map_[column]_[row].png, then quits.</summary>
+        private Vector2? MapShotView()
+        {
+            if (inMenu || !args.Contains("--map-shot")) return null;
+            mapShot++;
+            int columns = (int)MathF.Ceiling(map.PixelWidth / PixelRenderer.Width);
+            return new Vector2(mapShot % columns * PixelRenderer.Width, mapShot / columns * PixelRenderer.Height);
+        }
+
+        private void SaveMapShot()
+        {
+            if (mapShot < 0) return;
+            int columns = (int)MathF.Ceiling(map.PixelWidth / PixelRenderer.Width), rows = (int)MathF.Ceiling(map.PixelHeight / PixelRenderer.Height);
+            renderer.SaveTexture(GraphicsDevice.Presenter.BackBuffer, System.IO.Path.Combine(AppContext.BaseDirectory, $"map_{mapShot % columns}_{mapShot / columns}.png"));
+            if (mapShot == columns * rows - 1) Exit();
+        }
+
         private float boonTest;
         private int boonPage;
 
@@ -583,7 +634,7 @@ namespace SoulRelease.Game
 
         private TileMap LayoutFor(MapData data)
         {
-            if (!layouts.TryGetValue(data.Id, out var m)) layouts[data.Id] = m = TileMap.Load(GameData.PathOf(data.Level));
+            if (!layouts.TryGetValue(data.Id, out var m)) layouts[data.Id] = m = WorldArtData.LoadMap(data);
             return m;
         }
 
@@ -814,7 +865,7 @@ namespace SoulRelease.Game
             // the view sways slowly, which shows off the depth of the background
             ArtFor(data).Update(new Vector2(PixelRenderer.Width * (0.5f + 0.5f * MathF.Sin(menuTime * 0.4f)), PixelRenderer.Height * 0.7f), 1f / 60f);
             ArtFor(data).Draw(renderer, LayoutFor(data)); // the chosen map is the backdrop
-            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 150));
+            renderer.FillRect(renderer.View.X, renderer.View.Y, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 150));
             renderer.BeginHud(); // the title and the list sit above the map's light and bloom
 
             Centered("SOUL RELEASE", 36, MenuGold, 6);
@@ -921,7 +972,7 @@ namespace SoulRelease.Game
             string big = null, small = null;
             switch (waves.Current)
             {
-                case WaveDirector.Phase.Banner:
+                case WaveDirector.Phase.Banner when !args.Contains("--tour"):
                     big = $"WAVE {waves.Wave}";
                     small = waves.IsBossWave ? "THE HUSK ELDER AWAKENS" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
                     break;
@@ -1034,7 +1085,7 @@ namespace SoulRelease.Game
 
             renderer.Text($"{player.Current} {player.Animator.Current?.Name} F{player.Animator.Frame}  " +
                           $"V {player.Body.Velocity.X:0} {player.Body.Velocity.Y:0}  {(player.Body.Grounded ? "GROUND" : "AIR")}",
-                22, 12, bodyColor);
+                camera.View.X + 22, camera.View.Y + 30, bodyColor);
         }
 
         protected override void Destroy()
@@ -1467,6 +1518,7 @@ namespace SoulRelease.Game
             public void Apply(GameInput input, float t)
             {
                 frame++;
+                if (game.args.Contains("--tour")) { Tour(input); return; }
                 var p = game.player;
                 float move = 0f; bool jp = false, jh = false, light = false, heavy = false, dash = false;
                 bool god = game.args.Contains("--god");
@@ -1488,6 +1540,33 @@ namespace SoulRelease.Game
                 bool soulKey = p.Soul != null && p.Soul.Ready && t < 15f &&
                                game.enemies.Count(e => e.CanBeHit && Vector2.Distance(e.Body.Feet, p.Body.Feet) < 120f) >= 2;
                 input.Override(move, jp, jh, false, light, heavy, dash, soulKey);
+            }
+
+            // --tour: walks the hero over the big map from place to place (tiles: column, row of the floor), to watch the camera
+            private static readonly (float X, float Row)[] Stops =
+            {
+                (17, 30), (24, 30), (28, 32), (36, 30), (32, 26), (36, 22), (43, 22), (46, 18), (50, 17), (60, 17), (62.5f, 24), (71.5f, 21), (76, 21), (79, 17), (82.7f, 19),
+                (87, 23), (93, 23), (98, 27), (103, 27), (106.5f, 23), (110, 22), (115, 18), (110, 22), (106.5f, 23), (101, 27), (96, 31), (92, 37), (94.5f, 44), (96.9f, 40), (91, 37), (86.5f, 35), (91, 37), (94.5f, 44), (76, 44), (66, 41), (62, 37), (58, 33), (62, 37), (62, 44), (40, 42), (26, 41), (30.5f, 37), (30, 32), (16, 30),
+            };
+            private int stop, still;
+            private readonly System.Text.StringBuilder tour = new();
+            private void Tour(GameInput input)
+            {
+                var p = game.player;
+                if (stop >= Stops.Length) { input.Override(0f, false, false, false, false, false, false, false); return; }
+                var (tx, row) = Stops[stop];
+                float dx = tx * 16f - p.Body.Feet.X, dy = row * 16f - p.Body.Feet.Y;
+                if (MathF.Abs(dx) < 9f && MathF.Abs(dy) < 3f && p.Body.Grounded)
+                {
+                    tour.AppendLine($"{frame / 60f:0.0}s stop {stop} ({tx}, {row})"); stop++; still = 0;
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "tour.txt"), tour.ToString());
+                    return;
+                }
+                still++;
+                float move = MathF.Abs(dx) > 5f ? MathF.Sign(dx) : 0f;
+                bool climb = dy < -6f, jump = p.Body.Grounded && still % 3 == 1 && (climb && MathF.Abs(dx) < 112f || p.Body.WallContact != 0);
+                bool drop = dy > 20f && MathF.Abs(dx) < 12f && p.Body.Grounded && still % 20 == 0;
+                input.Override(move, jump || drop, !drop, drop, false, false, false, false);
             }
 
             private float soundPeak;
@@ -1522,7 +1601,7 @@ namespace SoulRelease.Game
                     deathShot = true;
                 }
                 bool god = game.args.Contains("--god");
-                if ((deathShot && nextShot >= shots.Length) || (god && nextShot >= shots.Length) || t > 60f)
+                if (((deathShot || god) && nextShot >= shots.Length && !game.args.Contains("--tour")) || t > 60f && !game.Recording || stop >= Stops.Length)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "sound_report.txt"),
                         $"output: {game.sound.Output}\npeak {soundPeak:0.00}\nmissing: {string.Join(", ", game.sound.Missing)}\n" + string.Join("\n", game.sound.Played.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));

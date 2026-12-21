@@ -45,6 +45,8 @@ namespace SoulRelease.Player
         public State Current { get; private set; } = State.Held;
         public Vector2 Position { get; private set; }
         public float CooldownLeft { get; private set; }
+        /// <summary>Size of the map in pixels: it never flies out of it.</summary>
+        public Vector2 Room { get; set; } = new(PixelRenderer.Width, PixelRenderer.Height);
         public float LureLeft { get; private set; }
         public bool IsLuring => Current == State.Out && LureLeft > 0f;
         public bool Ready => Current == State.Held && CooldownLeft <= 0f;
@@ -86,7 +88,7 @@ namespace SoulRelease.Player
                     velocity *= MathF.Exp(-Data.Drag * dt);
                     velocity.Y += MathF.Sin(age * 3f) * 20f * dt; // gentle bob
                     Position += velocity * dt;
-                    Position = new Vector2(Math.Clamp(Position.X, 24f, PixelRenderer.Width - 24f), Math.Clamp(Position.Y, 24f, PixelRenderer.Height - 36f));
+                    Position = new Vector2(Math.Clamp(Position.X, 24f, Room.X - 24f), Math.Clamp(Position.Y, 24f, Room.Y - 36f));
                     if (LureLeft <= 0f) Current = State.Returning;
                     break;
 

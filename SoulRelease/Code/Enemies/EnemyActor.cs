@@ -333,7 +333,7 @@ namespace SoulRelease.Enemies
                 if (past && navMove.Kind != NavGraph.Move.DropThrough)
                 {
                     moveX = MathF.Sign(navMove.LandX - x);
-                    if (navMove.Kind == NavGraph.Move.Jump && jumpCooldown <= 0f && MathF.Abs(x - (navMove.FromMin + navMove.FromMax) / 2f) < 40f)
+                    if (navMove.Kind == NavGraph.Move.Jump && jumpCooldown <= 0f && (MathF.Abs(x - (navMove.FromMin + navMove.FromMax) / 2f) < 40f || Body.WallContact == MathF.Sign(navMove.LandX - x))) // or it ran into the step itself
                     {
                         Body.Velocity.Y = -Data.JumpVelocity;
                         jumpCooldown = 0.5f;

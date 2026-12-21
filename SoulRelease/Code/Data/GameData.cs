@@ -218,6 +218,8 @@ namespace SoulRelease.Data
         public string LedgeTile { get; set; }
         /// <summary>... or real art for a layered background, far to near (see ParallaxBackground).</summary>
         public List<MapLayerData> Layers { get; set; }
+        /// <summary>A big scrolling map: its painted terrain, props and backdrops (see WorldArt), e.g. levels/abbey_art.json.</summary>
+        public string World { get; set; }
     }
 
     public sealed class MapLayerData

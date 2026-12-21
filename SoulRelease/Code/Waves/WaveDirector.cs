@@ -211,6 +211,7 @@ namespace SoulRelease.Waves
                     if (map.Get(x, y) == TileKind.OneWay && map.Get(x, y - 1) == TileKind.Empty && map.Get(x - 1, y) == TileKind.OneWay && map.Get(x + 1, y) == TileKind.OneWay)
                         tops.Add(new Vector2(x * TileMap.TileSize + 8, y * TileMap.TileSize));
                 var farTops = tops.Where(pt => Vector2.Distance(pt, playerFeet) > 120f).ToList();
+                if (Close(farTops, playerFeet) is { } top) return top;
                 if (farTops.Count > 0) return farTops[rng.Next(farTops.Count)];
                 if (tops.Count > 0) return tops[rng.Next(tops.Count)];
             }
@@ -222,7 +223,19 @@ namespace SoulRelease.Waves
             // Never spawn right on top of the player
             var far = points.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
             if (far.Count > 0) points = far;
-            return points[rng.Next(points.Count)];
+            return Close(points, playerFeet) ?? points[rng.Next(points.Count)];
+        }
+
+        /// <summary>
+        /// On a map bigger than the screen: one of the few nearest places the hero can't see, so a wave comes to him
+        /// instead of waiting at the other end. null on a one-screen map.
+        /// </summary>
+        private Vector2? Close(List<Vector2> points, Vector2 hero)
+        {
+            if (map.Width <= 44) return null;
+            var hidden = points.Where(p => MathF.Abs(p.X - hero.X) > 330f || MathF.Abs(p.Y - hero.Y) > 230f)
+                .OrderBy(p => MathF.Abs(p.X - hero.X) + 1.6f * MathF.Abs(p.Y - hero.Y)).Take(4).ToList();
+            return hidden.Count == 0 ? null : hidden[rng.Next(hidden.Count)];
         }
     }
 }

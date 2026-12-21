@@ -42,13 +42,15 @@ namespace SoulRelease.Game
                 float leap = data.LeapSpeed > 0f ? data.LeapSpeed : data.MoveSpeed * 1.7f, half = data.Body.W / 2f;
                 var nav = enemyContext.NavFor(chases && data.CanJump ? data.JumpVelocity : 0f, data.Gravity, leap, data.Body.H, data.Body.W);
                 int cases = 0, ways = 0, late = 0, shaky = 0;
+                bool big = map.Width > 60; // a big map: one start per platform, or it takes hours
                 foreach (var from in nav.Segments)
-                foreach (float x in new[] { from.Left - half + 3f, from.Left + 4f, (from.Left + from.Right) / 2f, from.Right - 4f, from.Right + half - 3f })
+                foreach (float x in big ? new[] { (from.Left + from.Right) / 2f } : new[] { from.Left - half + 3f, from.Left + 4f, (from.Left + from.Right) / 2f, from.Right - 4f, from.Right + half - 3f })
                 {
                     if (InStone(new Vector2(x, from.FeetY), data.Body.W, data.Body.H)) continue;
                     foreach (var to in nav.Segments)
                     {
                         if (to == from) continue;
+                        if (big && (!chases || MathF.Abs(to.Left - from.Left) > 420f || nav.NextMove(from, to) == null)) continue;
                         player.Body.Feet = new Vector2((to.Left + to.Right) / 2f, to.FeetY);
                         bool way = chases && nav.NextMove(from, to) != null;
                         var e = new EnemyActor(data, sprites, new Vector2(x, from.FeetY));
@@ -72,10 +74,10 @@ namespace SoulRelease.Game
                         if (missed || shakes) text.AppendLine($"  {data.Id} from row {from.Floor} x {x:0} to hero row {to.Floor} x {player.Body.Feet.X:0}: {(missed ? "NEVER ARRIVED" : way ? "arrived" : "no way")}, now {e.Body.Feet.X:0},{e.Body.Feet.Y:0}, turns {turns}, quick {quick}, {e.NavDebug}");
                     }
                 }
-                if (chases && data.CanJump) SpreadTest(text, data, sprites, nav);
+                if (chases && data.CanJump && !big) SpreadTest(text, data, sprites, nav);
                 text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}");
             }
-            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_test_{(args.Contains("crypt") ? "crypt" : "graveyard")}.txt"), text.ToString());
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_test_{runMap}.txt"), text.ToString());
         }
 
         /// <summary>
