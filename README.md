@@ -14,7 +14,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 
 ## Maps
 
-The game opens on a menu: W/S picks a line (fight, map, music, sound effects, quit), A/D changes the map or the volume, Enter/Space/J confirms; Esc in a fight returns to it. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
+The game opens on a menu: W/S picks a line (fight, map, music, sound effects, screen shake, quit), A/D changes the map, the volume or the screen shake (also in the pause screen), Enter/Space/J confirms; Esc in a fight returns to it. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
 
 ## Controls
 

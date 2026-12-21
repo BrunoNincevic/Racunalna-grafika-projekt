@@ -72,8 +72,18 @@ namespace SoulRelease.Game
                 Check("menu: confirm on MAP does nothing", game.mapIndex == 0 && game.inMenu);
                 Stick(0, 1); yield return 0.4f;
                 Check("menu: stick up moves once, not every frame", game.menuChoice == 0);
-                Shot("pad_menu.png");
                 Stick(0, 0); yield return Tap;
+                // up from FIGHT wraps round to QUIT, once more is SCREEN SHAKE
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
+                bool shakeWas = game.ShakeOn;
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
+                Check("menu: confirm on SCREEN SHAKE changes nothing", game.menuChoice == 4 && game.ShakeOn == shakeWas && game.inMenu);
+                Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
+                Check("menu: left / right switches the screen shake", game.ShakeOn != shakeWas);
+                Shot("pad_menu.png");
+                Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
+                Check("menu: back on FIGHT, shake as it was", game.menuChoice == 0 && game.ShakeOn == shakeWas);
                 Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return 0.3f;
                 Check("menu: confirm starts the fight", !game.inMenu);
 
@@ -119,7 +129,14 @@ namespace SoulRelease.Game
                 Check("left / right changes the music volume", game.sound.User.Music == musicWas + down);
                 Shot("pad_pause.png");
                 game.sound.ChangeVolume(musicOne: true, -down);
-                for (int i = 0; i < 3; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
+                shakeWas = game.ShakeOn;
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
+                Check("pause: confirm on SCREEN SHAKE changes nothing and stays paused", game.paused && game.ShakeOn == shakeWas);
+                Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
+                Check("pause: left / right switches the screen shake", game.ShakeOn != shakeWas);
+                Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
+                for (int i = 0; i < 5; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
                 Set(GamePadButton.A, true); yield return Tap;
                 Check("confirm on RESUME resumes", !game.paused);
                 Check($"resuming does not also jump (state {p.Current}, vy {p.Body.Velocity.Y:0})", p.Body.Grounded || p.Current == PlayerController.State.Hurt); // an enemy may bump him

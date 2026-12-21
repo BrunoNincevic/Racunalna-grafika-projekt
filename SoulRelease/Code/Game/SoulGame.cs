@@ -593,6 +593,15 @@ namespace SoulRelease.Game
         }
 
         /// <summary>Pause screen (Options on the pad, P on the keyboard). True while it is open.</summary>
+        /// <summary>Screen shake on or off (A/D in the menus): saved in settings.json.</summary>
+        private void ToggleShake()
+        {
+            sound.User.ScreenShake = !ShakeOn;
+            ScreenShake.Enabled = ShakeOn;
+            sound.SaveUser();
+            sound.Play("ui_move");
+        }
+
         private bool UpdatePause()
         {
             if (!paused)
@@ -614,16 +623,8 @@ namespace SoulRelease.Game
                 sound.ChangeVolume(musicOne: pauseChoice == 3, input.MenuRightPressed ? 1 : -1);
                 sound.Play("ui_move");
             }
-            if (pauseChoice == 5 && (input.ConfirmPressed || input.MenuLeftPressed || input.MenuRightPressed))
-            {
-                // screen shake switch: saved in settings.json, stays open so the change is visible
-                sound.User.ScreenShake = !ShakeOn;
-                ScreenShake.Enabled = ShakeOn;
-                sound.SaveUser();
-                sound.Play("ui_move");
-                return true;
-            }
-            if (input.ConfirmPressed && !volumeLine)
+            if (pauseChoice == 5 && (input.MenuLeftPressed || input.MenuRightPressed)) ToggleShake();
+            if (input.ConfirmPressed && !volumeLine && pauseChoice != 5) // A/D change the switches, Enter doesn't
             {
                 sound.Play("ui_pick");
                 paused = false;
@@ -729,7 +730,7 @@ namespace SoulRelease.Game
             DrawRecord("THIS RUN", ThisRun.ToString(), 251);
             DrawRecordLine(276);
             var p = input.Pad;
-            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME   -   P RESUME", 318, MenuDim, 1);
+            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME OR SHAKE" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME OR SHAKE   -   P RESUME", 318, MenuDim, 1);
         }
 
         // ------------------------------------------------------------------ shared by the main menu and the pause screen
@@ -771,7 +772,7 @@ namespace SoulRelease.Game
         private void Centered(string text, float y, Color color, int size) =>
             renderer.Text(text, (PixelRenderer.Width - PixelRenderer.TextWidth(text, size)) / 2, y, color, size);
 
-        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "SOUND EFFECTS", "QUIT GAME" };
+        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "SOUND EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
         private int menuChoice;
 
         private void UpdateMenu(float dt)
@@ -789,6 +790,7 @@ namespace SoulRelease.Game
                 else sound.ChangeVolume(musicOne: menuChoice == 2, side);
                 sound.Play("ui_move");
             }
+            if (side != 0 && menuChoice == 4) ToggleShake();
             if (input.QuitPressed) { Exit(); return; }
             bool number = input.NumberPressed >= 1 && input.NumberPressed <= n; // 1, 2: straight into that map
             if (number) mapIndex = input.NumberPressed - 1;
@@ -798,7 +800,7 @@ namespace SoulRelease.Game
                 sound.Play("ui_pick");
                 StartRun();
             }
-            else if (input.ConfirmPressed && menuChoice == 4) { Exit(); return; }
+            else if (input.ConfirmPressed && menuChoice == 5) { Exit(); return; }
             // --menu-shot: flip through the maps for screenshots, then quit
             if (args.Contains("--menu-shot") && menuTime > 1.2f)
             {
@@ -817,7 +819,7 @@ namespace SoulRelease.Game
             renderer.BeginHud(); // the title and the list sit above the map's light and bloom
 
             Centered("SOUL RELEASE", 36, MenuGold, 6);
-            DrawMenuItems(new[] { MenuItems[0], menuChoice == 1 ? $"< {data.Name.ToUpperInvariant()} >" : data.Name.ToUpperInvariant(), Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), MenuItems[4] }, menuChoice, 92);
+            DrawMenuItems(new[] { MenuItems[0], menuChoice == 1 ? $"< {data.Name.ToUpperInvariant()} >" : data.Name.ToUpperInvariant(), Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), $"{MenuItems[4]}   {(ShakeOn ? "ON" : "OFF")}", MenuItems[5] }, menuChoice, 90, 21f);
             Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
 
             // the best run on the chosen map
@@ -827,7 +829,7 @@ namespace SoulRelease.Game
             Centered(bestRuns.For(data.Id)?.ToString() ?? "NONE YET", 263, MenuPale, 2);
 
             string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   LEFT/RIGHT CHANGE   -   {input.Pad.Label(input.Pad.Map.Confirm)} PICK"
-                : "W/S CHOOSE   -   A/D CHANGE MAP OR VOLUME   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
+                : "W/S CHOOSE   -   A/D CHANGE MAP, VOLUME OR SHAKE   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
             Centered(hint, PixelRenderer.Height - 30, MenuDim, 1);
             Centered("MUSIC: NORTH FANTASY MUSIC, TORONE, CONGUSBONGUS (CC BY 4.0, CC0)", PixelRenderer.Height - 16, new Color(105, 95, 88), 1);
         }
