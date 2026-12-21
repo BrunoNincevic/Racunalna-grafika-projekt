@@ -238,6 +238,7 @@ namespace SoulRelease.Game
             enemyContext.Player = player;
             enemyContext.Projectiles = projectiles;
             enemyContext.Soul = player.Soul;
+            enemyContext.Enemies = enemies;
             GameEvents.SoulReleased += () =>
             {
                 foreach (var e in enemies) e.Lure(player.Soul.Data);
@@ -366,7 +367,7 @@ namespace SoulRelease.Game
             input.Update();
             sound.Update((float)gameTime.Elapsed.TotalSeconds, quiet: paused || offer != null);
             autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
-            moveTest?.Apply(input, (float)gameTime.Elapsed.TotalSeconds);
+            moveTest?.Apply(input, FrameDelta((float)gameTime.Elapsed.TotalSeconds));
 
             if (input.FullscreenTogglePressed) fullscreen.Toggle();
             FullscreenTest((float)gameTime.Elapsed.TotalSeconds);
@@ -1073,6 +1074,7 @@ namespace SoulRelease.Game
             private readonly Dictionary<EnemyActor, float> reached = new();
             private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
             private float dashStartX, dashCutAt; private int dashFoeHp;
+            private bool ghoulTest; private int claws; // --ghoul-test
             private bool soulWasAway; private int awayMinHp = 99, awayGhoulHp = 99, awayAttacks, awayTouches, backAttacks;
 
             public MoveTest(SoulGame game)
@@ -1111,7 +1113,7 @@ namespace SoulRelease.Game
                     var ghoul = file.Enemies.First(e => e.Id == (ki >= 0 && ki + 1 < game.args.Length ? game.args[ki + 1] : "ghoul"));
                     ghoul.ContactDamage = 0; ghoul.SpawnTime = 0.05f;
                     foreach (float gx in new[] { 120f, 330f, 560f }) game.SpawnEnemy(ghoul, new Vector2(gx, 336));
-                    var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.MoveSpeed * 1.7f, ghoul.Body.H, ghoul.Body.W);
+                    var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.LeapSpeed > 0f ? ghoul.LeapSpeed : ghoul.MoveSpeed * 1.7f, ghoul.Body.H, ghoul.Body.W);
                     foreach (var s in nav.Segments) { trace.AppendLine($"seg {s.Id} floor {s.Floor} x {s.X0}-{s.X1} oneway {s.OneWay}"); foreach (var l in s.Links) trace.AppendLine($"   {l.Kind} -> seg {l.To.Id} from {l.FromMin:0}-{l.FromMax:0} land {l.LandX:0}"); }
                     trace.AppendLine($"hero seg {nav.SegmentAt(game.player.Body.Feet, false)?.Id} ghoul seg {nav.SegmentAt(new Vector2(120, 336), true)?.Id}");
                     return;
@@ -1149,6 +1151,16 @@ namespace SoulRelease.Game
                     }
                     return;
                 }
+                ghoulTest = game.args.Contains("--ghoul-test");
+                if (ghoulTest)
+                {
+                    // The hero stands still: first one Ghoul on the ground, then four that have to climb to him
+                    var g = file.Enemies.First(e => e.Id == "ghoul"); g.SpawnTime = 0.05f;
+                    game.SpawnEnemy(g, new Vector2(500, 336));
+                    GameEvents.EnemyAttackStarted += e => claws++;
+                    GameEvents.Hit += hit => { if (hit.Target is PlayerController) { landed[hit.AttackId] = landed.GetValueOrDefault(hit.AttackId) + 1; trace.AppendLine($"{time:0.00} hit by {hit.AttackId}, ghoul {MathF.Abs(((EnemyActor)hit.Attacker).Body.Feet.X - game.player.Body.Feet.X):0} px away"); } };
+                    return;
+                }
                 spamTest = game.args.Contains("--spam-test");
                 if (spamTest)
                 {
@@ -1168,6 +1180,23 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (ghoulTest)
+                {
+                    input.Override(0f, false, false, false, false, false, false, false, false);
+                    if (At(7f))
+                    {
+                        game.player.Body.Feet = new Vector2(320, 192); // the middle ledge
+                        var g = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.First(e => e.Id == "ghoul"); g.SpawnTime = 0.05f;
+                        foreach (float gx in new[] { 120f, 200f, 430f, 540f }) game.SpawnEnemy(g, new Vector2(gx, 336));
+                    }
+                    foreach (var e in game.enemies) if (t % 0.25f < dt) trace.AppendLine($"{t:0.00} g{game.enemies.IndexOf(e)} {e.Body.Feet.X:0},{e.Body.Feet.Y:0} {e.Current} {e.Animator.Current?.Name} {e.NavDebug}");
+                    if (t > 14f)
+                    {
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "ghoul_test.txt"), trace + $"claw attacks {claws}, hits: " + string.Join(", ", landed.Select(p => $"{p.Key} {p.Value}")));
+                        game.Exit();
+                    }
+                    return;
+                }
                 if (pushTest)
                 {
                     // Left corner, right corner, then the boss starts inside the left wall and has to get out

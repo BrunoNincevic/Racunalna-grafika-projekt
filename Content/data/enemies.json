@@ -1,5 +1,5 @@
 // Enemy types. Art ("sprites") and gameplay (body, stats, attack) are separate, so new sprites only touch "sprites".
-// Missing animations fall back to "idle" (Ghoul run, Wraith move and Brute walk are not drawn yet).
+// Missing animations fall back to "idle" (Wraith move and Brute walk are not drawn yet).
 // brain: "chaser" (runs at you, melee, pathfinds up/down platforms), "flier" (hovers, swoops), "caster" (keeps distance, shoots),
 // "crawler" (patrols, chases only while it sees you), "wallcrawler" (circles its ledge, ignores you), "dummy".
 // Attack hitboxes are relative to the feet as if facing right; activeFrames count animation frames from 0.
@@ -47,26 +47,44 @@
       "brain": "wallcrawler", "canJump": false, "spawnTime": 0.6
     },    {
       "id": "ghoul", "name": "Ghoul", "marker": "G",
-      "sprites": {
-        "folder": "ghoul", "facing": -1, "pivot": [31, 57],
-        "animations": {
-          "idle":   { "folder": "idle",   "fps": 9,  "loop": true },
-          "attack": { "folder": "attack", "fps": 14, "loop": false },
-          "hurt":   { "folder": "hurt",   "fps": 16, "loop": false },
-          "death":  { "folder": "death",  "fps": 12, "loop": false }
+      "look": "starved", // which of the looks below it wears: "starved" (new) or "classic" (the first Ghoul)
+      "looks": {
+        "starved": {
+          "folder": "ghoul_starved", "facing": -1, "pivot": [47, 81],
+          "animations": {
+            "idle":   { "folder": "idle",   "fps": 8,  "loop": true },
+            "walk":   { "folder": "walk",   "fps": 13, "loop": true },
+            "run":    { "folder": "run",    "fps": 15, "loop": true },
+            "jump":   { "folder": "jump",   "fps": 9,  "loop": false, "alignFeet": true },
+            "fall":   { "folder": "fall",   "fps": 8,  "loop": false, "alignFeet": true },
+            "land":   { "folder": "land",   "fps": 16, "loop": false },
+            "attack": { "folder": "attack", "fps": 11, "loop": false },
+            "hurt":   { "folder": "hurt",   "fps": 16, "loop": false },
+            "death":  { "folder": "death",  "fps": 12, "loop": false }
+          }
+        },
+        "classic": {
+          "folder": "ghoul", "facing": -1, "pivot": [31, 57],
+          "animations": {
+            "idle":   { "folder": "idle",   "fps": 9,  "loop": true },
+            "attack": { "folder": "attack", "fps": 14, "loop": false },
+            "hurt":   { "folder": "hurt",   "fps": 16, "loop": false },
+            "death":  { "folder": "death",  "fps": 12, "loop": false }
+          }
         }
       },
       "body": { "w": 20, "h": 40 },
       "maxHealth": 3, "moveSpeed": 95, "knockbackScale": 1.0,
     "contactDamage": 1, // touching it costs a heart (Hollow Knight style)
       "brain": "chaser",
-      "accel": 900, "jumpVelocity": 470, // ~100 px: climbs ledges up to 5 tiles higher
-      "attackRange": 30, "attackCooldown": 0.9,
+      "accel": 900, "leapSpeed": 200, "jumpVelocity": 470, // ~100 px: climbs ledges up to 5 tiles higher
+      "attackRange": 46, "attackCooldown": 1.1,
+      "standoff": 38, "stalkSpeed": 0.55, // keeps this far away while it can't strike yet, and closes in slowly
       "attack": {
-        "id": "ghoul_bite", "anim": "attack",
+        "id": "ghoul_claw", "anim": "attack",
         "activeFrames": [4, 6],
-        "hitbox": { "x": 2, "y": -38, "w": 24, "h": 28 },
-        "damage": 1, "knockback": 150, "hitstop": 0.06, "lunge": 70
+        "hitbox": { "x": 2, "y": -38, "w": 34, "h": 32 },
+        "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
       }
     },
     {

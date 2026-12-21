@@ -10,7 +10,8 @@ Flip horizontally in the engine for the other side.
   Sword is always drawn, held low in his hand (nothing on his back). Every frame is 96x80, body ~48px tall, feet pivot at x=43, y=76 in all animations EXCEPT attack_2_heavy, which is 104x80 with the pivot at x=51, y=76 (8px extra on the left for the drawn-back blade)
   (see ashen_duelist/meta.json). Set the sprite origin to that point so switching animations never jumps.
   Older hero versions are kept in _old_versions/.
-- ghoul/: idle, attack, hurt, death (run: Bruno's own)
+- ghoul_starved/: the Ghoul since 2026-12-21: idle, walk, run, jump, fall, land, attack, hurt, death (PixelLab, 96x96, feet at x=47, y=81)
+- ghoul/: the first Ghoul ("look": "classic" in enemies.json): idle, attack, hurt, death
 - wraith/: idle, attack, hurt, death (move: Bruno's own)
 - husk_brute/: idle, attack, hurt, death (walk: Bruno's own)
 - bone_caster/: idle, walk, cast, hurt, death

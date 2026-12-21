@@ -17,6 +17,8 @@ namespace SoulRelease.Enemies
         public PlayerController Player;
         public ProjectileSystem Projectiles;
         public SoulOrb Soul;
+        /// <summary>Everyone alive, so climbers can spread out instead of queueing at one spot (null in some tests).</summary>
+        public List<EnemyActor> Enemies;
 
         private readonly Dictionary<(float, float, float, float, float), NavGraph> navs = new();
         private TileMap navMap;
@@ -77,6 +79,10 @@ namespace SoulRelease.Enemies
         private float lureTimer;
         private NavGraph.Link navMove;   // the move we're making toward the target's platform
         private float repathTimer;
+        private int routeTaste = Random.Shared.Next(); // which climbing spots it fancies; new after every landing
+        private NavGraph.Segment goal; // the platform it believes its target is on
+        private float goalTimer;
+        private bool lunged;
         private bool wasGrounded = true;
         private float stuckBelowTimer; // how long the target has stayed out of reach above us
 
@@ -151,6 +157,7 @@ namespace SoulRelease.Enemies
             {
                 // Light enemies flinch; heavy ones only flinch from heavy blows (and keep swinging otherwise).
                 Current = State.Hurt;
+                attackCooldown = MathF.Max(attackCooldown, 0.35f); // a moment before it strikes back
                 Attack = null;
                 Animator.Play(sprites.Get("hurt"), restart: true);
             }
@@ -246,29 +253,30 @@ namespace SoulRelease.Enemies
                 Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
                 return m;
             }
-            if (landed) { navMove = null; repathTimer = 0f; if (sprites.Has("land")) { Animator.Play(sprites.Get("land"), restart: true); } }
+            if (landed) { navMove = null; repathTimer = 0f; routeTaste = Random.Shared.Next(); if (sprites.Has("land")) { Animator.Play(sprites.Get("land"), restart: true); } }
 
             bool sameLevel = MathF.Abs(dy) < 24f;
-            if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Data.Attack != null)
+            if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Data.Attack != null && InView(ctx.Map, target.Center))
             {
                 Facing = dx < 0 ? -1 : 1;
                 StartAttack();
-                Body.Velocity.X = Facing * Data.Attack.Lunge;
+                if (Data.Attack.LungeFrame < 0) Body.Velocity.X = Facing * Data.Attack.Lunge;
                 return 0f;
             }
 
             // Find the way: which platform are we on, which is the target on, what's the next move?
             var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
             var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
-            var theirs = nav.SegmentAt(target.Feet, false);
+            var theirs = Goal(nav.SegmentAt(target.Feet, false), dt);
             repathTimer -= dt;
             if (repathTimer <= 0f || navMove == null)
             {
-                navMove = nav.NextMove(mine, theirs, Body.Feet.X);
+                navMove = nav.NextMove(mine, theirs, Body.Feet.X, target.Feet.X, Data.MoveSpeed, (l, first) => RouteExtra(ctx, l, first));
                 repathTimer = 0.3f;
             }
 
             float moveX;
+            bool backing = false;
             // Target hanging above this platform where we can't get (e.g. a ledge too tight to stand on)?
             stuckBelowTimer = navMove == null && theirs == mine && dy < -40f ? stuckBelowTimer + dt : 0f;
             if (navMove == null && mine != null && (theirs != mine || stuckBelowTimer > 0.6f) && Body.Grounded)
@@ -286,7 +294,19 @@ namespace SoulRelease.Enemies
             else if (navMove == null || mine == null)
             {
                 // Same platform (or no known way): run straight at it
-                moveX = MathF.Abs(dx) > Data.AttackRange * 0.7f ? MathF.Sign(dx) : 0f;
+                float gap = MathF.Abs(dx);
+                moveX = gap > Data.AttackRange * 0.7f ? MathF.Sign(dx) : 0f;
+                if (Data.Standoff > 0f && sameLevel && mine != null && !target.IsSoul)
+                {
+                    // Close by: stalk instead of running into the hero, and step back while it isn't ready to strike
+                    if (attackCooldown > 0f && gap < Data.Standoff + 8f)
+                    {
+                        int away = dx < 0f ? 1 : -1;
+                        backing = gap < Data.Standoff - 6f && !EdgeAhead(ctx.Map, away, 6f) && !WallAhead(ctx.Map, away, 4f);
+                        moveX = backing ? away * Data.StalkSpeed : 0f;
+                    }
+                    else if (gap < Data.Standoff + 50f) moveX *= Data.StalkSpeed;
+                }
                 if (mine == null && Body.WallContact != 0 && moveX != 0f && Data.CanJump && jumpCooldown <= 0f)
                 {
                     Body.Velocity.Y = -Data.JumpVelocity; // unknown spot: hop over the obstacle
@@ -336,12 +356,40 @@ namespace SoulRelease.Enemies
                 }
             }
 
-            if (moveX != 0f) Facing = moveX < 0 ? -1 : 1;
+            if (moveX != 0f && !backing) Facing = moveX < 0 ? -1 : 1;
             else Facing = dx < 0 ? -1 : 1;
             if (Animator.Current?.Name == "land" && !Animator.Finished && moveX == 0f) return 0f;
-            Animator.Play(sprites.Get(moveX != 0f ? "run" : "idle"));
+            bool strolls = MathF.Abs(moveX) < 0.9f && sprites.Has("walk") || !sprites.Has("run");
+            Animator.Play(sprites.Get(moveX == 0f ? "idle" : strolls ? "walk" : "run"));
             return moveX;
         }
+
+        /// <summary>The platform the target is on, but only after it has been there a moment (a hop over a ledge changes nothing).</summary>
+        private NavGraph.Segment Goal(NavGraph.Segment now, float dt)
+        {
+            if (now == goal) { goalTimer = 0f; return goal; }
+            goalTimer += dt;
+            if (goal == null || goalTimer > 0.2f) { goal = now; goalTimer = 0f; repathTimer = 0f; }
+            return goal;
+        }
+
+        /// <summary>
+        /// Seconds this one adds to a move when it picks its way: everyone has a taste of their own, spots that
+        /// another enemy is heading for are less attractive, and the move it already chose stays chosen.
+        /// </summary>
+        private float RouteExtra(EnemyContext ctx, NavGraph.Link l, bool first)
+        {
+            uint h = (uint)(routeTaste ^ l.Id * 0x5bd1e995);
+            h ^= h >> 15; h *= 0x85ebca6b; h ^= h >> 13;
+            float extra = (h & 1023) / 1023f * 0.9f;
+            if (!first) return extra;
+            if (l == navMove) return extra - Math.Min(extra, 0.3f);
+            if (ctx.Enemies != null)
+                foreach (var e in ctx.Enemies)
+                    if (e != this && e.Alive && e.navMove is { } m && m.To.Floor == l.To.Floor && m.To.X0 == l.To.X0 && MathF.Abs(m.FromMin - l.FromMin) < 28f) extra += 0.6f;
+            return extra;
+        }
+
         /// <summary>Wraith: drift to a hover spot beside the player, then swoop straight through them.</summary>
         private void UpdateFlier(Target t, float dt)
         {
@@ -614,6 +662,7 @@ namespace SoulRelease.Enemies
             Attack = new AttackInstance(Data.Attack, this);
             GameEvents.RaiseEnemyAttackStarted(this);
             fired = false;
+            lunged = false;
             Animator.Play(sprites.Get(Data.Attack.Anim), restart: true);
         }
 
@@ -624,6 +673,12 @@ namespace SoulRelease.Enemies
             bool active = Attack.IsActiveOnFrame(Animator.Frame);
 
             if (Data.Brain == "flier" && active) Body.Velocity = swoopDir * a.Lunge;
+
+            if (a.LungeFrame >= 0 && !lunged && Animator.Frame >= a.LungeFrame && Body.Grounded)
+            {
+                lunged = true;
+                if (!EdgeAhead(ctx.Map, Facing, 12f)) Body.Velocity.X = Facing * a.Lunge; // never throws itself off a ledge
+            }
 
             if (!string.IsNullOrEmpty(a.Projectile))
             {

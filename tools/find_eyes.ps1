@@ -6,6 +6,7 @@
 #   pixel closest to where the eye was in the frame before (at most 6 pixels away); none (a blink) = stays put;
 # - eyes that are just dark sockets (Ghoul, Bone Caster): template matching. It cuts a small square around the eye
 #   from frame_000 and, in each next frame, looks for the spot near the last one where that square fits best.
+# - teal eyes (the starved Ghoul): simply the most blue-green pixel of the frame, wherever it is; none = no eye (null).
 #
 # Run:  powershell -ExecutionPolicy Bypass -File tools\find_eyes.ps1 [-Preview <folder>]
 # -Preview saves eyes_<sprite>_<anim>.png sheets with the found eyes marked in red, to check them by eye.
@@ -17,12 +18,20 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $sprites = Join-Path $root "Content\sprites"
 
-# sprite folder, animation folder, "painted" or "socket" (see above),
+# sprite folder, animation folder, "painted", "teal" or "socket" (see above),
 # eye x,y on frame_000 (pixels from the frame's top-left, as the art faces); two eyes = 4 numbers
 $marks = @(
     @("ghoul",         "idle",   "socket",  @(20, 20)),
     @("ghoul",         "attack", "socket",  @(20, 20)),
     @("ghoul",         "hurt",   "socket",  @(20, 20)),
+    @("ghoul_starved", "idle",   "teal",    @(37, 45)),
+    @("ghoul_starved", "walk",   "teal",    @(37, 45)),
+    @("ghoul_starved", "run",    "teal",    @(37, 45)),
+    @("ghoul_starved", "jump",   "teal",    @(37, 25)),
+    @("ghoul_starved", "fall",   "teal",    @(37, 30)),
+    @("ghoul_starved", "land",   "teal",    @(37, 50)),
+    @("ghoul_starved", "attack", "teal",    @(37, 45)),
+    @("ghoul_starved", "hurt",   "teal",    @(37, 45)),
     @("wraith",        "idle",   "socket",  @(30, 19, 32, 20)),  # painted, but in another colour while it swoops
     @("wraith",        "attack", "socket",  @(30, 19, 32, 20)),
     @("wraith",        "hurt",   "socket",  @(30, 19, 32, 20)),
@@ -82,6 +91,25 @@ public static class EyeTracker
         return a >= 128 && b >= 170 && g >= 160 && b - r >= 40;
     }
 
+    public static int[][] Teal(string[] files)
+    {
+        var result = new int[files.Length][];
+        for (int i = 0; i < files.Length; i++)
+        {
+            var bmp = new Bitmap(files[i]);
+            int w = bmp.Width;
+            var px = Pixels(bmp);
+            bmp.Dispose();
+            int best = 60;
+            for (int k = 0; k < px.Length; k++)
+            {
+                int p = px[k], score = Math.Min((p >> 8) & 255, p & 255) - ((p >> 16) & 255);
+                if (((p >> 24) & 255) >= 128 && score > best) { best = score; result[i] = new[] { k % w, k / w }; }
+            }
+        }
+        return result;
+    }
+
     /// <summary>
     /// Eye position (x, y) in every frame, following frame 0's mark. Painted eyes: the eye-coloured pixel closest
     /// to the last position, or the last position during a blink. Socket eyes: template matching.
@@ -137,7 +165,7 @@ $json = [ordered]@{}
 foreach ($m in $marks) {
     $folder, $anim, $kind, $eye = $m
     $files = @(Get-ChildItem (Join-Path $sprites "$folder\$anim") -Filter *.png | Sort-Object Name | ForEach-Object FullName)
-    $track = [EyeTracker]::Track($files, $eye[0], $eye[1], $kind -eq "painted")
+    $track = if ($kind -eq "teal") { [EyeTracker]::Teal($files) } else { [EyeTracker]::Track($files, $eye[0], $eye[1], $kind -eq "painted") }
     $frames = @()
     foreach ($p in $track) {
         if ($null -eq $p) { $frames += ,$null; continue }
@@ -163,6 +191,7 @@ foreach ($m in $marks) {
             $ox = ($i % $cols) * $w * $s; $oy = [math]::Floor($i / $cols) * $h * $s
             $img = [System.Drawing.Image]::FromFile($files[$i]); $g.DrawImage($img, $ox, $oy, $w * $s, $h * $s); $img.Dispose()
             $pts = $frames[$i]
+            if ($null -eq $pts) { continue }
             $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Yellow), 2
             for ($k = 0; $k + 1 -lt $pts.Count; $k += 2) {
                 $g.DrawRectangle($pen, $ox + $pts[$k] * $s - 2, $oy + $pts[$k + 1] * $s - 2, $s + 3, $s + 3)

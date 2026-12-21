@@ -181,6 +181,8 @@ namespace SoulRelease.Data
         public float Hitstop { get; set; } = 0.05f;
         /// <summary>Forward speed added when the swing starts.</summary>
         public float Lunge { get; set; }
+        /// <summary>Enemies: the animation frame the lunge comes on, after a wind-up you can see coming (-1 = at once).</summary>
+        public int LungeFrame { get; set; } = -1;
         /// <summary>How much run speed the player keeps while swinging (0 = rooted).</summary>
         public float MoveControl { get; set; } = 0.2f;
         public bool AllowedInAir { get; set; } = true;
@@ -307,7 +309,12 @@ namespace SoulRelease.Data
         public string Name { get; set; }
         /// <summary>Letter that places this enemy in a level file.</summary>
         public string Marker { get; set; }
-        public SpriteSetData Sprites { get; set; }
+        private SpriteSetData sprites;
+        /// <summary>The art. With "looks" in the file it is the one named by "look".</summary>
+        public SpriteSetData Sprites { get => Look != null && Looks != null && Looks.TryGetValue(Look, out var worn) ? worn : sprites; set => sprites = value; }
+        /// <summary>Several sets of art for the same enemy, by name; "look" picks one, so old art stays one word away.</summary>
+        public Dictionary<string, SpriteSetData> Looks { get; set; }
+        public string Look { get; set; }
         public RectData Body { get; set; }
         public RectData Hurtbox { get; set; }
         public int MaxHealth { get; set; } = 3;
@@ -338,6 +345,10 @@ namespace SoulRelease.Data
         /// <summary>Patrol speed as a fraction of moveSpeed.</summary>
         public float PatrolSpeed { get; set; } = 0.6f;
         public float AttackCooldown { get; set; } = 1.0f;
+        /// <summary>Chaser: distance it keeps from the hero while its attack isn't ready (0 = just runs into him).</summary>
+        public float Standoff { get; set; }
+        /// <summary>Chaser with a standoff: speed near the hero, as a fraction of moveSpeed.</summary>
+        public float StalkSpeed { get; set; } = 0.6f;
         /// <summary>Seconds the body stays after the death animation before fading out.</summary>
         public float CorpseTime { get; set; } = 1.2f;
         /// <summary>Seconds it takes to rise out of the ground when spawned (cannot act meanwhile).</summary>

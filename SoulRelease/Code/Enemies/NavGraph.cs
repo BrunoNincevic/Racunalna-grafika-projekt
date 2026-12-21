@@ -9,7 +9,9 @@ namespace SoulRelease.Enemies
     /// Platform pathfinding for walking enemies. The map is cut into "segments": runs of tiles you can
     /// stand on (a stone top or a one-way ledge with room above). Segments are linked by the moves a
     /// walker can make: walk off an edge, drop through a ledge, or jump up to a higher one. An enemy asks
-    /// for the next move toward the hero's segment and steers to it.
+    /// for the next move toward the hero's segment and steers to it. A ledge can be reached from many spots (straight
+    /// up through it, or leaping in from either side): each one is its own link, costs are in seconds, and every
+    /// enemy adds its own taste ("extra" in NextMove), so a group doesn't climb in single file.
     /// </summary>
     public sealed class NavGraph
     {
@@ -29,16 +31,19 @@ namespace SoulRelease.Enemies
 
         public sealed class Link
         {
+            public int Id;
             public Move Kind;
             public Segment To;
             /// <summary>Where to stand (pixel x range) before making the move.</summary>
             public float FromMin, FromMax;
             /// <summary>Where to aim for while in the air (pixel x).</summary>
             public float LandX;
+            /// <summary>Seconds the move takes, without the walk to it.</summary>
             public float Cost;
         }
 
         public readonly List<Segment> Segments = new();
+        private int linkCount;
         private readonly TileMap map;
         private readonly Segment[,] byTile; // [x, floor] -> segment standing there
 
@@ -139,7 +144,7 @@ namespace SoulRelease.Enemies
                     Kind = Move.WalkOff, To = to,
                     FromMin = edge - dir * 10f, FromMax = edge - dir * 10f,
                     LandX = land,
-                    Cost = (to.Floor - s.Floor) * 0.5f + 1f,
+                    Cost = FallTime(to.Floor - s.Floor),
                 });
             }
 
@@ -154,7 +159,11 @@ namespace SoulRelease.Enemies
                     // stand over the part of the ledge that is above the target
                     float min = Math.Max(s.Left, to.Left) + 6f, max = Math.Min(s.Right, to.Right) - 6f;
                     if (max - min < 12f) { float mid = (min + max) / 2f; min = mid - 6f; max = mid + 6f; }
-                    Add(s, new Link { Kind = Move.DropThrough, To = to, FromMin = min, FromMax = max, LandX = (min + max) / 2f, Cost = (to.Floor - s.Floor) * 0.5f + 1.5f });
+                    // cut in pieces, so it drops near where it is (or near the hero), not always at the middle
+                    int parts = Math.Max(1, (int)((max - min) / 24f));
+                    float w = (max - min) / parts;
+                    for (int i = 0; i < parts; i++)
+                        Add(s, new Link { Kind = Move.DropThrough, To = to, FromMin = min + i * w, FromMax = min + (i + 1) * w, LandX = min + (i + 0.5f) * w, Cost = FallTime(to.Floor - s.Floor) + 0.15f });
                 }
             }
 
@@ -163,13 +172,15 @@ namespace SoulRelease.Enemies
             {
                 int up = s.Floor - to.Floor;
                 if (up <= 0 || up > maxUp) continue;
-                float cost = up * 1.2f + 2f;
+                float cost = AirTime(up) + 0.1f;
                 float reach = Reach(up);
                 if (to.OneWay)
                 {
                     // ledges can be jumped through from below: take off under it, or leap to it from the side
                     float min = Math.Max(s.Left, to.Left - reach) + 6f, max = Math.Min(s.Right, to.Right + reach) - 6f;
                     if (min > max) continue;
+                    if (AddClimbs(s, to, min, max, reach, cost)) continue;
+                    // A tight spot: no usual climb fits.
                     // try take-off spots and landing spots, shortest leaps first, until one flies clean
                     var tries = new List<(float take, float land)>();
                     for (float land = to.Left + 10f; land <= to.Right - 10f; land += 8f)
@@ -199,25 +210,55 @@ namespace SoulRelease.Enemies
                                 if (MathF.Abs(land - take) < reach && !HitsStone(land, to.FeetY)) tries.Add((take, land));
                         }
                         tries.Sort((a, b) => MathF.Abs(a.take - a.land).CompareTo(MathF.Abs(b.take - b.land)));
+                        var used = new List<float>(); // up to three take-off spots, well apart
                         foreach (var (take, land) in tries)
                         {
-                            if (!ClearPath(s, to, take, land)) continue;
+                            if (used.Exists(u => MathF.Abs(u - take) < 18f) || !ClearPath(s, to, take, land)) continue;
+                            used.Add(take);
                             Add(s, new Link { Kind = Move.Jump, To = to, FromMin = side < 0 ? take - 6f : take, FromMax = side < 0 ? take : take + 6f, LandX = land, Cost = cost });
-                            break;
+                            if (used.Count == 3) break;
                         }
                     }
                 }
             }
         }
 
-        /// <summary>How far sideways (px) a jump can carry while landing 'up' tiles higher.</summary>
-        private float Reach(int up)
+        /// <summary>
+        /// Every sensible way up onto a one-way ledge: landing spots all along it, each reached straight from below
+        /// and with leaps from the left and from the right. Returns false if none of them flies clean.
+        /// </summary>
+        private bool AddClimbs(Segment s, Segment to, float min, float max, float reach, float cost)
+        {
+            bool any = false;
+            float first = to.Left + 10f, last = to.Right - 10f;
+            int spots = Math.Max(1, (int)((last - first) / 24f) + 1);
+            for (int i = 0; i < spots; i++)
+            {
+                float land = spots == 1 ? (first + last) / 2f : first + (last - first) * i / (spots - 1);
+                foreach (float off in new[] { 0f, -32f, 32f, -64f, 64f, -96f, 96f, -120f, 120f })
+                {
+                    float take = land + off;
+                    if (take < min || take > max || MathF.Abs(off) >= reach) continue;
+                    if (HitsStone(take, s.FeetY) || !ClearPath(s, to, take, land)) continue;
+                    Add(s, new Link { Kind = Move.Jump, To = to, FromMin = Math.Max(take - 6f, min), FromMax = Math.Min(take + 6f, max), LandX = land, Cost = cost });
+                    any = true;
+                }
+            }
+            return any;
+        }
+
+        private float FallTime(int down) => MathF.Sqrt(2f * MathF.Max(0, down) * TileMap.TileSize / gravity) + 0.1f;
+
+        /// <summary>Seconds from take-off to landing 'up' tiles higher.</summary>
+        private float AirTime(int up)
         {
             float apex = jumpV * jumpV / (2f * gravity);
             float drop = MathF.Max(0f, apex - up * TileMap.TileSize);
-            float air = jumpV / gravity + MathF.Sqrt(2f * drop / gravity);
-            return leapSpeed * air * 0.85f; // keep a margin
+            return jumpV / gravity + MathF.Sqrt(2f * drop / gravity);
         }
+
+        /// <summary>How far sideways (px) a jump can carry while landing 'up' tiles higher.</summary>
+        private float Reach(int up) => leapSpeed * AirTime(up) * 0.85f; // keep a margin
 
         /// <summary>No solid tile where the body passes between take-off and landing (head room included).</summary>
         private bool ClearPath(Segment s, Segment to, float fromX, float landX)
@@ -264,8 +305,9 @@ namespace SoulRelease.Enemies
             return true;
         }
 
-        private static void Add(Segment s, Link l)
+        private void Add(Segment s, Link l)
         {
+            l.Id = linkCount++;
             if (l.FromMin > l.FromMax) (l.FromMin, l.FromMax) = (l.FromMax, l.FromMin);
             s.Links.Add(l);
         }
@@ -286,28 +328,36 @@ namespace SoulRelease.Enemies
             return LandingBelow(x, (int)((feet.Y + 2f) / TileMap.TileSize));
         }
 
-        /// <summary>The first move on the cheapest path from one segment to another (null: same segment or no way).</summary>
-        /// <param name="x">Where the walker stands: of two equal ways it takes the nearer one.</param>
-        public Link NextMove(Segment from, Segment to, float? x = null)
+        /// <summary>The first move on the quickest path from one segment to another (null: same segment or no way).</summary>
+        /// <param name="x">Where the walker stands.</param>
+        /// <param name="targetX">Where on the last segment it wants to end up.</param>
+        /// <param name="walkSpeed">For the time spent walking between moves.</param>
+        /// <param name="extra">Extra seconds this walker counts for a link (its taste, or someone else is using it); the
+        /// bool is true for the first move of a path.</param>
+        public Link NextMove(Segment from, Segment to, float? x = null, float? targetX = null, float walkSpeed = 80f, Func<Link, bool, float> extra = null)
         {
             if (from == null || to == null || from == to) return null;
-            var dist = new Dictionary<Segment, float> { [from] = 0f };
-            var first = new Dictionary<Segment, Link>();
-            var open = new PriorityQueue<Segment, float>();
-            open.Enqueue(from, 0f);
-            while (open.TryDequeue(out var s, out float d))
+            // The links are the nodes: having made a move we stand at its landing spot.
+            var seen = new bool[linkCount];
+            var open = new PriorityQueue<(Link At, Link First, bool Arrived), float>();
+            void Leave(Segment s, float? at, float time, Link first)
             {
-                if (s == to) return first[s];
-                if (d > dist[s]) continue;
                 foreach (var l in s.Links)
                 {
-                    float nd = d + l.Cost;
-                    if (s == from && x is { } at) nd += MathF.Max(0f, MathF.Max(l.FromMin - at, at - l.FromMax)) * 0.005f;
-                    if (dist.TryGetValue(l.To, out float old) && old <= nd) continue;
-                    dist[l.To] = nd;
-                    first[l.To] = s == from ? l : first[s];
-                    open.Enqueue(l.To, nd);
+                    if (seen[l.Id]) continue;
+                    float walk = at is { } a ? MathF.Max(0f, MathF.Max(l.FromMin - a, a - l.FromMax)) / walkSpeed : 0f;
+                    open.Enqueue((l, first ?? l, false), time + walk + l.Cost + (extra?.Invoke(l, first == null) ?? 0f));
                 }
+            }
+            Leave(from, x, 0f, null);
+            while (open.TryDequeue(out var n, out float time))
+            {
+                if (n.Arrived) return n.First;
+                if (seen[n.At.Id]) continue;
+                seen[n.At.Id] = true;
+                if (n.At.To == to)
+                    open.Enqueue((n.At, n.First, true), time + (targetX is { } tx ? MathF.Abs(tx - n.At.LandX) / walkSpeed : 0f));
+                else if (n.At.To != from) Leave(n.At.To, n.At.LandX, time, n.First);
             }
             return null;
         }

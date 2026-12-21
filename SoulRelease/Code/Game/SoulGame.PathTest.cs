@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using SoulRelease.Data;
@@ -70,9 +71,45 @@ namespace SoulRelease.Game
                         if (missed || shakes) text.AppendLine($"  {data.Id} from row {from.Floor} x {x:0} to hero row {to.Floor} x {player.Body.Feet.X:0}: {(missed ? "NEVER ARRIVED" : way ? "arrived" : "no way")}, now {e.Body.Feet.X:0},{e.Body.Feet.Y:0}, turns {turns}, quick {quick}, {e.NavDebug}");
                     }
                 }
+                if (chases && data.CanJump) SpreadTest(text, data, sprites, nav);
                 text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}");
             }
             System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_test_{(args.Contains("crypt") ? "crypt" : "graveyard")}.txt"), text.ToString());
+        }
+
+        /// <summary>
+        /// Sends 60 of them, one after another, from places on the ground to the hero on each higher platform, and lists
+        /// where they jumped from and to. They must not all climb at the same spot.
+        /// </summary>
+        private void SpreadTest(StringBuilder text, EnemyData data, Presentation.SpriteSet sprites, NavGraph nav)
+        {
+            const float dt = 1f / 60f;
+            var ground = nav.Segments.OrderByDescending(s => s.Floor).ThenByDescending(s => s.X1 - s.X0).First();
+            foreach (var to in nav.Segments.Where(s => s.Floor < ground.Floor))
+            {
+                player.Body.Feet = new Vector2((to.Left + to.Right) / 2f, to.FeetY);
+                if (nav.NextMove(ground, to) == null) continue;
+                var takeOffs = new Dictionary<int, int>();
+                var last = new Dictionary<int, int>();
+                float total = 0f; int arrived = 0;
+                for (int n = 0; n < 60; n++)
+                {
+                    var e = new EnemyActor(data, sprites, new Vector2(MathUtil.Lerp(ground.Left + 20f, ground.Right - 20f, n / 59f), ground.FeetY));
+                    bool up = false, first = true; float landX = 0f, t = 0f;
+                    for (; t < 30f; t += dt)
+                    {
+                        float x = e.Body.Feet.X;
+                        e.Update(enemyContext, dt);
+                        if (!up && e.Body.Velocity.Y < -200f && first) { int k = (int)(x / 16f); takeOffs[k] = takeOffs.GetValueOrDefault(k) + 1; first = false; }
+                        up = e.Body.Velocity.Y < 0f;
+                        if (e.Body.Grounded && MathF.Abs(e.Body.Feet.Y - to.FeetY) < 2f && landX == 0f) landX = e.Body.Feet.X;
+                        if (e.Current == EnemyActor.State.Attack) { arrived++; total += t; break; }
+                    }
+                    if (landX > 0f) { int k = (int)(landX / 16f); last[k] = last.GetValueOrDefault(k) + 1; }
+                }
+                string List(Dictionary<int, int> d) => string.Join(" ", d.OrderBy(p => p.Key).Select(p => $"{p.Key}:{p.Value}"));
+                text.AppendLine($"  climb to row {to.Floor} x {to.X0}-{to.X1}: {arrived}/60 arrived, avg {total / Math.Max(1, arrived):0.0}s; first jump at column {List(takeOffs)}; got onto it at column {List(last)}");
+            }
         }
 
         private bool InStone(Vector2 feet, float w, float h)
