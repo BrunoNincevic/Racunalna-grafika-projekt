@@ -177,10 +177,19 @@ namespace SoulRelease.Game
                 var fighter = game.player;
                 keys.SimulateDown(Keys.R); yield return Tap; keys.SimulateUp(Keys.R); yield return Tap;
                 Check("R in a fight does not restart", !game.inMenu && game.player == fighter && fighter.Alive);
+                keys.SimulateDown(Keys.Escape); yield return Tap; keys.SimulateUp(Keys.Escape); yield return Tap;
+                Check("Esc in a fight pauses", game.paused && !game.inMenu && game.player == fighter);
+                Shot("pad_pause_keys.png");
+                keys.SimulateDown(Keys.Escape); yield return Tap; keys.SimulateUp(Keys.Escape); yield return Tap;
+                Check("Esc again resumes the same fight", !game.paused && !game.inMenu && game.player == fighter);
                 fighter.TakeHit(new HitInfo(game, fighter, "test", 999, fighter.Body.Feet), default); yield return 2f;
                 Check("the hero is dead", !fighter.Alive && game.player == fighter);
                 keys.SimulateDown(Keys.R); yield return Tap; keys.SimulateUp(Keys.R); yield return Tap;
                 Check("R after dying rises again", game.player != fighter && game.player.Alive);
+                fighter = game.player;
+                fighter.TakeHit(new HitInfo(game, fighter, "test", 999, fighter.Body.Feet), default); yield return 2f;
+                keys.SimulateDown(Keys.Escape); yield return Tap; keys.SimulateUp(Keys.Escape); yield return Tap;
+                Check("Esc after dying goes to the menu", game.inMenu);
             }
         }
 

@@ -14,7 +14,7 @@ Stride is downloaded from NuGet on the first build, so the Stride Launcher is op
 
 ## Maps
 
-The game opens on a menu: W/S picks a line (fight, map, music, sound effects, screen shake, quit), A/D changes the map, the volume or the screen shake (also in the pause screen), Enter/Space/J confirms; Esc in a fight returns to it. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
+The game opens on a menu: W/S picks a line (fight, map, music, sound effects, screen shake, quit), A/D changes the map, the volume or the screen shake (also in the pause screen), Enter/Space/J confirms; Esc in a fight pauses (MAIN MENU is there), and returns to the menu after dying. It shows your best run on the chosen map. Maps are listed in `Content/data/maps.json`: each names its tile layout (`Content/levels/*.txt`) and its look. A new map = a new layout file + one entry there. `--map crypt` skips the menu.
 
 ## Controls
 
@@ -30,7 +30,7 @@ The game opens on a menu: W/S picks a line (fight, map, music, sound effects, sc
 | Heavy attack | I or right mouse | Triangle / Y |
 | Dash (passes through enemies, even bosses; cuts off any attack at any moment) | L or Shift | Circle, R1 or R2 (B, RB, RT) |
 | Soul Release | E or O | L1 or L2 (LB, LT) |
-| Pause (resume, restart, main menu, music and sound effects volume, quit) | P | Options / Menu |
+| Pause (resume, restart, main menu, music and sound effects volume, quit) | P or Esc | Options / Menu |
 | Menus | W/S, A/D, Enter | Stick or D-pad, Cross / A picks, Circle / B goes back |
 | Show hitboxes | F1 | |
 | Show how the picture is made, step by step | F2 | |

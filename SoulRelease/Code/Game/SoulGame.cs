@@ -373,10 +373,10 @@ namespace SoulRelease.Game
             if (inMenu) { UpdateMenu((float)gameTime.Elapsed.TotalSeconds); return; }
             if (input.QuitPressed)
             {
-                // Esc: back to the map menu (quits from a test run)
+                // Esc quits a test run, and goes back to the map menu once dead. In a fight it pauses (UpdatePause),
+                // so one key never throws a run away
                 if (autoPlay != null || moveTest != null) { Exit(); return; }
-                ToMapMenu();
-                return;
+                if (!player.Alive) { ToMapMenu(); return; }
             }
             if (input.RenderStepPressed) renderer.ShowStep = (PixelRenderer.Step)(((int)renderer.ShowStep + 1) % PixelRenderer.StepNames.Length);
             if (UpdatePause()) return;
@@ -608,7 +608,7 @@ namespace SoulRelease.Game
             {
                 // Also pause when the controller being played with disconnects
                 bool lost = input.Pad.JustLost && autoPlay == null && moveTest == null;
-                if (!player.Alive || !(input.PausePressed || lost)) return false;
+                if (!player.Alive || !(input.PausePressed || input.QuitPressed || lost)) return false;
                 paused = true; pauseChoice = 0; sound.Play("pause");
                 return true;
             }
@@ -616,7 +616,7 @@ namespace SoulRelease.Game
             if (input.MenuUpPressed) pauseChoice = (pauseChoice + n - 1) % n;
             if (input.MenuDownPressed) pauseChoice = (pauseChoice + 1) % n;
             if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
-            if (input.PausePressed || input.PadBackPressed) { paused = false; sound.Play("ui_back"); return true; }
+            if (input.PausePressed || input.QuitPressed || input.PadBackPressed) { paused = false; sound.Play("ui_back"); return true; }
             bool volumeLine = pauseChoice is 3 or 4;
             if (volumeLine && (input.MenuLeftPressed || input.MenuRightPressed))
             {
@@ -730,7 +730,7 @@ namespace SoulRelease.Game
             DrawRecord("THIS RUN", ThisRun.ToString(), 251);
             DrawRecordLine(276);
             var p = input.Pad;
-            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME OR SHAKE" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME OR SHAKE   -   P RESUME", 318, MenuDim, 1);
+            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME OR SHAKE" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME OR SHAKE   -   P OR ESC RESUME", 318, MenuDim, 1);
         }
 
         // ------------------------------------------------------------------ shared by the main menu and the pause screen
@@ -945,7 +945,7 @@ namespace SoulRelease.Game
             var pad = input.Pad;
             string keys = input.UsingPad
                 ? $"STICK MOVE  {pad.Label(pad.Map.Jump)} JUMP  {pad.Label(pad.Map.LightAttack)} SLASH (+UP, +DOWN IN AIR)  {pad.Label(pad.Map.HeavyAttack)} HEAVY  {pad.Label(pad.Map.Dash)} DASH  {pad.Label(pad.Map.Soul)} SOUL  {pad.Label(pad.Map.Pause)} PAUSE"
-                : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P PAUSE";
+                : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P OR ESC PAUSE";
             renderer.FillRect(16, PixelRenderer.Height - 10, PixelRenderer.Width - 32, 10, new Color(0, 0, 0, 150)); // readable over the weeds in front
             renderer.Text(keys,
                 22, PixelRenderer.Height - 7, new Color(140, 128, 126));
