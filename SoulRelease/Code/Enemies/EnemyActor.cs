@@ -84,6 +84,7 @@ namespace SoulRelease.Enemies
         public bool Aggro { get; private set; }
         private float lostTimer, spotMark, lostMark;
         private int patrolDir = 1;
+        private float blockedTimer; // how long another enemy has stood in its way
         private bool waiting; // standing as close as it can get to a target out of reach
         private bool nearLeft, nearRight; // another enemy is touching it on that side (set by Separate)
         private float turnTimer;
@@ -260,7 +261,9 @@ namespace SoulRelease.Enemies
             // Find the way: which platform are we on, which is the target on, what's the next move?
             var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
             var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
-            var theirs = nav.SegmentAt(target.Feet, false);
+            // standing right on a floor line counts as standing there, even with its middle past the edge
+            bool standing = MathF.Abs(target.Feet.Y - MathF.Round(target.Feet.Y / TileMap.TileSize) * TileMap.TileSize) < 1.5f;
+            var theirs = nav.SegmentAt(target.Feet, standing, 9f);
             repathTimer -= dt;
             if (repathTimer <= 0f || navMove == null)
             {
@@ -334,6 +337,18 @@ namespace SoulRelease.Enemies
                             break;
                     }
                 }
+            }
+
+            // On its way to a move, another enemy stands in the way (often a Husk waiting right at the take-off spot):
+            // hop over it instead of pushing it along. Enemies only shove each other when level, so a short hop clears it.
+            bool shoved = navMove != null && moveX != 0f && Body.Grounded && Data.CanJump && Near(moveX < 0f ? -1 : 1);
+            blockedTimer = shoved ? blockedTimer + dt : 0f;
+            if (blockedTimer > 0.25f && jumpCooldown <= 0f)
+            {
+                Body.Velocity.Y = -Data.JumpVelocity * 0.8f;
+                jumpCooldown = 0.5f;
+                blockedTimer = 0f;
+                if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
             }
 
             if (moveX != 0f) Facing = moveX < 0 ? -1 : 1;

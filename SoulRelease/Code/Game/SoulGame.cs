@@ -1066,6 +1066,8 @@ namespace SoulRelease.Game
             private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
             private float outAt;
             private bool spamPress;
+            private EnemyActor climbBlocker;
+            private Vector2 climbSpot;
             private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest, spamTest, pushTest;
             private int stoneFrames;
             private string pushWorst = "", pushOut = "never";
@@ -1108,10 +1110,17 @@ namespace SoulRelease.Game
                     // Hero parked up high; ghouls start on the ground and must find their way up
                     int ci = Array.IndexOf(game.args, "--climb-test");
                     var spot = ci + 2 < game.args.Length ? game.args[ci + 1].Split(',') : new[] { "3", "6" };
-                    game.player.Body.Feet = new Vector2(int.Parse(spot[0]) * 16 + 8, int.Parse(spot[1]) * 16);
+                    game.player.Body.Feet = climbSpot = new Vector2(int.Parse(spot[0]) * 16 + 8, int.Parse(spot[1]) * 16);
                     int ki = Array.IndexOf(game.args, "--climb-enemy"); // another walker instead of ghouls
                     var ghoul = file.Enemies.First(e => e.Id == (ki >= 0 && ki + 1 < game.args.Length ? game.args[ki + 1] : "ghoul"));
                     ghoul.ContactDamage = 0; ghoul.SpawnTime = 0.05f;
+                    int bi = Array.IndexOf(game.args, "--climb-blocker"); // e.g. a Husk Elder already waiting below the hero, in the way
+                    if (bi >= 0 && bi + 1 < game.args.Length)
+                    {
+                        var big = file.Enemies.First(e => e.Id == game.args[bi + 1]); big.ContactDamage = 0; big.SpawnTime = 0.05f;
+                        game.SpawnEnemy(big, new Vector2(Math.Clamp(game.player.Body.Feet.X, 90f, 550f), 336));
+                        climbBlocker = game.enemies[^1];
+                    }
                     foreach (float gx in new[] { 120f, 330f, 560f }) game.SpawnEnemy(ghoul, new Vector2(gx, 336));
                     var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.MoveSpeed * 1.7f, ghoul.Body.H, ghoul.Body.W);
                     foreach (var s in nav.Segments) { trace.AppendLine($"seg {s.Id} floor {s.Floor} x {s.X0}-{s.X1} oneway {s.OneWay}"); foreach (var l in s.Links) trace.AppendLine($"   {l.Kind} -> seg {l.To.Id} from {l.FromMin:0}-{l.FromMax:0} land {l.LandX:0}"); }
@@ -1258,6 +1267,7 @@ namespace SoulRelease.Game
                 if (climbTest)
                 {
                     input.Override(0f, false, false, false, false, false, false, false, false);
+                    if (t > 0.3f) { game.player.Body.Feet = climbSpot with { Y = MathF.Round(climbSpot.Y / 16f) * 16f }; game.player.Body.Velocity = Vector2.Zero; game.player.Heal(99); } // bites must not knock him away
                     var hero = game.player.Body.Feet;
                     if (At(MathF.Floor(t * 2f) / 2f) ) foreach (var e in game.enemies) trace.AppendLine($"{t:0.0} g{game.enemies.IndexOf(e)} {e.Body.Feet.X:0},{e.Body.Feet.Y:0} gr {e.Body.Grounded} {e.Current} {e.NavDebug}");
                     foreach (var e in game.enemies)
@@ -1269,13 +1279,13 @@ namespace SoulRelease.Game
                         flips[e] = f;
                     }
                     foreach (var e in game.enemies)
-                        if (!reached.ContainsKey(e) && MathF.Abs(e.Body.Feet.Y - hero.Y) < 20f && MathF.Abs(e.Body.Feet.X - hero.X) < 70f) reached[e] = t;
-                    if (t > 20f || reached.Count == game.enemies.Count)
+                        if (e != climbBlocker && !reached.ContainsKey(e) && MathF.Abs(e.Body.Feet.Y - hero.Y) < 20f && MathF.Abs(e.Body.Feet.X - hero.X) < 70f) reached[e] = t;
+                    if (t > 20f || reached.Count == game.enemies.Count(e => e != climbBlocker))
                     {
                         var dir = AppContext.BaseDirectory;
                         game.renderer.SaveCanvas(System.IO.Path.Combine(dir, "climb_test.png"));
                         System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "climb_test.txt"),
-                            trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"ghoul {i} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")} turns {(flips.TryGetValue(e, out var fl) ? fl.flips : 0)}")));
+                            trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"{(e == climbBlocker ? "blocker " + e.Data.Id : "ghoul " + i)} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")} turns {(flips.TryGetValue(e, out var fl) ? fl.flips : 0)}")));
                         game.Exit();
                     }
                     return;
