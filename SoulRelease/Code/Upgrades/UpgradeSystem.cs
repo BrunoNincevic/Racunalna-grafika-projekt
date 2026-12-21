@@ -32,6 +32,12 @@ namespace SoulRelease.Upgrades
         /// <summary>How many times it can be taken in one run (0 = unlimited).</summary>
         public int MaxStacks { get; set; } = 3;
         public List<UpgradeEffect> Effects { get; set; } = new();
+        /// <summary>Optional: what it says and does when taken again (missing = the same as the first time).</summary>
+        public string AgainDescription { get; set; }
+        public List<UpgradeEffect> AgainEffects { get; set; }
+
+        /// <summary>What to write on the card for someone who already has it this many times.</summary>
+        public string DescriptionFor(int owned) => owned > 0 && AgainDescription != null ? AgainDescription : Description;
     }
 
     public sealed class UpgradeFileData
@@ -72,6 +78,8 @@ namespace SoulRelease.Upgrades
             return offer;
         }
 
+        public UpgradeData Find(string id) => data.Upgrades.FirstOrDefault(u => u.Id == id);
+
         public int Stacks(string id) => stacks.TryGetValue(id, out int n) ? n : 0;
 
         /// <summary>Applies an upgrade. Returns the stats it could not find (should be empty).</summary>
@@ -80,7 +88,7 @@ namespace SoulRelease.Upgrades
             var unknown = new List<string>();
             stacks[upgrade.Id] = Stacks(upgrade.Id) + 1;
             Taken.Add(upgrade);
-            foreach (var e in upgrade.Effects)
+            foreach (var e in Stacks(upgrade.Id) > 1 && upgrade.AgainEffects != null ? upgrade.AgainEffects : upgrade.Effects)
             {
                 if (string.Equals(e.Stat, "heal", StringComparison.OrdinalIgnoreCase)) { player.Heal((int)e.Value); continue; }
 
@@ -91,8 +99,9 @@ namespace SoulRelease.Upgrades
             return unknown;
         }
 
-        /// <summary>Applies every upgrade once (testing: --check-upgrades) and reports stats that don't exist.</summary>
-        public List<string> CheckAll(PlayerController player) => data.Upgrades.SelectMany(u => Apply(u, player)).ToList();
+        /// <summary>Applies every upgrade (those with "againEffects" twice) and reports stats that don't exist (testing: --check-upgrades).</summary>
+        public List<string> CheckAll(PlayerController player) =>
+            data.Upgrades.Concat(data.Upgrades.Where(u => u.AgainEffects != null)).SelectMany(u => Apply(u, player)).ToList();
 
         /// <summary>Follows a dotted path (properties, then dictionary keys) and changes the number at the end.</summary>
         private static bool TryChange(object root, UpgradeEffect e)

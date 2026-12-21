@@ -8,7 +8,7 @@ namespace SoulRelease.Audio
         public VolumeData Volume { get; set; } = new();
         /// <summary>Sound effects by name (slash, jump, enemy_death ...).</summary>
         public Dictionary<string, SoundData> Sounds { get; set; } = new();
-        /// <summary>Per enemy id: which sound it makes when it attacks, is hurt, dies or notices you.</summary>
+        /// <summary>Per enemy id: which sound it makes when it attacks, is hurt, dies, turns to dust or notices you.</summary>
         public Dictionary<string, EnemySoundData> Enemies { get; set; } = new();
         /// <summary>Looping tracks by name: menu, boss, and one per map id.</summary>
         public Dictionary<string, LoopData> Music { get; set; } = new();
@@ -43,6 +43,8 @@ namespace SoulRelease.Audio
         public string Hurt { get; set; }
         public string Death { get; set; }
         public string Spot { get; set; }
+        /// <summary>When the corpse falls to dust or dissolves.</summary>
+        public string Vanish { get; set; }
         /// <summary>Multiplies the sounds' own pitch: big enemies use the same growl, lower.</summary>
         public float Pitch { get; set; } = 1f;
     }

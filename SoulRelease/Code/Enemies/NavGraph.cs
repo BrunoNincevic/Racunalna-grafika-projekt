@@ -101,6 +101,25 @@ namespace SoulRelease.Enemies
             return null;
         }
 
+        /// <summary>The segment a body falling straight down at x lands on: the first floor under any part of it.</summary>
+        private Segment BodyLanding(float x, int floor)
+        {
+            int c0 = (int)MathF.Floor((x - bodyW / 2 + 1) / TileMap.TileSize), c1 = (int)MathF.Floor((x + bodyW / 2 - 1) / TileMap.TileSize);
+            int mid = (int)(x / TileMap.TileSize);
+            for (int f = floor; f < map.Height; f++)
+            {
+                Segment found = null; bool stops = false;
+                for (int c = Math.Max(0, c0); c <= Math.Min(map.Width - 1, c1); c++)
+                {
+                    if (!Supports(c, f)) continue;
+                    stops = true;
+                    if (byTile[c, f] != null && (found == null || c == mid)) found = byTile[c, f];
+                }
+                if (stops) return found;
+            }
+            return null;
+        }
+
         private void BuildLinks(Segment s, int maxUp)
         {
             const int T = TileMap.TileSize;
@@ -109,14 +128,17 @@ namespace SoulRelease.Enemies
             {
                 int col = dir < 0 ? s.X0 - 1 : s.X1 + 1;
                 if (col < 0 || col >= map.Width || !Free(col, s.Floor - 1) || Supports(col, s.Floor)) continue;
-                var to = LandingBelow(col, s.Floor + 1);
-                if (to == null || to == s) continue;
                 float edge = dir < 0 ? s.Left : s.Right;
+                // The whole body has to clear the edge before it falls, and there must be room for it beside the ledge
+                float land = edge + dir * (bodyW * 0.5f + 3f);
+                if (HitsStone(land, s.FeetY)) continue;
+                var to = BodyLanding(land, s.Floor);
+                if (to == null || to == s) continue;
                 Add(s, new Link
                 {
                     Kind = Move.WalkOff, To = to,
                     FromMin = edge - dir * 10f, FromMax = edge - dir * 10f,
-                    LandX = edge + dir * 12f,
+                    LandX = land,
                     Cost = (to.Floor - s.Floor) * 0.5f + 1f,
                 });
             }
@@ -163,18 +185,26 @@ namespace SoulRelease.Enemies
                 }
                 else
                 {
-                    // a solid top: jump from beside it and land just over its edge
-                    if (s.Left < to.Left - 4 && to.Left - s.Right < reach)
+                    // a solid top can't be jumped through: leap onto it from beside it, on either side. Try take-off and
+                    // landing spots, shortest leaps first, until the body really fits through (a step one tile wide
+                    // next to a wall only has room right at its edge)
+                    foreach (int side in new[] { -1, 1 })
                     {
-                        float take = Math.Min(s.Right - 8f, to.Left - 12f);
-                        if (take >= s.Left + 4f && to.Left + 12f - take < reach && ClearPath(s, to, take, to.Left + 12f))
-                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take - 6f, FromMax = take, LandX = to.Left + 12f, Cost = cost });
-                    }
-                    if (s.Right > to.Right + 4 && s.Left - to.Right < reach)
-                    {
-                        float take = Math.Max(s.Left + 8f, to.Right + 12f);
-                        if (take <= s.Right - 4f && take - (to.Right - 12f) < reach && ClearPath(s, to, take, to.Right - 12f))
-                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take, FromMax = take + 6f, LandX = to.Right - 12f, Cost = cost });
+                        var tries = new List<(float take, float land)>();
+                        for (float take = s.Left + 4f; take <= s.Right - 4f; take += 4f)
+                        {
+                            if (side < 0 ? take > to.Left - 4f : take < to.Right + 4f) continue; // must start beside it
+                            if (HitsStone(take, s.FeetY)) continue;
+                            for (float land = to.Left + 2f; land <= to.Right - 2f; land += 4f)
+                                if (MathF.Abs(land - take) < reach && !HitsStone(land, to.FeetY)) tries.Add((take, land));
+                        }
+                        tries.Sort((a, b) => MathF.Abs(a.take - a.land).CompareTo(MathF.Abs(b.take - b.land)));
+                        foreach (var (take, land) in tries)
+                        {
+                            if (!ClearPath(s, to, take, land)) continue;
+                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = side < 0 ? take - 6f : take, FromMax = side < 0 ? take : take + 6f, LandX = land, Cost = cost });
+                            break;
+                        }
                     }
                 }
             }
@@ -241,19 +271,24 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>The segment someone with these feet stands on, or would land on if falling now.</summary>
-        public Segment SegmentAt(Vector2 feet, bool grounded)
+        /// <param name="halfWidth">Half the body: standing with its middle past an edge it is still on that platform.</param>
+        public Segment SegmentAt(Vector2 feet, bool grounded, float halfWidth = 0f)
         {
             int x = Math.Clamp((int)(feet.X / TileMap.TileSize), 0, map.Width - 1);
             if (grounded)
             {
                 int f = (int)MathF.Round(feet.Y / TileMap.TileSize);
                 if (f >= 0 && f <= map.Height && byTile[x, Math.Min(f, map.Height)] is { } s) return s;
+                if (f >= 0 && f <= map.Height && halfWidth > 0f)
+                    foreach (float side in new[] { -halfWidth + 0.1f, halfWidth - 0.1f })
+                        if (byTile[Math.Clamp((int)((feet.X + side) / TileMap.TileSize), 0, map.Width - 1), f] is { } held) return held;
             }
             return LandingBelow(x, (int)((feet.Y + 2f) / TileMap.TileSize));
         }
 
         /// <summary>The first move on the cheapest path from one segment to another (null: same segment or no way).</summary>
-        public Link NextMove(Segment from, Segment to)
+        /// <param name="x">Where the walker stands: of two equal ways it takes the nearer one.</param>
+        public Link NextMove(Segment from, Segment to, float? x = null)
         {
             if (from == null || to == null || from == to) return null;
             var dist = new Dictionary<Segment, float> { [from] = 0f };
@@ -267,6 +302,7 @@ namespace SoulRelease.Enemies
                 foreach (var l in s.Links)
                 {
                     float nd = d + l.Cost;
+                    if (s == from && x is { } at) nd += MathF.Max(0f, MathF.Max(l.FromMin - at, at - l.FromMax)) * 0.005f;
                     if (dist.TryGetValue(l.To, out float old) && old <= nd) continue;
                     dist[l.To] = nd;
                     first[l.To] = s == from ? l : first[s];

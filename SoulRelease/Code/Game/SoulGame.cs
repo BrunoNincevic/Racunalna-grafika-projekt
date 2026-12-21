@@ -63,7 +63,7 @@ namespace SoulRelease.Game
 
         private bool paused;
         private int pauseChoice;
-        private static readonly string[] PauseItems = { "RESUME", "RESTART", "CHOOSE MAP", "MUSIC", "EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
+        private static readonly string[] PauseItems = { "RESUME", "RESTART", "MAIN MENU", "MUSIC", "SOUND EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
 
         private AutoPlay autoPlay;
         private MoveTest moveTest;
@@ -80,6 +80,32 @@ namespace SoulRelease.Game
             GraphicsDeviceManager.PreferredBackBufferFormat = PixelFormat.R8G8B8A8_UNorm;
             GraphicsDeviceManager.SynchronizeWithVerticalRetrace = true;
             if (this.args.Contains("--record")) { GraphicsDeviceManager.PreferredBackBufferWidth = 640; GraphicsDeviceManager.PreferredBackBufferHeight = 360; }
+            int f = Array.IndexOf(this.args, "--fps-test");
+            if (f < 0) return;
+            // as many frames as the computer can make, at the given size
+            GraphicsDeviceManager.SynchronizeWithVerticalRetrace = false;
+            IsFixedTimeStep = false;
+            fpsSize = f + 1 < this.args.Length && this.args[f + 1].Split('x') is { Length: 2 } wh ? new Int2(int.Parse(wh[0]), int.Parse(wh[1])) : new Int2(1280, 720);
+            GraphicsDeviceManager.PreferredBackBufferWidth = fpsSize.X;
+            GraphicsDeviceManager.PreferredBackBufferHeight = fpsSize.Y;
+        }
+
+        private Int2 fpsSize;
+        private readonly List<double> frameTimes = new();
+        private readonly System.Diagnostics.Stopwatch frameWatch = new();
+
+        /// <summary>--fps-test 1920x1080: no frame limit; after 14 s writes fps_test.txt and quits. Use with --autoplay --god.</summary>
+        private void FpsTest(float time)
+        {
+            if (fpsSize.X == 0) return;
+            if (time > 4f) frameTimes.Add(frameWatch.Elapsed.TotalMilliseconds); // the first seconds still load things
+            frameWatch.Restart();
+            if (time < 14f) return;
+            frameTimes.Sort();
+            var bb = GraphicsDevice.Presenter.BackBuffer;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fps_test.txt"),
+                $"{bb.Width}x{bb.Height} on {GraphicsDevice.Adapter.Description}: {1000 / frameTimes.Average():0} fps on average, middle frame {frameTimes[frameTimes.Count / 2]:0.0} ms, slowest 1% over {frameTimes[frameTimes.Count * 99 / 100]:0.0} ms, {frameTimes.Count} frames");
+            Exit();
         }
 
         protected override void BeginRun()
@@ -90,15 +116,22 @@ namespace SoulRelease.Game
             // washes out pixel art. Force Gamma + a plain UNorm back buffer here, after the settings load.
             GraphicsDeviceManager.PreferredColorSpace = ColorSpace.Gamma;
             GraphicsDeviceManager.PreferredBackBufferFormat = PixelFormat.R8G8B8A8_UNorm;
+            if (fpsSize.X > 0) { GraphicsDeviceManager.PreferredBackBufferWidth = fpsSize.X; GraphicsDeviceManager.PreferredBackBufferHeight = fpsSize.Y; }
             GraphicsDeviceManager.ApplyChanges();
             Window.Title = "Soul Release";
             Window.AllowUserResizing = true;
+            WindowIcon.Set(Window);
+            fullscreen = new FullscreenWindow(Window);
             IsMouseVisible = true;
             if (args.Contains("--offscreen")) Window.Position = new Int2(-6000, -6000); // tests that stay out of the way
 
             GameData.Init();
             input = new GameInput(Input);
-            renderer = new PixelRenderer(GraphicsDevice);
+            renderer = new PixelRenderer(GraphicsDevice, EffectSystem);
+            lighting = new SoulLighting();
+            glowFx = new GlowEffects();
+            bestRuns = LoadBestRuns();
+            shotTimes = ShotTimes(args);
             library = new SpriteLibrary(GraphicsDevice);
             boonScreen = new BoonScreen(GraphicsDevice);
             maps = GameData.Load<MapFile>("data/maps.json");
@@ -127,13 +160,41 @@ namespace SoulRelease.Game
             }
         }
 
+        private FullscreenWindow fullscreen;
+        private float fullscreenTest;
+        private readonly System.Text.StringBuilder fullscreenLog = new();
+
+        /// <summary>--fullscreen-test: goes fullscreen and back twice, writes fullscreen_test.txt (window sizes) and quits.</summary>
+        private void FullscreenTest(float dt)
+        {
+            if (!args.Contains("--fullscreen-test")) return;
+            float was = fullscreenTest; fullscreenTest += MathF.Min(dt, 0.1f);
+            for (int i = 1; i <= 4; i++)
+            {
+                if (was < i && fullscreenTest >= i)
+                    fullscreen.Toggle();
+                if (was < i + 0.7f && fullscreenTest >= i + 0.7f)
+                {
+                    var bb = GraphicsDevice.Presenter.BackBuffer;
+                    fullscreenLog.AppendLine($"toggle {i}: back buffer {bb.Width}x{bb.Height}, window {Window.ClientBounds}, fullscreen {fullscreen.On}");
+                    renderer.SaveTexture(bb, System.IO.Path.Combine(AppContext.BaseDirectory, $"fullscreen_{i}.png"));
+                }
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fullscreen_test.txt"), fullscreenLog.ToString());
+            if (fullscreenTest > 5f) Exit();
+        }
+
         /// <summary>(Re)builds the arena, player and enemies from the data files.</summary>
         private void StartRun()
         {
+            if (runMap != null) SubmitRun(); // the run being left
             GameEvents.Clear();
             FeelData.Reload(); // feel.json is read again every run, so R picks up edits
             ScreenShake.Enabled = ShakeOn;
             var mapData = maps.Maps[mapIndex];
+            runMap = mapData.Id;
+            bestBefore = bestRuns.For(runMap);
+            runTime = 0f;
             map = TileMap.Load(GameData.PathOf(mapData.Level));
             arenaArt = ArtFor(mapData);
 
@@ -144,7 +205,7 @@ namespace SoulRelease.Game
             var spawn = map.FindMarker('P', new Vector2(map.PixelWidth / 2, map.PixelHeight - 32));
             player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn,
                 playerData.Soul?.Sprites != null ? library.LoadSet(playerData.Soul.Sprites) : null,
-                soulGlow ??= library.CreateGlow(40, new Color(255, 196, 96)));
+                soulGlow ??= library.CreateGlow(192, new Color(255, 196, 96)));
             if (!string.IsNullOrEmpty(playerData.Rig))
             {
                 if (!rigs.TryGetValue(playerData.Rig, out var rig))
@@ -165,6 +226,10 @@ namespace SoulRelease.Game
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
+            // --boon reaping_step,second_wind: start every run with these boons (testing)
+            int bi = Array.IndexOf(args, "--boon");
+            if (bi >= 0 && bi + 1 < args.Length)
+                foreach (var id in args[bi + 1].Split(',')) if (upgrades.Find(id) is { } boon) upgrades.Apply(boon, player);
             offer = null;
             takeTime = -1f;
             GameClock.Paused = false;
@@ -180,6 +245,8 @@ namespace SoulRelease.Game
             };
             kills = 0;
             deathTimer = 0f;
+            submittedWave = waves.Wave;
+            worldFx.Start(player);
             ScreenShake.Reset();
             particles.Clear();
             runDustTimer = 0f;
@@ -187,12 +254,13 @@ namespace SoulRelease.Game
             GameEvents.EnemyDied += _ => kills++;
             GameEvents.PlayerHurt += _ => ScreenShake.Event("playerHurt");
             GameEvents.PlayerDied += () => ScreenShake.Event("playerDied");
+            GameEvents.PlayerDied += SubmitRun;
             HookFeelEvents();
         }
 
         // ------------------------------------------------------------------ game feel (numbers in feel.json)
 
-        private readonly Particles particles = new();
+        private readonly FeelParticles particles = new();
         private float runDustTimer;
 
         /// <summary>Sparks, dust and shake for hits, kills, jumps, landings and dashes.</summary>
@@ -300,11 +368,8 @@ namespace SoulRelease.Game
             autoPlay?.Apply(input, (float)gameTime.Total.TotalSeconds);
             moveTest?.Apply(input, (float)gameTime.Elapsed.TotalSeconds);
 
-            if (input.FullscreenTogglePressed)
-            {
-                GraphicsDeviceManager.IsFullScreen = !GraphicsDeviceManager.IsFullScreen;
-                GraphicsDeviceManager.ApplyChanges();
-            }
+            if (input.FullscreenTogglePressed) fullscreen.Toggle();
+            FullscreenTest((float)gameTime.Elapsed.TotalSeconds);
             if (inMenu) { UpdateMenu((float)gameTime.Elapsed.TotalSeconds); return; }
             if (input.QuitPressed)
             {
@@ -313,6 +378,7 @@ namespace SoulRelease.Game
                 ToMapMenu();
                 return;
             }
+            if (input.RenderStepPressed) renderer.ShowStep = (PixelRenderer.Step)(((int)renderer.ShowStep + 1) % PixelRenderer.StepNames.Length);
             if (UpdatePause()) return;
             if (!player.Alive && deathTimer > 1.4f)
             {
@@ -334,8 +400,12 @@ namespace SoulRelease.Game
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
+            glowFx.Update(player, dt);
+            worldFx.Update(player, enemies, map, dt);
+            if (player.Alive) runTime += dt;
+            if (waves.Wave != submittedWave) SubmitRun();
             projectiles.Update(map, player, player.Body.Box.Center, dt);
-            EnemyActor.Separate(enemies, dt);
+            EnemyActor.Separate(enemies, map, dt);
             enemies.RemoveAll(e => e.Remove);
             ContactDamage();
             RunDust(dt);
@@ -350,7 +420,7 @@ namespace SoulRelease.Game
                 }
             }
             else deathTimer += dt;
-            soundDirector.Update(dt);
+            soundDirector.Update(dt, enemies);
         }
 
         protected override void Draw(GameTime gameTime)
@@ -360,8 +430,10 @@ namespace SoulRelease.Game
             renderer.BeginCanvas(GraphicsContext, GraphicsDevice.Presenter.BackBuffer, new Color(14, 12, 24));
             if (args.Contains("--rig-shot") && player.Rig != null) { DrawRigShot(); return; }
             if (args.Contains("--rig-video") && player.Rig != null) { DrawRigVideo(); return; }
+            lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, inMenu ? ArtFor(maps.Maps[mapIndex]) : arenaArt);
             if (inMenu)
             {
+                renderer.ShowStep = PixelRenderer.Step.Finished;
                 DrawMenu();
                 renderer.EndCanvas();
                 renderer.Present(GraphicsDevice.Presenter.BackBuffer, null);
@@ -369,23 +441,30 @@ namespace SoulRelease.Game
                 return;
             }
             arenaArt.Draw(renderer, map);
+            worldFx.DrawFloor(renderer);
             foreach (var e in enemies) e.Draw(renderer);
             if (player.Rig != null)
             {
                 // the painted hero is drawn smooth at window resolution, between the enemies and what comes after
                 renderer.FlushCanvas();
-                renderer.BeginSmooth();
+                renderer.BeginPainted();
                 player.DrawRig(renderer);
-                renderer.EndSmooth();
+                renderer.EndPainted();
             }
             else player.Draw(renderer);
             particles.Draw(renderer);
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
+            worldFx.DrawWorld(renderer);
             arenaArt.DrawFront(renderer);
+            renderer.BeginGlow(); // eyes and sparks: they shine by themselves in the dark
+            glowFx.Draw(renderer, enemies, lighting);
+            worldFx.DrawGlow(renderer);
+            renderer.BeginHud(); // from here on nothing is darkened by the soul's light
             if (debugDraw) DrawDebug();
             DrawHud(gameTime);
             DrawPause();
+            DrawStepName();
             renderer.EndCanvas();
 
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null); // no depth buffer: it would hide the 2D quad
@@ -393,6 +472,9 @@ namespace SoulRelease.Game
             RecordAfterPresent();
             moveTest?.AfterDraw();
             BoonTest((float)gameTime.Elapsed.TotalSeconds);
+
+            SaveShots((float)gameTime.Total.TotalSeconds);
+            FpsTest((float)gameTime.Total.TotalSeconds);
 
             if (args.Contains("--grab-window") && gameTime.Total.TotalSeconds > 2 && !grabbed)
             {
@@ -404,6 +486,66 @@ namespace SoulRelease.Game
             }
         }
         private bool grabbed;
+
+        /// <summary>F2: names the step of making the picture that is being shown.</summary>
+        private void DrawStepName()
+        {
+            string name = PixelRenderer.StepNames[(int)renderer.ShowStep];
+            if (name == "") return;
+            int w = PixelRenderer.TextWidth(name, 2);
+            float x = (PixelRenderer.Width - w) / 2;
+            renderer.FillRect(0, 338, PixelRenderer.Width, 22, new Color(8, 7, 12, 255)); // over the line of keys
+            renderer.Text(name, x, 344, new Color(236, 214, 160), 2);
+        }
+
+        private SoulLighting lighting;
+        private GlowEffects glowFx;
+        private readonly WorldEffects worldFx = new();
+
+        // ------------------------------------------------------------------ best results
+
+        private BestRuns bestRuns;
+        private RunResult bestBefore; // the record when this run began
+        private string runMap;
+        private float runTime;
+        private int submittedWave;
+
+        private RunResult ThisRun => new() { Wave = waves.Wave, Slain = kills, Seconds = runTime };
+
+        /// <summary>Runs helped by test flags don't touch the saved records, unless --best-file names another file.</summary>
+        private BestRuns LoadBestRuns()
+        {
+            int i = Array.IndexOf(args, "--best-file");
+            if (i >= 0 && i + 1 < args.Length) return new BestRuns(args[i + 1]);
+            bool helped = new[] { "--god", "--wave", "--boon", "--boon-test", "--autoplay", "--moves", "--pad-test", "--check-upgrades" }.Any(args.Contains);
+            return new BestRuns(BestRuns.DefaultPath, saves: !helped);
+        }
+
+        /// <summary>On death, on leaving a run, and at each new wave (so closing the window loses little).</summary>
+        private void SubmitRun()
+        {
+            if (runMap != null) bestRuns.Submit(runMap, ThisRun);
+            submittedWave = waves.Wave;
+        }
+        private float[] shotTimes;
+        private float lastShotTime;
+
+        /// <summary>--shots 2,3.5,6: seconds after start at which to save what the window shows (shot_2.0.png ...).</summary>
+        private static float[] ShotTimes(string[] args)
+        {
+            int i = Array.IndexOf(args, "--shots");
+            if (i < 0 || i + 1 >= args.Length) return null;
+            return args[i + 1].Split(',').Select(t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        }
+
+        private void SaveShots(float time)
+        {
+            if (shotTimes == null) return;
+            foreach (var at in shotTimes)
+                if (lastShotTime < at && time >= at)
+                    renderer.SaveTexture(GraphicsDevice.Presenter.BackBuffer, System.IO.Path.Combine(AppContext.BaseDirectory, $"shot_{at.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}.png"));
+            lastShotTime = time;
+        }
 
         private float boonTest;
         private int boonPage;
@@ -446,7 +588,8 @@ namespace SoulRelease.Game
 
         private void ToMapMenu()
         {
-            paused = false; inMenu = true; menuTime = 0f; GameClock.Paused = false;
+            SubmitRun();
+            paused = false; inMenu = true; menuTime = 0f; menuChoice = 0; GameClock.Paused = false;
         }
 
         /// <summary>Pause screen (Options on the pad, P on the keyboard). True while it is open.</summary>
@@ -500,7 +643,7 @@ namespace SoulRelease.Game
             renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(38, 40, 56));
             renderer.FillRect(0, 346, PixelRenderer.Width, 14, new Color(26, 26, 36));
             renderer.FlushCanvas();
-            renderer.BeginSmooth();
+            renderer.BeginPainted();
             var rp = player.Rig;
             var white = Color.White;
             rp.Pose("idle", 0f);
@@ -523,7 +666,7 @@ namespace SoulRelease.Game
                 rp.Pose("walk", walk * i / 4f);
                 rp.Draw(renderer, new Vector2(470 + i * 40, 346), -1, white, 0f); // the size it has in the game
             }
-            renderer.EndSmooth();
+            renderer.EndPainted();
             renderer.EndCanvas();
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null);
             if (++rigShotFrames == 3)
@@ -556,9 +699,9 @@ namespace SoulRelease.Game
             float scroll = rigVideoX % 48f; // the camera follows him; floor marks show if his feet slide
             for (int i = 0; i < 16; i++) renderer.FillRect(i * 48 - scroll, 340, 2, 20, new Color(52, 52, 70));
             renderer.FlushCanvas();
-            renderer.BeginSmooth();
+            renderer.BeginPainted();
             rp.Draw(renderer, new Vector2(320, 340), 1, Color.White, rp.Rig.Data.Scale * size);
-            renderer.EndSmooth();
+            renderer.EndPainted();
             renderer.EndCanvas();
             renderer.Present(GraphicsDevice.Presenter.BackBuffer, null);
 
@@ -579,45 +722,83 @@ namespace SoulRelease.Game
         private void DrawPause()
         {
             if (!paused) return;
-            var gold = new Color(214, 180, 110);
-            var dim = new Color(150, 136, 120);
-            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 160));
-            Centered("PAUSED", 74, gold, 5);
-            for (int i = 0; i < PauseItems.Length; i++)
-            {
-                string item = i switch
-                {
-                    3 => Volume(PauseItems[i], sound.User.Music),
-                    4 => Volume(PauseItems[i], sound.User.Effects),
-                    5 => $"{PauseItems[i]} {(ShakeOn ? "ON" : "OFF")}",
-                    _ => PauseItems[i],
-                };
-                Centered(i == pauseChoice ? $"> {item} <" : item, 124 + i * 21, i == pauseChoice ? gold : dim, 3);
-            }
-            static string Volume(string name, int v) => $"{name} {(v == 0 ? "OFF" : v * 10 + "%")}";
+            renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color((byte)0, (byte)0, (byte)0, (byte)175));
+            Centered("PAUSED", 34, MenuGold, 5);
+            Centered(maps.Maps[mapIndex].Name.ToUpperInvariant(), 68, MenuPale, 2);
+            DrawMenuItems(PauseItems.Select((item, i) => i == 3 ? Volume(item, sound.User.Music) : i == 4 ? Volume(item, sound.User.Effects) : i == 5 ? $"{item}   {(ShakeOn ? "ON" : "OFF")}" : item).ToArray(), pauseChoice, 94, 22f);
+            DrawRecord("THIS RUN", ThisRun.ToString(), 251);
+            DrawRecordLine(276);
             var p = input.Pad;
-            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME   -   P RESUME", 280, dim, 1);
+            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME   -   P RESUME", 318, MenuDim, 1);
+        }
+
+        // ------------------------------------------------------------------ shared by the main menu and the pause screen
+
+        private static readonly Color MenuGold = new(214, 180, 110), MenuDim = new(150, 136, 120), MenuPale = new(200, 180, 150);
+        private const float MenuStep = 24f;
+
+        private static string Volume(string name, int v) => $"{name}   {(v == 0 ? "OFF" : v * 10 + "%")}";
+
+        /// <summary>A column of choices; the chosen one is framed in gold.</summary>
+        private void DrawMenuItems(string[] items, int choice, float y, float step = MenuStep)
+        {
+            for (int i = 0; i < items.Length; i++, y += step)
+            {
+                bool on = i == choice;
+                if (on)
+                {
+                    float w = PixelRenderer.TextWidth(items[i], 3) + 28, x = MathF.Round((PixelRenderer.Width - w) / 2);
+                    renderer.FillRect(x, y - 5, w, 25, new Color(40, 30, 20, 200));
+                    renderer.OutlineRect(new Aabb(x, y - 5, w, 25), MenuGold);
+                }
+                Centered(items[i], y, on ? MenuGold : MenuDim, 3);
+            }
+        }
+
+        private void DrawRecord(string title, string text, float y)
+        {
+            Centered(title, y, MenuDim, 1);
+            Centered(text, y + 8, MenuPale, 2);
+        }
+
+        /// <summary>Pause screen: the record to beat, or that this run already beats it.</summary>
+        private void DrawRecordLine(float y)
+        {
+            if (bestRuns.Saves && ThisRun.Beats(bestBefore)) Centered("NEW BEST", y + 8, new Color(255, 214, 120), 2);
+            else if (bestBefore != null) DrawRecord("BEST RUN", bestBefore.ToString(), y);
         }
 
         private void Centered(string text, float y, Color color, int size) =>
             renderer.Text(text, (PixelRenderer.Width - PixelRenderer.TextWidth(text, size)) / 2, y, color, size);
 
+        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "SOUND EFFECTS", "QUIT GAME" };
+        private int menuChoice;
+
         private void UpdateMenu(float dt)
         {
             menuTime += dt;
-            int n = maps.Maps.Count;
+            int n = maps.Maps.Count, items = MenuItems.Length;
             sound.SetLoops("menu", maps.Maps[mapIndex].Id);
-            if (input.MenuUpPressed || input.MenuLeftPressed || input.MenuDownPressed || input.MenuRightPressed) sound.Play("ui_move");
-            if (input.MenuUpPressed || input.MenuLeftPressed) { mapIndex = (mapIndex + n - 1) % n; menuTime = Math.Min(menuTime, 0.3f); }
-            if (input.MenuDownPressed || input.MenuRightPressed) { mapIndex = (mapIndex + 1) % n; menuTime = Math.Min(menuTime, 0.3f); }
-            if (input.NumberPressed >= 1 && input.NumberPressed <= n) mapIndex = input.NumberPressed - 1;
+            if (input.MenuUpPressed) menuChoice = (menuChoice + items - 1) % items;
+            if (input.MenuDownPressed) menuChoice = (menuChoice + 1) % items;
+            if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
+            int side = input.MenuRightPressed ? 1 : input.MenuLeftPressed ? -1 : 0;
+            if (side != 0 && menuChoice is >= 1 and <= 3)
+            {
+                if (menuChoice == 1) mapIndex = (mapIndex + side + n) % n;
+                else sound.ChangeVolume(musicOne: menuChoice == 2, side);
+                sound.Play("ui_move");
+            }
             if (input.QuitPressed) { Exit(); return; }
-            if (input.ConfirmPressed || input.PausePressed || input.NumberPressed >= 1 && input.NumberPressed <= n)
+            bool number = input.NumberPressed >= 1 && input.NumberPressed <= n; // 1, 2: straight into that map
+            if (number) mapIndex = input.NumberPressed - 1;
+            if (number || input.PausePressed || input.ConfirmPressed && menuChoice == 0)
             {
                 inMenu = false;
                 sound.Play("ui_pick");
                 StartRun();
             }
+            else if (input.ConfirmPressed && menuChoice == 4) { Exit(); return; }
             // --menu-shot: flip through the maps for screenshots, then quit
             if (args.Contains("--menu-shot") && menuTime > 1.2f)
             {
@@ -633,39 +814,21 @@ namespace SoulRelease.Game
             ArtFor(data).Update(new Vector2(PixelRenderer.Width * (0.5f + 0.5f * MathF.Sin(menuTime * 0.4f)), PixelRenderer.Height * 0.7f), 1f / 60f);
             ArtFor(data).Draw(renderer, LayoutFor(data)); // the chosen map is the backdrop
             renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 150));
+            renderer.BeginHud(); // the title and the list sit above the map's light and bloom
 
-            var gold = new Color(214, 180, 110);
-            var dim = new Color(150, 136, 120);
-            const string title = "SOUL RELEASE";
-            renderer.Text(title, (PixelRenderer.Width - PixelRenderer.TextWidth(title, 6)) / 2, 54, gold, 6);
-            const string choose = "CHOOSE WHERE TO FIGHT";
-            renderer.Text(choose, (PixelRenderer.Width - PixelRenderer.TextWidth(choose, 2)) / 2, 112, dim, 2);
+            Centered("SOUL RELEASE", 36, MenuGold, 6);
+            DrawMenuItems(new[] { MenuItems[0], menuChoice == 1 ? $"< {data.Name.ToUpperInvariant()} >" : data.Name.ToUpperInvariant(), Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), MenuItems[4] }, menuChoice, 92);
+            Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
 
-            float y = 150;
-            for (int i = 0; i < maps.Maps.Count; i++)
-            {
-                var m = maps.Maps[i];
-                bool sel = i == mapIndex;
-                string name = $"{i + 1}   {m.Name.ToUpperInvariant()}";
-                int size = 3;
-                float w = PixelRenderer.TextWidth(name, size);
-                float x = (PixelRenderer.Width - w) / 2;
-                if (sel)
-                {
-                    renderer.FillRect(x - 14, y - 7, w + 28, 15 + 14, new Color(40, 30, 20, 200));
-                    renderer.OutlineRect(new Aabb(x - 14, y - 7, w + 28, 15 + 14), gold);
-                    float bob = MathF.Sin(menuTime * 6f) * 2f;
-                    renderer.Text(">", x - 30 + bob, y, gold, size);
-                }
-                renderer.Text(name, x, y, sel ? gold : dim, size);
-                y += 40;
-            }
-            string sub = (data.Subtitle ?? "").ToUpperInvariant();
-            renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, y + 8, new Color(200, 180, 150), 2);
+            // the best run on the chosen map
+            renderer.FillRect(130, 244, 380, 38, new Color((byte)0, (byte)0, (byte)0, (byte)120));
+            renderer.OutlineRect(new Aabb(130, 244, 380, 38), new Color(96, 80, 54));
+            Centered("BEST RUN ON THIS MAP", 251, MenuGold, 1);
+            Centered(bestRuns.For(data.Id)?.ToString() ?? "NONE YET", 263, MenuPale, 2);
 
-            string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   {input.Pad.Label(input.Pad.Map.Confirm)} TO START"
-                : "W/S OR A/D CHOOSE   -   ENTER, SPACE OR J TO START   -   ESC QUIT";
-            renderer.Text(hint, (PixelRenderer.Width - PixelRenderer.TextWidth(hint, 1)) / 2, PixelRenderer.Height - 30, dim, 1);
+            string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   LEFT/RIGHT CHANGE   -   {input.Pad.Label(input.Pad.Map.Confirm)} PICK"
+                : "W/S CHOOSE   -   A/D CHANGE MAP OR VOLUME   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
+            Centered(hint, PixelRenderer.Height - 30, MenuDim, 1);
             Centered("MUSIC: NORTH FANTASY MUSIC, TORONE, CONGUSBONGUS (CC BY 4.0, CC0)", PixelRenderer.Height - 16, new Color(105, 95, 88), 1);
         }
 
@@ -736,6 +899,9 @@ namespace SoulRelease.Game
             string k = $"SLAIN {kills}";
             renderer.Text(k, PixelRenderer.Width - 22 - PixelRenderer.TextWidth(k, 2), 8, new Color(214, 180, 110), 2);
 
+            // the boons of this run (hearts already show in the top left corner)
+            boonScreen.DrawOwned(renderer, upgrades.Taken.Where(u => u.Effects.Any(e => e.Stat is not ("heal" or "maxHealth"))).GroupBy(u => u.Id).Select(g => (g.Key, g.Count())));
+
             var gold = new Color(214, 180, 110);
             string w = waves.Endless ? $"WAVE {waves.Wave}  ENDLESS" : $"WAVE {waves.Wave} / {waves.TotalWaves}";
             renderer.Text(w, (PixelRenderer.Width - PixelRenderer.TextWidth(w, 2)) / 2, 8, gold, 2);
@@ -785,17 +951,21 @@ namespace SoulRelease.Game
             if (!player.Alive && deathTimer > 0.8f)
             {
                 byte a = (byte)(Math.Clamp((deathTimer - 0.8f) / 1.2f, 0f, 1f) * 110);
-                renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, (int)a));
+                renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color((byte)0, (byte)0, (byte)0, a));
                 if (deathTimer > 1.4f)
                 {
                     const string died = "YOU DIED";
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
-                    string sub = $"WAVE {waves.Wave}   -   SLAIN {kills}   -   {(input.UsingPad ? $"{input.Pad.Label(input.Pad.Map.Confirm)} TO RISE AGAIN   -   {input.Pad.Label(input.Pad.Map.Back)} MENU" : "PRESS R TO RISE AGAIN   -   ESC MENU")}";
-                    renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 180, new Color(200, 180, 150), 2);
+                    var run = ThisRun;
+                    Centered(run.ToString(), 178, new Color(200, 180, 150), 2);
+                    if (bestRuns.Saves && run.Beats(bestBefore)) Centered("NEW BEST", 194, new Color(255, 214, 120), 2);
+                    else if (bestBefore != null) Centered($"BEST:   {bestBefore}", 194, new Color(150, 135, 120), 2);
+                    string sub = $"{(input.UsingPad ? $"{input.Pad.Label(input.Pad.Map.Confirm)} TO RISE AGAIN   -   {input.Pad.Label(input.Pad.Map.Back)} MENU" : "PRESS R TO RISE AGAIN   -   ESC MENU")}";
+                    renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 280, new Color(200, 180, 150), 2);
                     if (upgrades.Taken.Count > 0)
                     {
                         var names = upgrades.Taken.GroupBy(u => u.Name).Select(g => g.Count() > 1 ? $"{g.Key} X{g.Count()}" : g.Key);
-                        float ly = 210;
+                        float ly = 216;
                         foreach (var line in PixelRenderer.Wrap("BOONS: " + string.Join(",  ", names), 70))
                         {
                             renderer.Text(line, (PixelRenderer.Width - PixelRenderer.TextWidth(line)) / 2, ly, new Color(150, 135, 120));
@@ -891,17 +1061,25 @@ namespace SoulRelease.Game
             private string lastAnim;
             private float animSince;
             private float time;
-            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest;
+            private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
+            private float outAt;
+            private bool spamPress;
+            private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest, spamTest, pushTest;
+            private int stoneFrames;
+            private string pushWorst = "", pushOut = "never";
+            private readonly SortedDictionary<string, int> swings = new(), landed = new();
+            private readonly Dictionary<string, float> fxAt = new(); // picture name -> when to take it
             private int dodges, dodgeTries; private string dodgeFrom;
             private readonly Dictionary<EnemyActor, float> reached = new();
             private readonly Dictionary<EnemyActor, (int dir, int flips)> flips = new();
-            private float dashStartX;
-            private bool soulWasAway; private int awayMinHp = 99, awayAttacks, awayTouches, backAttacks;
+            private float dashStartX, dashCutAt; private int dashFoeHp;
+            private bool soulWasAway; private int awayMinHp = 99, awayGhoulHp = 99, awayAttacks, awayTouches, backAttacks;
 
             public MoveTest(SoulGame game)
             {
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
+                if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 crawlTest = game.args.Contains("--crawl-test");
                 if (crawlTest)
                 {
@@ -909,6 +1087,13 @@ namespace SoulRelease.Game
                     var slug = file.Enemies.First(e => e.Id == "grave_crawler");
                     var mite = file.Enemies.First(e => e.Id == "tomb_mite");
                     slug.ContactDamage = 0; mite.ContactDamage = 0; slug.SpawnTime = mite.SpawnTime = 0.05f;
+                    if (game.args.Contains("--crowd"))
+                    {
+                        // Two on one ledge and three on another: they must turn round when they meet, not push each other
+                        foreach (float x in new[] { 60f, 150f }) game.SpawnEnemy(slug, new Vector2(x, 128));
+                        foreach (float x in new[] { 265f, 315f, 365f }) game.SpawnEnemy(slug, new Vector2(x, 192));
+                        return;
+                    }
                     game.SpawnEnemy(slug, new Vector2(100, 336));
                     game.SpawnEnemy(slug, new Vector2(90, 128));
                     game.SpawnEnemy(mite, new Vector2(130, 256));
@@ -922,7 +1107,8 @@ namespace SoulRelease.Game
                     int ci = Array.IndexOf(game.args, "--climb-test");
                     var spot = ci + 2 < game.args.Length ? game.args[ci + 1].Split(',') : new[] { "3", "6" };
                     game.player.Body.Feet = new Vector2(int.Parse(spot[0]) * 16 + 8, int.Parse(spot[1]) * 16);
-                    var ghoul = file.Enemies.First(e => e.Id == "ghoul");
+                    int ki = Array.IndexOf(game.args, "--climb-enemy"); // another walker instead of ghouls
+                    var ghoul = file.Enemies.First(e => e.Id == (ki >= 0 && ki + 1 < game.args.Length ? game.args[ki + 1] : "ghoul"));
                     ghoul.ContactDamage = 0; ghoul.SpawnTime = 0.05f;
                     foreach (float gx in new[] { 120f, 330f, 560f }) game.SpawnEnemy(ghoul, new Vector2(gx, 336));
                     var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.MoveSpeed * 1.7f, ghoul.Body.H, ghoul.Body.W);
@@ -938,8 +1124,37 @@ namespace SoulRelease.Game
                     game.SpawnEnemy(g, game.player.Body.Feet + new Vector2(110, 0)); game.SpawnEnemy(g, game.player.Body.Feet - new Vector2(110, 0));
                     return;
                 }
+                fxTest = game.args.Contains("--fx-test");
+                if (fxTest)
+                {
+                    // A landing, a light hit, then a heavy one that kills: one picture of each effect.
+                    var g = file.Enemies.First(e => e.Id == "ghoul"); g.Brain = "dummy"; g.SpawnTime = 0.05f; g.MaxHealth = 4; g.ContactDamage = 0;
+                    game.SpawnEnemy(g, game.player.Body.Feet + new Vector2(40, 0));
+                    void Plan(string name, float after) => fxAt.TryAdd(name, time + after);
+                    GameEvents.PlayerLanded += () => { if (time > 0.6f) Plan("land", 0.07f); };
+                    GameEvents.Hit += _ => Plan("hit", 0.13f);
+                    GameEvents.EnemyDied += _ => Plan("death", 0.28f);
+                    return;
+                }
                 dashTest = game.args.Contains("--dash-test");
                 dodgeTest = game.args.Contains("--dodge-test");
+                pushTest = game.args.Contains("--push-test");
+                if (pushTest)
+                {
+                    // A boss and a crowd, all after a hero who stands in a corner
+                    foreach (var id in new[] { "husk_elder", "husk_brute", "husk_brute", "husk_brute", "ghoul", "ghoul", "ghoul", "bone_caster" })
+                    {
+                        var k = file.Enemies.First(e => e.Id == id); k.SpawnTime = 0.05f; k.ContactDamage = 0;
+                        game.SpawnEnemy(k, new Vector2(240 + game.enemies.Count * 12, 336));
+                    }
+                    return;
+                }
+                spamTest = game.args.Contains("--spam-test");
+                if (spamTest)
+                {
+                    GameEvents.PlayerAttackStarted += id => swings[id] = swings.GetValueOrDefault(id) + 1;
+                    GameEvents.Hit += hit => { if (hit.Target is EnemyActor) landed[hit.AttackId] = landed.GetValueOrDefault(hit.AttackId) + 1; };
+                }
                 var dummy = file.Enemies.First(e => e.Id == (dashTest ? "husk_elder" : "ghoul"));
                 dummy.Brain = "dummy"; dummy.MaxHealth = 9999; dummy.SpawnTime = 0.05f;
                 if (!dashTest) dummy.ContactDamage = 0; // the dash test needs it to hurt
@@ -953,6 +1168,39 @@ namespace SoulRelease.Game
                 bool In(float a, float b) => t >= a && t < b;
                 bool At(float a) => t >= a && t - dt < a;
                 float move = 0f; bool jp = false, jh = false, down = false, up = false, light = false, dash = false;
+                if (pushTest)
+                {
+                    // Left corner, right corner, then the boss starts inside the left wall and has to get out
+                    bool crypt = game.runMap == "crypt"; float left = crypt ? 28 : 76, right = 640 - left;
+                    var boss = game.enemies[0];
+                    game.player.Heal(99);
+                    game.player.Body.Feet = new Vector2(t < 8f ? left : t < 16f ? right : 320f, 336);
+                    if (At(16f)) boss.Body.Feet = new Vector2(crypt ? 12 : 28, 336);
+                    foreach (var e in game.enemies)
+                        if (e.Alive && t > 0.5f && t < 16f && Physics.InStone(e.Body, game.map)) { stoneFrames++; pushWorst = $", last {e.Data.Id} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0}"; }
+                    if (t > 16.05f && pushOut == "never" && !Physics.InStone(boss.Body, game.map) && boss.Body.Feet.X > left + 30) pushOut = $"after {t - 16f:0.0} s";
+                    input.Override(0f, false, false, false, false, false, false, false, false);
+                    if (t < 22f) return;
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"push_test_{game.runMap}.txt"),
+                        $"{game.runMap}: {(stoneFrames == 0 && pushOut != "never" ? "ok" : "FAIL")}, enemies in stone {stoneFrames} times{pushWorst}; a boss put inside the wall walks out: {pushOut}");
+                    game.Exit();
+                    return;
+                }
+                if (spamTest)
+                {
+                    // Hammers the heavy attack for 6 s, then the light one: every swing must hit the dummy in front
+                    var foe = game.enemies[0];
+                    foe.Body.Feet = game.player.Body.Feet + new Vector2(game.player.Facing * 24, 0); // knockback would carry it away
+                    spamPress = !spamPress;
+                    input.Override(0f, false, false, false, spamPress && In(8f, 14f), spamPress && In(1f, 7f), false, false, false);
+                    if (t < 15.5f) return;
+                    int level = game.upgrades.Stacks("quick_hands");
+                    bool all = swings.Count > 0 && swings.All(s => landed.GetValueOrDefault(s.Key) == s.Value);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"spam_test_{level}.txt"),
+                        $"Quick Hands x{level}: {(all ? "ok" : "FAIL")}, " + string.Join(", ", swings.Select(s => $"{s.Key} {landed.GetValueOrDefault(s.Key)} hits of {s.Value} swings")));
+                    game.Exit();
+                    return;
+                }
                 if (dodgeTest)
                 {
                     // every 0.85 s: a swing (light, heavy, light in the air), then a dash after 0, 0.05 ... 0.4 s
@@ -972,6 +1220,26 @@ namespace SoulRelease.Game
                         trace.AppendLine($"{(ok ? "ok  " : "FAIL")} {wait:0.00} s into: {dodgeFrom}");
                     }
                     input.Override(0f, air && Now(0.02f), air, false, kind != 1 && Now(swing), kind == 1 && Now(swing), Now(swing + wait), false, false);
+                    return;
+                }
+                if (crawlTest && game.args.Contains("--crowd"))
+                {
+                    // per crawler: seconds spent standing still or pushing, turns, the quickest two turns in a row
+                    input.Override(0f, false, false, false, false, false, false, false, false);
+                    foreach (var e in game.enemies)
+                    {
+                        var c = crowd.TryGetValue(e, out var cc) ? cc : (x: e.Body.Feet.X, dir: e.Facing, still: 0f, turns: 0, last: -9f, quickest: 99f, min: 999f, max: 0f);
+                        if (t > 1f && MathF.Abs(e.Body.Feet.X - c.x) < 8f * dt) c.still += dt;
+                        if (e.Facing != c.dir) { c.turns++; c.quickest = MathF.Min(c.quickest, t - c.last); c.last = t; }
+                        c.x = e.Body.Feet.X; c.dir = e.Facing; c.min = MathF.Min(c.min, c.x); c.max = MathF.Max(c.max, c.x);
+                        crowd[e] = c;
+                    }
+                    if (At(4f) || At(8f)) game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"crowd_{t:0}.png"));
+                    if (t > 25f)
+                    {
+                        System.IO.File.WriteAllLines(System.IO.Path.Combine(AppContext.BaseDirectory, "crowd_test.txt"), crowd.Select(k => $"y {k.Key.Body.Feet.Y:0} x {k.Value.min:0}-{k.Value.max:0} still {k.Value.still:0.0}s of 24 turns {k.Value.turns} quickest {k.Value.quickest:0.00}s aggro {k.Key.Aggro}"));
+                        game.Exit();
+                    }
                     return;
                 }
                 if (crawlTest)
@@ -1013,17 +1281,83 @@ namespace SoulRelease.Game
                 if (soulTest)
                 {
                     var h = game.player;
-                    input.Override(h.SoulAway && t > 2f ? MathF.Sign(game.enemies[0].Body.Feet.X - h.Body.Feet.X) : 0f, false, false, false, t > 1.2f && t % 0.3f < dt, t > 1.2f && t % 0.7f < dt, false, At(0.15f), false);
-                    if (h.SoulAway != soulWasAway) { soulWasAway = h.SoulAway; trace.AppendLine($"{t:0.00} soul {(soulWasAway ? "AWAY" : "back")} hp {h.Health}"); }
+                    bool dashes = game.args.Contains("--boon") && h.SoulAway && t > 2f && t % 0.7f < dt; // with Reaping Step: must not cut either
+                    bool jumps = game.args.Contains("--air") && t > 0.9f && t < 1.3f; // lets it go in the middle of a jump
+                    input.Override(h.SoulAway && t > 2f ? MathF.Sign(game.enemies[0].Body.Feet.X - h.Body.Feet.X) : 0f, jumps && At(0.95f), jumps, false, t > 1.2f && t % 0.3f < dt, t > 1.2f && t % 0.7f < dt, dashes, At(game.args.Contains("--air") ? 1.1f : 0.15f), false);
+                    if (h.SoulAway) awayGhoulHp = game.enemies.Min(e => e.Health);
+                    if (h.SoulAway != soulWasAway) { soulWasAway = h.SoulAway; trace.AppendLine($"{t:0.00} soul {(soulWasAway ? "AWAY" : "back")} hp {h.Health} {(h.Body.Grounded ? "on the ground" : "in the air")}, soul {h.Soul.Current}"); }
                     if (h.SoulAway) { awayMinHp = Math.Min(awayMinHp, h.Health); if (h.Current == PlayerController.State.Attack) awayAttacks++; if (game.enemies.Any(e => e.Hurtbox.Intersects(h.Hurtbox))) awayTouches++; }
                     else if (t > 2f && h.Current == PlayerController.State.Attack) backAttacks++;
                     string d = AppContext.BaseDirectory;
-                    if (At(2.5f)) game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_test.png"));
-                    if (t > 9f) { System.IO.File.WriteAllText(System.IO.Path.Combine(d, "soul_test.txt"), trace + $"while away: lowest hp {awayMinHp}, attack frames {awayAttacks}, frames touching a ghoul {awayTouches}\nafter: attack frames {backAttacks}, hp {h.Health}"); game.Exit(); }
+                    if (h.Soul.Current == SoulOrb.State.Out && outAt == 0f) outAt = t;
+                    foreach (float w in new[] { 0.05f, 0.15f, 0.3f }) if (outAt > 0f && At(outAt + w)) game.renderer.SaveCanvas(System.IO.Path.Combine(d, $"soul_wave_{w * 100:00}.png"));
+                    if (At(2.5f))
+                    {
+                        foreach (var step in Enum.GetValues<PixelRenderer.Step>()) // every step of the same frame (F2)
+                        {
+                            game.renderer.ShowStep = step;
+                            game.renderer.SaveCanvas(System.IO.Path.Combine(d, $"soul_step_{(int)step}.png"));
+                        }
+                        game.renderer.ShowStep = PixelRenderer.Step.Finished;
+                        game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_test.png"));
+                    }
+                    if (At(3f)) game.renderer.ShowStep = PixelRenderer.Step.Light; // with its name on the screen
+                    if (At(3.1f)) { game.renderer.SaveCanvas(System.IO.Path.Combine(d, "soul_step_name.png")); game.renderer.ShowStep = PixelRenderer.Step.Finished; }
+                    if (t > 9f) { System.IO.File.WriteAllText(System.IO.Path.Combine(d, "soul_test.txt"), trace + $"while away: lowest hp {awayMinHp}, attack frames {awayAttacks}, frames touching a ghoul {awayTouches}, lowest ghoul hp {awayGhoulHp}/99\nafter: attack frames {backAttacks}, hp {h.Health}"); game.Exit(); }
+                    return;
+                }
+                if (fxTest)
+                {
+                    // then a run, a dash, and one of every kind of enemy hit at once, then killed
+                    input.Override(In(6.8f, 7.4f) ? -1f : 0f, At(0.5f), t > 0.5f && t < 0.8f, false, At(2.0f), At(3.0f), At(8.0f), false, false);
+                    if (At(0.52f)) fxAt.TryAdd("jump", t + 0.05f);
+                    if (At(6.8f)) fxAt.TryAdd("run", t + 0.5f);
+                    if (At(8.0f)) fxAt.TryAdd("dash", t + 0.15f);
+                    if (At(8.8f))
+                    {
+                        var kinds = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies;
+                        for (int i = 0; i < kinds.Count; i++) { var k = kinds[i]; k.Brain = "dummy"; k.SpawnTime = 0.05f; k.ContactDamage = 0; k.MaxHealth = 99; game.SpawnEnemy(k, new Vector2(110 + i * 72, 336)); }
+                    }
+                    if (At(9.6f) || At(10.6f))
+                        foreach (var e in game.enemies.Where(e => e.CanBeHit).ToList())
+                        {
+                            var hit = new HitInfo(game.player, e, "test", t > 10f ? 999 : 2, e.Hurtbox.Center);
+                            e.TakeHit(hit, default); GameEvents.RaiseHit(hit);
+                        }
+                    if (At(9.6f)) { fxAt.TryAdd("blood", t + 0.15f); fxAt.TryAdd("stains", t + 0.75f); }
+                    if (At(10.6f)) { fxAt.TryAdd("deaths", t + 0.3f); fxAt.TryAdd("crumbling", t + 2.4f); for (int i = 2; i <= 7; i++) fxAt.TryAdd($"vanish{i}", t + i * 0.2f); }
+                    if (game.enemies.Any(e => e.Crumbling)) fxAt.TryAdd("crumble", t + 0.25f);
+                    if (game.enemies.Any(e => e.Crumbling && e.Data.Boss)) fxAt.TryAdd("elder", t + 0.45f);
+                    foreach (var (name, when) in fxAt.ToList())
+                        if (t >= when) { fxAt[name] = 999f; game.renderer.SaveCanvas(System.IO.Path.Combine(AppContext.BaseDirectory, $"fx_{name}.png")); }
+                    if (At(13.8f))
+                    {
+                        // a live Wraith: one picture as it gathers light, one in the swoop
+                        var w = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.First(e => e.Id == "wraith"); w.SpawnTime = 0.05f; w.AttackCooldown = 0.6f;
+                        game.SpawnEnemy(w, game.player.Body.Feet + new Vector2(80, -30));
+                    }
+                    if (game.enemies.Any(e => e.Attack != null && e.Data.Flying)) fxAt.TryAdd("swoop1", t + 0.18f);
+                    if (game.enemies.Any(e => e.Data.Flying && e.Attack != null && e.Attack.IsActiveOnFrame(e.Animator.Frame))) { fxAt.TryAdd("swoop2", t + 0.12f); fxAt.TryAdd("swoop3", t + 0.24f); }
+                    if (t > 17.5f) { System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fx_test.txt"), $"pictures: {string.Join(", ", fxAt.Keys)}; enemies left {game.enemies.Count}; sounds {string.Join(", ", game.sound.Played.Select(k => k.Key + " " + k.Value))}; missing {string.Join(", ", game.sound.Missing)}"); game.Exit(); }
                     return;
                 }
                 if (dashTest)
                 {
+                    if (game.args.Contains("--boon"))
+                    {
+                        // Reaping Step: dashes back and forth through the boss as often as it can; when did it cut?
+                        var foe = game.enemies[0];
+                        bool go = t > 1f && t % 0.1f < dt;
+                        if (foe.Health != dashFoeHp) { trace.AppendLine($"{t:0.00} boss hp {foe.Health}{(dashCutAt > 0f ? $", {t - dashCutAt:0.00} s after the last cut" : "")}"); if (foe.Health < dashFoeHp) dashCutAt = t; dashFoeHp = foe.Health; }
+                        input.Override(go ? MathF.Sign(foe.Body.Feet.X - game.player.Body.Feet.X) : 0f, false, false, false, false, false, go, false, false);
+                        if (t > 14f)
+                        {
+                            int level = game.upgrades.Stacks("reaping_step");
+                            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"dash_test_{level}.txt"), $"level {level}, recharge {game.player.Data.DashCutCooldown:0.00} s\n{trace}");
+                            game.Exit();
+                        }
+                        return;
+                    }
                     // stand left of a boss, then dash right through it
                     input.Override(0f, false, false, false, false, false, At(1.0f), false, false);
                     if (At(1.0f)) dashStartX = game.player.Body.Feet.X;
@@ -1078,7 +1412,7 @@ namespace SoulRelease.Game
                     game.renderer.SaveCanvas(System.IO.Path.Combine(dir, $"moves_{anim}.png"));
                     trace.AppendLine($"   shot {anim} frame {p.Animator.Frame} feet {p.Body.Feet.X:0},{p.Body.Feet.Y:0} facing {p.Facing}");
                 }
-                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest)
+                if (time > 15.5f && !climbTest && !dashTest && !crawlTest && !soulTest && !dodgeTest && !fxTest && !spamTest && !pushTest)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "moves_trace.txt"), trace.ToString());
                     game.Exit();

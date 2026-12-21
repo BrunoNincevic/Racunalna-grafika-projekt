@@ -57,6 +57,44 @@ namespace SoulRelease.Physics2D
             }
         }
 
+        /// <summary>True when the body is inside stone.</summary>
+        public static bool InStone(Body2D b, TileMap map, Vector2 offset = default)
+        {
+            float x = b.Feet.X + offset.X, y = b.Feet.Y + offset.Y, half = b.Width * 0.5f;
+            const float slack = 0.1f; // touching is not overlapping
+            for (int ty = TileMap.ToTile(y - b.Height + slack); ty <= TileMap.ToTile(y - slack); ty++)
+            for (int tx = TileMap.ToTile(x - half + slack); tx <= TileMap.ToTile(x + half - slack); tx++)
+                if (map.Get(tx, ty) == TileKind.Solid) return true;
+            return false;
+        }
+
+        /// <summary>Shoves the body sideways, but never into stone. Returns how far it really went.</summary>
+        public static float Push(Body2D b, TileMap map, float dx)
+        {
+            float from = b.Feet.X;
+            for (float left = MathF.Abs(dx); left > 0f; left -= 1f)
+            {
+                float step = MathF.Sign(dx) * MathF.Min(left, 1f);
+                if (InStone(b, map, new Vector2(step, 0f))) break;
+                b.Feet.X += step;
+            }
+            return b.Feet.X - from;
+        }
+
+        /// <summary>A body that ended up inside stone anyway is put at the nearest free place beside or above it.</summary>
+        public static void Unstick(Body2D b, TileMap map)
+        {
+            if (!InStone(b, map)) return;
+            for (float d = 1f; d <= 160f; d++)
+                foreach (var way in new[] { new Vector2(d, 0f), new Vector2(-d, 0f), new Vector2(0f, -d) })
+                {
+                    float y = b.Feet.Y + way.Y;
+                    if (y - b.Height < 0f || InStone(b, map, way)) continue; // above the map there is only open sky
+                    b.Feet += way;
+                    return;
+                }
+        }
+
         private static void StepX(Body2D b, TileMap map, float dx)
         {
             float newX = b.Feet.X + dx;

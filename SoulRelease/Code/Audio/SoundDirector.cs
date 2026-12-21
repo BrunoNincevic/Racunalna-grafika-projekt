@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SoulRelease.Combat;
 using SoulRelease.Enemies;
 using SoulRelease.Game;
@@ -22,6 +23,7 @@ namespace SoulRelease.Audio
         private WaveDirector.Phase? phaseWas;
         private int waveWas;
         private float stride;
+        private readonly HashSet<EnemyActor> vanished = new(); // corpses already heard falling to dust
 
         /// <summary>Call once per run, after GameEvents.Clear().</summary>
         public SoundDirector(SoundSystem sound, PlayerController player, WaveDirector waves, string mapId)
@@ -56,8 +58,11 @@ namespace SoulRelease.Audio
             if (e.Alive) Enemy(e, s => s.Hurt);
         }
 
-        public void Update(float dt)
+        public void Update(float dt, IReadOnlyList<EnemyActor> enemies)
         {
+            foreach (var e in enemies)
+                if ((e.Crumbling || e.Dissolved > 0f) && vanished.Add(e) && sound.Data.Enemies.TryGetValue(e.Data.Id, out var s)) sound.Play(s.Vanish, e.Body.Feet.X); // at its own speed, to last as long as the dust
+
             // Footsteps: one per stride while really running on the ground
             float speed = MathF.Abs(player.Body.Velocity.X);
             if (player.Current == PlayerController.State.Normal && player.Body.Grounded && speed > 60f)

@@ -84,6 +84,9 @@ namespace SoulRelease.Enemies
         public bool Aggro { get; private set; }
         private float lostTimer, spotMark, lostMark;
         private int patrolDir = 1;
+        private bool waiting; // standing as close as it can get to a target out of reach
+        private bool nearLeft, nearRight; // another enemy is touching it on that side (set by Separate)
+        private float turnTimer;
 
         // wallcrawler (mite): a point on the surface, the surface normal (away from stone), direction around
         private Vector2 surf;   // where it is on the tile grid
@@ -121,6 +124,11 @@ namespace SoulRelease.Enemies
         public Aabb Hurtbox => Data.Hurtbox != null ? Aabb.FromFeet(Body.Feet, Data.Hurtbox, Facing) : Body.Box;
         public bool CanBeHit => Current != State.Dead && Current != State.Spawning;
         public bool Alive => Current != State.Dead;
+        /// <summary>The corpse is fading away (it turns to ash, see WorldEffects).</summary>
+        public bool Crumbling => Current == State.Dead && Animator.Finished && timer > Data.CorpseTime - FadeTime;
+        private float FadeTime => MathF.Min(Data.Boss ? 0.9f : 0.5f, Data.CorpseTime); // a huge corpse takes longer to fall apart
+        /// <summary>0..1: how far a dying spirit has dissolved. Its death art melts away from the hem up, from frame 4 on.</summary>
+        public float Dissolved => Current != State.Dead || !Data.Flying || Animator.Frame < 4 ? 0f : Math.Clamp(Animator.Progress * 1.2f - 0.2f, 0.05f, 1f);
 
         public void TakeHit(in HitInfo hit, Vector2 knockback)
         {
@@ -251,12 +259,12 @@ namespace SoulRelease.Enemies
 
             // Find the way: which platform are we on, which is the target on, what's the next move?
             var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
-            var mine = nav.SegmentAt(Body.Feet, true);
+            var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
             var theirs = nav.SegmentAt(target.Feet, false);
             repathTimer -= dt;
             if (repathTimer <= 0f || navMove == null)
             {
-                navMove = nav.NextMove(mine, theirs);
+                navMove = nav.NextMove(mine, theirs, Body.Feet.X);
                 repathTimer = 0.3f;
             }
 
@@ -265,10 +273,15 @@ namespace SoulRelease.Enemies
             stuckBelowTimer = navMove == null && theirs == mine && dy < -40f ? stuckBelowTimer + dt : 0f;
             if (navMove == null && mine != null && (theirs != mine || stuckBelowTimer > 0.6f) && Body.Grounded)
             {
-                // No way to reach the target from here (too high, too tight a gap): patrol this
-                // platform edge to edge instead of shuffling underneath, until a route opens up.
-                if (Body.WallContact == patrolDir || EdgeAhead(ctx.Map, patrolDir)) patrolDir = -patrolDir;
-                moveX = patrolDir;
+                // No way to reach the target from here (too high, or a Husk that can't jump): come as close as
+                // this platform allows and wait there, facing it, until it comes down or a way opens up.
+                // Starts walking only when the spot is well away, so it doesn't shuffle as the target moves.
+                float half = Body.Width * 0.5f + 2f;
+                float spot = Math.Clamp(target.Feet.X, MathF.Min(mine.Left + half, mine.Right - half), MathF.Max(mine.Left + half, mine.Right - half));
+                float off = spot - Body.Feet.X;
+                if (MathF.Abs(off) > 14f) waiting = false; else if (MathF.Abs(off) < 4f) waiting = true;
+                moveX = waiting || Cramped(ctx.Map) || EdgeAhead(ctx.Map, MathF.Sign(off) >= 0 ? 1 : -1) ? 0f : MathF.Sign(off);
+                if (moveX == 0f && MathF.Abs(dx) > 2f) Facing = dx < 0 ? -1 : 1;
             }
             else if (navMove == null || mine == null)
             {
@@ -398,7 +411,7 @@ namespace SoulRelease.Enemies
             float dx = target.Feet.X - Body.Feet.X;
             float dy = target.Feet.Y - Body.Feet.Y; // > 0: target is below
             float sx = Data.SightRange[0], sy = Data.SightRange.Length > 1 ? Data.SightRange[1] : 40f;
-            bool sees = target.Valid && MathF.Abs(dx) <= sx && MathF.Abs(dy) <= sy;
+            bool sees = target.Valid && MathF.Abs(dx) <= sx && MathF.Abs(dy) <= sy && (Lured || InView(map, target.Center)); // the soul calls through stone
             bool stillTracking = target.Valid && MathF.Abs(dx) <= sx * 1.25f && dy > -sy * 1.6f && dy < sy * 3f;
 
             if (sees)
@@ -428,25 +441,68 @@ namespace SoulRelease.Enemies
                     Facing = (int)moveX;
                     // Slide off an edge only to follow the hero down; never off into nothing above them
                     if (EdgeAhead(map, Facing) && dy < 12f) moveX = 0f;
-                    if (Body.WallContact == Facing) moveX = 0f;
+                    if (WallAhead(map, Facing, 2f) || Near(Facing)) moveX = 0f; // the one in front is in the way: wait
                 }
             }
             else
             {
+                // Nowhere to go (the top of a low pillar): lie still until it sees the hero
+                if (Cramped(map)) { Animator.Play(sprites.Get("idle")); return 0f; }
+
                 // Patrol: crawl to the end of the floor, turn round, repeat
                 if (Body.WallContact == patrolDir || EdgeAhead(map, patrolDir)) patrolDir = -patrolDir;
+                // Bumped into another one: both turn round. With no room behind, wait until it has crawled away.
+                turnTimer -= dt;
+                bool blocked = Near(patrolDir);
+                if (blocked && turnTimer <= 0f && !Near(-patrolDir) && Body.WallContact != -patrolDir && !EdgeAhead(map, -patrolDir, 10f))
+                {
+                    patrolDir = -patrolDir;
+                    turnTimer = 0.4f;
+                    blocked = false;
+                }
                 Facing = patrolDir;
-                moveX = patrolDir * Data.PatrolSpeed;
+                moveX = blocked ? 0f : patrolDir * Data.PatrolSpeed;
             }
 
             Animator.Play(sprites.Get(moveX != 0f ? (sprites.Has("walk") ? "walk" : "run") : "idle"));
             return moveX;
         }
 
-        /// <summary>True when the floor ends just ahead of the front of the body.</summary>
-        private bool EdgeAhead(TileMap map, int dir)
+        private bool Near(int dir) => dir < 0 ? nearLeft : nearRight;
+
+        /// <summary>An edge or a wall close by on both sides: no room to patrol, it would only turn round on the spot.</summary>
+        private bool Cramped(TileMap map)
         {
-            float fx = Body.Feet.X + dir * (Body.Width * 0.5f + 2f);
+            const float room = 12f;
+            return Stops(-1) && Stops(1);
+            bool Stops(int dir) => EdgeAhead(map, dir, room) || WallAhead(map, dir, room);
+        }
+
+        private bool WallAhead(TileMap map, int dir, float reach)
+        {
+            int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + reach));
+            for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); ty <= TileMap.ToTile(Body.Feet.Y - 1f); ty++)
+                if (map.Get(tx, ty) == TileKind.Solid) return true;
+            return false;
+        }
+
+        /// <summary>No stone on the straight line from here to the point (wooden ledges don't hide anything).</summary>
+        private bool InView(TileMap map, Vector2 point)
+        {
+            var from = Body.Box.Center;
+            int steps = Math.Max(1, (int)((point - from).Length() / 4f));
+            for (int i = 1; i < steps; i++)
+            {
+                var p = Vector2.Lerp(from, point, i / (float)steps);
+                if (map.Get(TileMap.ToTile(p.X), TileMap.ToTile(p.Y)) == TileKind.Solid) return false;
+            }
+            return true;
+        }
+
+        /// <summary>True when the floor ends just ahead of the front of the body.</summary>
+        private bool EdgeAhead(TileMap map, int dir, float reach = 2f)
+        {
+            float fx = Body.Feet.X + dir * (Body.Width * 0.5f + reach);
             int tx = TileMap.ToTile(fx), ty = TileMap.ToTile(Body.Feet.Y + 1f);
             return map.Get(tx, ty) == TileKind.Empty;
         }
@@ -618,9 +674,10 @@ namespace SoulRelease.Enemies
             Physics.Move(Body, map, dt);
         }
 
-        /// <summary>Keeps enemies from stacking on one spot.</summary>
-        public static void Separate(List<EnemyActor> list, float dt)
+        /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them. Never pushes anyone into a wall.</summary>
+        public static void Separate(List<EnemyActor> list, TileMap map, float dt)
         {
+            foreach (var e in list) e.nearLeft = e.nearRight = false;
             for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
             {
@@ -629,12 +686,23 @@ namespace SoulRelease.Enemies
                 if (a.Data.Brain == "wallcrawler" || b.Data.Brain == "wallcrawler") continue;
                 float dx = b.Body.Feet.X - a.Body.Feet.X;
                 float minGap = (a.Body.Width + b.Body.Width) * 0.45f;
-                if (MathF.Abs(dx) >= minGap || MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
+                if (MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
+                if (MathF.Abs(dx) < (a.Body.Width + b.Body.Width) * 0.5f + 1f)
+                {
+                    if (dx >= 0f) { a.nearRight = true; b.nearLeft = true; }
+                    else { a.nearLeft = true; b.nearRight = true; }
+                }
+                if (MathF.Abs(dx) >= minGap) continue;
                 float push = (minGap - MathF.Abs(dx)) * 8f * dt * (dx >= 0 ? 1 : -1);
                 if (dx == 0f) push = 1f;
-                a.Body.Feet.X -= push;
-                b.Body.Feet.X += push;
+                // whoever has a wall behind him stays, and the other one moves for both
+                float restA = -push - Physics.Push(a.Body, map, -push);
+                float restB = push - Physics.Push(b.Body, map, push);
+                if (restA != 0f) Physics.Push(b.Body, map, -restA);
+                if (restB != 0f) Physics.Push(a.Body, map, -restB);
             }
+            foreach (var e in list)
+                if (e.Alive && e.Data.Brain != "wallcrawler") Physics.Unstick(e.Body, map);
         }
 
         // ------------------------------------------------------------------ drawing
@@ -664,9 +732,9 @@ namespace SoulRelease.Enemies
                 tint = new Color(c, c, c, a); // premultiplied alpha
             }
             else if (Lured) tint = new Color(255, 225, 160); // entranced by the soul
-            else if (Current == State.Dead && timer > Data.CorpseTime - 0.5f)
+            else if (Crumbling)
             {
-                byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / 0.5f, 0f, 1f));
+                byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / FadeTime, 0f, 1f));
                 tint = new Color(a, a, a, a);
             }
             if (Data.Brain == "wallcrawler" && Current != State.Dead)

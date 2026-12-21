@@ -44,6 +44,14 @@
     "bones":       { "files": ["audio/sfx/bolt_hit_1.ogg", "audio/sfx/bolt_hit_2.ogg"], "volume": 0.35, "pitch": [0.7, 0.9] },
     "bolt_fire":   { "files": ["audio/sfx/bolt_fire_1.ogg", "audio/sfx/bolt_fire_2.ogg"], "volume": 0.4, "pitch": [0.95, 1.1] },
     "bolt_hit":    { "files": ["audio/sfx/bolt_hit_1.ogg", "audio/sfx/bolt_hit_2.ogg"], "volume": 0.4, "pitch": [0.95, 1.15] },
+    // corpses falling to dust (made by tools/make_vanish_sounds.py)
+    // Their length fits the picture (WorldEffects), so keep the pitch near 1. The enemies' own pitch is not used here.
+    "dust":        { "files": ["audio/sfx/vanish_dust_1.wav", "audio/sfx/vanish_dust_2.wav", "audio/sfx/vanish_dust_3.wav"], "volume": 0.2, "pitch": [0.96, 1.04], "gap": 0.06 },
+    "dust_small":  { "files": ["audio/sfx/vanish_dust_1.wav", "audio/sfx/vanish_dust_2.wav", "audio/sfx/vanish_dust_3.wav"], "volume": 0.1, "pitch": [1.1, 1.2], "gap": 0.06 },
+    "dust_brute":  { "files": ["audio/sfx/vanish_brute_1.wav", "audio/sfx/vanish_brute_2.wav"], "volume": 0.3, "pitch": [0.97, 1.03], "gap": 0.06 },
+    "dust_elder":  { "files": ["audio/sfx/vanish_elder.wav"], "volume": 0.4 },
+    "dust_bones":  { "files": ["audio/sfx/vanish_bones_1.wav", "audio/sfx/vanish_bones_2.wav"], "volume": 0.2, "pitch": [0.98, 1.02], "gap": 0.06 },
+    "dissolve":    { "files": ["audio/sfx/vanish_spirit_1.wav", "audio/sfx/vanish_spirit_2.wav"], "volume": 0.22, "pitch": [1.28, 1.42], "gap": 0.06 },
 
     // --- waves and menus
     "wave_start":  { "files": ["audio/sfx/wave_start.ogg"], "volume": 0.5 },
@@ -59,13 +67,13 @@
 
   // Which sound each enemy makes. pitch: big ones use the same growls, slower and deeper.
   "enemies": {
-    "grave_crawler": { "spot": "growl", "attack": "growl", "hurt": "enemy_hurt", "death": "enemy_death", "pitch": 0.9 },
-    "tomb_mite":     { "death": "bones", "pitch": 1.6 },
-    "ghoul":         { "spot": "growl", "attack": "enemy_attack", "hurt": "enemy_hurt", "death": "enemy_death", "pitch": 1.0 },
-    "wraith":        { "spot": "whisper", "attack": "whisper", "hurt": "whisper", "death": "whisper", "pitch": 1.35 },
-    "husk_brute":    { "spot": "growl", "attack": "roar", "hurt": "enemy_hurt", "death": "enemy_death", "pitch": 0.72 },
-    "bone_caster":   { "attack": "whisper", "hurt": "bones", "death": "bones", "pitch": 0.8 },
-    "husk_elder":    { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "pitch": 0.6 }
+    "grave_crawler": { "spot": "growl", "attack": "growl", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust", "pitch": 0.9 },
+    "tomb_mite":     { "death": "bones", "vanish": "dust_small", "pitch": 1.6 },
+    "ghoul":         { "spot": "growl", "attack": "enemy_attack", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust", "pitch": 1.0 },
+    "wraith":        { "spot": "whisper", "attack": "whisper", "hurt": "whisper", "death": "whisper", "vanish": "dissolve", "pitch": 1.35 },
+    "husk_brute":    { "spot": "growl", "attack": "roar", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust_brute", "pitch": 0.72 },
+    "bone_caster":   { "attack": "whisper", "hurt": "bones", "death": "bones", "vanish": "dust_bones", "pitch": 0.8 },
+    "husk_elder":    { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "vanish": "dust_elder", "pitch": 0.6 }
   },
 
   // Loops that fade into each other: "menu", "boss", and one per map id.

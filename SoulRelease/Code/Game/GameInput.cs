@@ -37,6 +37,8 @@ namespace SoulRelease.Game
         public int NumberPressed { get; private set; }
 
         public bool DebugTogglePressed { get; private set; }
+        /// <summary>F2: the next step of how the picture is made (PixelRenderer.Step).</summary>
+        public bool RenderStepPressed { get; private set; }
         public bool FullscreenTogglePressed { get; private set; }
         public bool RestartPressed { get; private set; }
         public bool QuitPressed { get; private set; }
@@ -94,7 +96,7 @@ namespace SoulRelease.Game
             MenuRightPressed = Pressed(Keys.D) || Pressed(Keys.Right);
             MenuUpPressed = Pressed(Keys.W) || Pressed(Keys.Up);
             MenuDownPressed = Pressed(Keys.S) || Pressed(Keys.Down);
-            ConfirmPressed = Pressed(Keys.Enter) || Pressed(Keys.Space) || Pressed(Keys.J) || Pressed(Keys.E);
+            ConfirmPressed = Pressed(Keys.Enter) && !Down(Keys.LeftAlt) /* Alt+Enter = fullscreen */ || Pressed(Keys.Space) || Pressed(Keys.J) || Pressed(Keys.E);
             NumberPressed = Pressed(Keys.D1) || Pressed(Keys.NumPad1) ? 1 : Pressed(Keys.D2) || Pressed(Keys.NumPad2) ? 2 : Pressed(Keys.D3) || Pressed(Keys.NumPad3) ? 3 : 0;
             PadConfirmPressed = Pad.Pressed(map.Confirm);
             PadBackPressed = Pad.Pressed(map.Back);
@@ -106,6 +108,7 @@ namespace SoulRelease.Game
             PausePressed = Pressed(Keys.P) || Pad.Pressed(map.Pause);
 
             DebugTogglePressed = Pressed(Keys.F1);
+            RenderStepPressed = Pressed(Keys.F2);
             FullscreenTogglePressed = Pressed(Keys.F11) || (Down(Keys.LeftAlt) && Pressed(Keys.Enter));
             RestartPressed = Pressed(Keys.R);
             QuitPressed = Pressed(Keys.Escape);

@@ -77,13 +77,14 @@
           "idle":   { "folder": "idle",   "fps": 9,  "loop": true },
           "attack": { "folder": "attack", "fps": 12, "loop": false },
           "hurt":   { "folder": "hurt",   "fps": 16, "loop": false },
-          "death":  { "folder": "death",  "fps": 12, "loop": false }
+          "death":  { "folder": "death",  "fps": 15, "loop": false }
         }
       },
       "body": { "w": 20, "h": 36 },
       "maxHealth": 2, "moveSpeed": 85, "accel": 260, "flying": true, "knockbackScale": 1.2,
     "contactDamage": 1,
       "brain": "flier",
+      "corpseTime": 0.15,         // its death art already fades: gone right after it
       "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
       "attackCooldown": 1.8,
       "attack": {

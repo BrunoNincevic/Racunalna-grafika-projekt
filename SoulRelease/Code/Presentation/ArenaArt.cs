@@ -20,9 +20,13 @@ namespace SoulRelease.Presentation
         private readonly Texture stoneTop;
         private readonly Texture ledge;
 
+        /// <summary>Colour of the fog over the floor: sick green in the crypt, moonlit blue outside.</summary>
+        public Vector3 FogColor { get; }
+
         public ArenaArt(GraphicsDevice device, MapData data = null, SpriteLibrary library = null)
         {
             paintCrypt = data?.Theme == "crypt";
+            FogColor = paintCrypt ? new Vector3(0.30f, 0.40f, 0.34f) : new Vector3(0.42f, 0.46f, 0.60f);
             background = Png(library, data?.Background);
             if (background == null) parallax = LayersFromFiles(library, data) ?? new ParallaxBackground(device, data?.Theme);
             stone = Png(library, data?.SolidTile) ?? Make(device, 16, 16, (x, y) => PaintStone(x, y, false));
@@ -45,6 +49,9 @@ namespace SoulRelease.Presentation
             foreach (var l in data.Layers) if (Png(library, l.Image) is { } tex) art.Add((tex, l.Depth, l.Drift, l.Front));
             return art.Count == 0 ? null : new ParallaxBackground(art);
         }
+
+        /// <summary>Adds the map's own lights (moon, windows, candles) where they are drawn this frame.</summary>
+        public void CollectLights(System.Collections.Generic.List<SceneLight> into) => parallax?.CollectLights(into);
 
         /// <summary>Slides the background layers as the hero moves.</summary>
         public void Update(Vector2 focus, float dt) => parallax?.Update(focus, dt);

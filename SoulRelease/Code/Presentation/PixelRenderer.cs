@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SoulRelease.Physics2D;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
+using Stride.Rendering;
 
 namespace SoulRelease.Presentation
 {
@@ -17,24 +18,111 @@ namespace SoulRelease.Presentation
 
         private readonly GraphicsDevice device;
         private readonly SpriteBatch batch;
-        private readonly Texture canvas;
+        private Texture canvas;    // canvas, glow and hud have the window's resolution, but are drawn to in 640x360 units
         private readonly SpriteBatch backBatch;
         private Texture backdrop;  // the game area in real window pixels: background first, then the canvas on top
+        private Texture lit;       // backdrop after the SoulLight shader, with the glow layer added: what bloom reads
         private int backdropScale; // window pixels per canvas pixel
         private readonly Texture white;
+        private readonly SmoothShapes shapes;
+        private Texture glow; // things that shine by themselves (eyes, sparks): added after the light, never darkened
+        private Texture hud;  // HUD and menus on top of everything: never darkened, never bloomed
+        private readonly Texture bloomA, bloomB; // half-size: bright parts, then blurred
         private GraphicsContext context;
+
+        /// <summary>Which layer the drawing calls go to. Order: World, then Glow, then Hud.</summary>
+        private enum Layer { World, Glow, Hud }
+        private Layer layer;
+        private bool glowUsed, hudUsed;
+
+        /// <summary>Adds colours together (light on light). Glow sprites use colour as brightness and alpha 0.</summary>
+        private static readonly BlendStateDescription AddBlend = new(Blend.One, Blend.One);
+
+        // Our own shaders (Effects/*.sdsl)
+        private readonly EffectInstance light, bright, blur;
+        private static readonly ValueParameterKey<float> DarknessKey = ParameterKeys.NewValue(0f, "SoulLight.Darkness");
+        private static readonly ValueParameterKey<Vector2> LightPosKey = ParameterKeys.NewValue(Vector2.Zero, "SoulLight.LightPos");
+        private static readonly ValueParameterKey<float> LightRadiusKey = ParameterKeys.NewValue(0f, "SoulLight.LightRadius");
+        private static readonly ValueParameterKey<float> VignetteKey = ParameterKeys.NewValue(0f, "SoulLight.Vignette");
+        private static readonly ValueParameterKey<Vector2> CanvasSizeKey = ParameterKeys.NewValue(Vector2.Zero, "SoulLight.CanvasSize");
+        private static readonly ValueParameterKey<float> SceneGlowKey = ParameterKeys.NewValue(0f, "SoulLight.SceneGlow");
+        private static readonly ValueParameterKey<int> LightCountKey = ParameterKeys.NewValue(0, "SoulLight.LightCount");
+        private static readonly ValueParameterKey<Vector4> LightsKey = ParameterKeys.NewValue(Vector4.Zero, "SoulLight.Lights");
+        private static readonly ValueParameterKey<Vector4> LightColorsKey = ParameterKeys.NewValue(Vector4.Zero, "SoulLight.LightColors");
+        public const int MaxSceneLights = 16; // as in SoulLight.sdsl
+        private readonly Vector4[] lightData = new Vector4[MaxSceneLights], lightColors = new Vector4[MaxSceneLights];
+        private static readonly ValueParameterKey<float> FogAmountKey = ParameterKeys.NewValue(0f, "GroundFog.FogAmount");
+        private static readonly ValueParameterKey<Vector3> FogColorKey = ParameterKeys.NewValue(Vector3.Zero, "GroundFog.FogColor");
+        private static readonly ValueParameterKey<float> FogTimeKey = ParameterKeys.NewValue(0f, "GroundFog.FogTime");
+        private static readonly ValueParameterKey<float> FogFloorKey = ParameterKeys.NewValue(0f, "GroundFog.FogFloor");
+        private static readonly ValueParameterKey<float> FogHeightKey = ParameterKeys.NewValue(0f, "GroundFog.FogHeight");
+        private static readonly ValueParameterKey<Vector2> WaveCenterKey = ParameterKeys.NewValue(Vector2.Zero, "Shockwave.WaveCenter");
+        private static readonly ValueParameterKey<float> WaveRadiusKey = ParameterKeys.NewValue(0f, "Shockwave.WaveRadius");
+        private static readonly ValueParameterKey<float> WaveWidthKey = ParameterKeys.NewValue(0f, "Shockwave.WaveWidth");
+        private static readonly ValueParameterKey<float> WaveStrengthKey = ParameterKeys.NewValue(0f, "Shockwave.WaveStrength");
+        private static readonly ValueParameterKey<float> ThresholdKey = ParameterKeys.NewValue(0f, "BloomBright.Threshold");
+        private static readonly ValueParameterKey<Vector2> SourceTexelKey = ParameterKeys.NewValue(Vector2.Zero, "BloomBright.SourceTexel");
+        private static readonly ValueParameterKey<Vector2> StepKey = ParameterKeys.NewValue(Vector2.Zero, "BloomBlur.Step");
+
+        /// <summary>How dark the world is away from the light (0 = as painted, 1 = soul out: dark, cold and grey).</summary>
+        public float Darkness { get; set; }
+        /// <summary>Centre of the soul's light, in canvas pixels.</summary>
+        public Vector2 LightPos { get; set; }
+        /// <summary>Radius of the soul's light, in canvas pixels.</summary>
+        public float LightRadius { get; set; } = 80f;
+        /// <summary>How much the edges of the screen darken (0 = none).</summary>
+        public float Vignette { get; set; }
+        /// <summary>Weaker lights of the scene (moon, windows, candles), seen only while it is dark. Filled each frame.</summary>
+        public List<SceneLight> SceneLights { get; } = new();
+        /// <summary>How much windows and candles brighten what is around them with the soul held (0 = as painted).</summary>
+        public float SceneGlow { get; set; } = 0.6f;
+        /// <summary>Fog over the floor: how thick (0 = none), its colour, and its clock (seconds).</summary>
+        public float FogAmount { get; set; }
+        public Vector3 FogColor { get; set; }
+        public float FogTime { get; set; }
+        public float FogFloor { get; set; } = 336f;
+        public float FogHeight { get; set; } = 72f;
+        /// <summary>The ring that bends the picture when the soul leaves, in canvas pixels (strength 0 = none).</summary>
+        public Vector2 WaveCenter { get; set; }
+        public float WaveRadius { get; set; }
+        public float WaveWidth { get; set; } = 26f;
+        public float WaveStrength { get; set; }
+
+        /// <summary>Which step of making the picture to show (F2 in a fight), to explain how it is put together.</summary>
+        public enum Step { Finished, Painted, Fog, Light, Glow, Bright, Bloom }
+        public Step ShowStep { get; set; }
+        public static readonly string[] StepNames =
+        {
+            "", "1/6 PAINTED WORLD", "2/6 + FOG AND SHOCKWAVE", "3/6 + SOUL LIGHT", "4/6 + EYES AND SPARKS", "5/6 BRIGHT PARTS ONLY", "6/6 BLURRED: THE BLOOM",
+        };
+        private bool Shows(Step s) => ShowStep == Step.Finished || ShowStep >= s;
+
+        /// <summary>Bloom: only colours brighter than this glow (0..1), how strongly (0 = off, 1 = most), how wide (blur step in half-canvas pixels).</summary>
+        public float BloomThreshold { get; set; } = 0.8f;
+        public float BloomStrength { get; set; } = 1f;
+        public float BloomSpread { get; set; } = 2.2f;
 
         public Texture White => white;
 
-        public PixelRenderer(GraphicsDevice device)
+        public PixelRenderer(GraphicsDevice device, EffectSystem effects = null)
         {
             this.device = device;
             batch = new SpriteBatch(device);
             backBatch = new SpriteBatch(device);
-            canvas = Texture.New2D(device, Width, Height, PixelFormat.R8G8B8A8_UNorm,
-                TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            shapes = new SmoothShapes(device);
+            bloomA = Target(Width / 2, Height / 2);
+            bloomB = Target(Width / 2, Height / 2);
             white = Texture.New2D(device, 1, 1, PixelFormat.R8G8B8A8_UNorm, new[] { Color.White });
+            if (effects != null)
+            {
+                light = new EffectInstance(effects.LoadEffect("SoulLight").WaitForResult());
+                bright = new EffectInstance(effects.LoadEffect("BloomBright").WaitForResult());
+                blur = new EffectInstance(effects.LoadEffect("BloomBlur").WaitForResult());
+            }
         }
+
+        private Texture Target(int w, int h) =>
+            Texture.New2D(device, w, h, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
 
         // ------------------------------------------------------------------ frame
 
@@ -45,27 +133,91 @@ namespace SoulRelease.Presentation
             int scale = Math.Clamp((int)MathF.Ceiling(MathF.Min((float)backBuffer.Width / Width, (float)backBuffer.Height / Height)), 1, 6);
             if (backdrop == null || scale != backdropScale)
             {
-                backdrop?.Dispose();
+                foreach (var t in new[] { backdrop, lit, canvas, glow, hud }) t?.Dispose();
                 backdropScale = scale;
-                backdrop = Texture.New2D(device, Width * scale, Height * scale, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+                backdrop = Target(Width * scale, Height * scale);
+                lit = Target(Width * scale, Height * scale);
+                canvas = Target(Width * scale, Height * scale);
+                glow = Target(Width * scale, Height * scale);
+                hud = Target(Width * scale, Height * scale);
             }
             cl.SetRenderTargetAndViewport(null, backdrop);
             cl.Clear(backdrop, clear);
-            cl.SetRenderTargetAndViewport(null, canvas);
-            cl.Clear(canvas, Color.Transparent);
+            foreach (var t in new[] { glow, hud, canvas })
+            {
+                cl.SetRenderTargetAndViewport(null, t);
+                cl.Clear(t, Color.Transparent);
+            }
+            layer = Layer.World;
+            glowUsed = hudUsed = false;
             batch.VirtualResolution = new Vector3(Width, Height, 1f);
             batch.Begin(ctx, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+        }
+
+        /// <summary>
+        /// Ends the world and starts the glow layer: what is drawn from here on shines by itself (eyes, sparks).
+        /// It is not darkened by the soul's light, its colours add up like light (draw dark = nothing), and it feeds the bloom.
+        /// </summary>
+        public void BeginGlow()
+        {
+            if (layer != Layer.World) return;
+            EndCanvas();
+            layer = Layer.Glow;
+            glowUsed = true;
+            StartLayer(glow, AddBlend);
+        }
+
+        /// <summary>
+        /// Starts the HUD layer: everything drawn from here on (hearts, text, menus) sits on top
+        /// of the soul's light, darkness and bloom. Without this call everything counts as world.
+        /// </summary>
+        public void BeginHud()
+        {
+            if (layer == Layer.Hud) return;
+            EndCanvas();
+            layer = Layer.Hud;
+            hudUsed = true;
+            StartLayer(hud, BlendStates.AlphaBlend);
+        }
+
+        private void StartLayer(Texture target, BlendStateDescription blend)
+        {
+            context.CommandList.SetRenderTargetAndViewport(null, target);
+            batch.VirtualResolution = new Vector3(Width, Height, 1f);
+            batch.Begin(context, SpriteSortMode.Deferred, blend, device.SamplerStates.PointClamp);
         }
 
         public void EndCanvas()
         {
             batch.End();
+            if (layer != Layer.World) return; // glow and HUD are put together in Present
             // lay the pixel canvas over the background
             context.CommandList.SetRenderTargetAndViewport(null, backdrop);
             batch.VirtualResolution = new Vector3(Width, Height, 1f);
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
             batch.Draw(canvas, new RectangleF(0, 0, Width, Height), Color.White);
             batch.End();
+        }
+
+        /// <summary>
+        /// Between BeginSmooth and EndSmooth, DrawShape draws particles at exact positions, any size and angle, off the pixel
+        /// grid. They stay in the current layer and in order with what is drawn before and after.
+        /// </summary>
+        public void BeginSmooth() => Restart(device.SamplerStates.LinearClamp);
+        public void EndSmooth() => Restart(device.SamplerStates.PointClamp);
+
+        private void Restart(SamplerState sampler)
+        {
+            batch.End();
+            batch.Begin(context, SpriteSortMode.Deferred, layer == Layer.Glow ? AddBlend : BlendStates.AlphaBlend, sampler);
+        }
+
+        /// <param name="color">Premultiplied; alpha 0 in the glow layer.</param>
+        public void DrawShape(Shape shape, Vector2 center, float w, float h, float angle, Color color)
+        {
+            var tex = shapes.Get(shape, MathF.Max(w, h) * backdropScale);
+            float size = tex.Width;
+            batch.Draw(tex, center, new RectangleF(0, 0, size, size), color, angle, new Vector2(size * 0.5f), new Vector2(w / size, h / size), SpriteEffects.None, ImageOrientation.AsIs, 0f);
         }
 
         /// <summary>
@@ -93,7 +245,7 @@ namespace SoulRelease.Presentation
 
         /// <summary>
         /// Lays what's on the canvas so far over the backdrop and starts a fresh canvas. Smooth (painted) art drawn
-        /// next with BeginSmooth then sits in front of it, and everything drawn on the canvas afterwards in front of that.
+        /// next with BeginPainted then sits in front of it, and everything drawn on the canvas afterwards in front of that.
         /// </summary>
         public void FlushCanvas()
         {
@@ -107,10 +259,10 @@ namespace SoulRelease.Presentation
             batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
         }
 
-        /// <summary>Starts drawing smooth art (the painted rig) at window resolution. Call FlushCanvas first, EndSmooth after.</summary>
-        public void BeginSmooth() => BeginBackdrop();
+        /// <summary>Starts drawing smooth art (the painted rig) at window resolution. Call FlushCanvas first, EndPainted after.</summary>
+        public void BeginPainted() => BeginBackdrop();
 
-        public void EndSmooth() => EndBackdrop();
+        public void EndPainted() => EndBackdrop();
 
         /// <summary>Draws one rig part, filtered, at an unrounded position (canvas pixels).</summary>
         public void DrawPart(Texture tex, Vector2 position, Vector2 origin, Vector2 scale, float angle, bool flip, Color tint)
@@ -122,6 +274,7 @@ namespace SoulRelease.Presentation
         /// <summary>Copies the canvas to the window, scaled up and centred with black bars.</summary>
         public void Present(Texture backBuffer, Texture depthBuffer)
         {
+            PostProcess();
             var cl = context.CommandList;
             cl.SetRenderTargetAndViewport(depthBuffer, backBuffer);
             cl.Clear(backBuffer, Color.Black);
@@ -134,9 +287,110 @@ namespace SoulRelease.Presentation
             var dest = new RectangleF(MathF.Floor((bw - w) / 2) + MathF.Round(shake.X), MathF.Floor((bh - h) / 2) + MathF.Round(shake.Y), w, h);
 
             batch.VirtualResolution = new Vector3(bw, bh, 1f);
-            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
-            batch.Draw(backdrop, dest, Color.White);
+            Compose(dest);
+        }
+
+        /// <summary>
+        /// The GPU passes after drawing: bend, fog and light the world (SoulLight), add the glow layer, then bloom:
+        /// keep only the bright parts at half size (BloomBright) and blur them sideways, then up and down (BloomBlur).
+        /// </summary>
+        private void PostProcess()
+        {
+            var cl = context.CommandList;
+            var full = new RectangleF(0, 0, Width, Height);
+            batch.VirtualResolution = new Vector3(Width, Height, 1f);
+
+            if (light != null)
+            {
+                var p = light.Parameters;
+                bool lightOn = Shows(Step.Light), fogOn = Shows(Step.Fog);
+                p.Set(DarknessKey, lightOn ? Darkness : 0f);
+                p.Set(LightPosKey, new Vector2(LightPos.X / Width, LightPos.Y / Height));
+                p.Set(LightRadiusKey, LightRadius / Height);
+                p.Set(VignetteKey, lightOn ? Vignette : 0f);
+                p.Set(CanvasSizeKey, new Vector2(Width, Height));
+                int n = Math.Min(SceneLights.Count, MaxSceneLights);
+                for (int i = 0; i < MaxSceneLights; i++)
+                {
+                    var l = i < n ? SceneLights[i] : default;
+                    lightData[i] = new Vector4(l.Pos.X / Width, l.Pos.Y / Height, l.Radius / Height, l.Always ? 1f : 0f);
+                    lightColors[i] = new Vector4(l.Color, 0f);
+                }
+                p.Set(SceneGlowKey, lightOn ? SceneGlow : 0f);
+                p.Set(LightCountKey, n);
+                p.Set(LightsKey, lightData);
+                p.Set(LightColorsKey, lightColors);
+                p.Set(FogAmountKey, fogOn ? FogAmount : 0f);
+                p.Set(FogColorKey, FogColor);
+                p.Set(FogTimeKey, FogTime);
+                p.Set(FogFloorKey, FogFloor);
+                p.Set(FogHeightKey, FogHeight);
+                p.Set(WaveCenterKey, WaveCenter);
+                p.Set(WaveRadiusKey, WaveRadius);
+                p.Set(WaveWidthKey, WaveWidth);
+                p.Set(WaveStrengthKey, fogOn ? WaveStrength : 0f);
+            }
+            cl.SetRenderTargetAndViewport(null, lit);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.LinearClamp, effect: light); // linear: the shockwave reads between pixels
+            batch.Draw(backdrop, full, Color.White);
             batch.End();
+            if (glowUsed && Shows(Step.Glow))
+            {
+                batch.Begin(context, SpriteSortMode.Deferred, AddBlend, device.SamplerStates.PointClamp);
+                batch.Draw(glow, full, Color.White);
+                batch.End();
+            }
+
+            if (!BloomOn) return;
+            bright.Parameters.Set(ThresholdKey, BloomThreshold);
+            bright.Parameters.Set(SourceTexelKey, new Vector2(1f / Width, 1f / Height));
+            cl.SetRenderTargetAndViewport(null, bloomA);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.LinearClamp, effect: bright);
+            batch.Draw(lit, full, Color.White);
+            batch.End();
+
+            if (ShowStep == Step.Bright) return;
+            float step = BloomSpread * 2f; // in canvas pixels
+            BlurPass(bloomA, bloomB, new Vector2(step / Width, 0f));
+            BlurPass(bloomB, bloomA, new Vector2(0f, step / Height));
+            // The wide blur skips pixels and leaves a faint grid: a second, narrow one smooths it out
+            BlurPass(bloomA, bloomB, new Vector2(2f / Width, 0f));
+            BlurPass(bloomB, bloomA, new Vector2(0f, 2f / Height));
+        }
+
+        private bool BloomOn => bright != null && blur != null && BloomStrength > 0f;
+
+        private void BlurPass(Texture from, Texture to, Vector2 step)
+        {
+            blur.Parameters.Set(StepKey, step);
+            context.CommandList.SetRenderTargetAndViewport(null, to);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.LinearClamp, effect: blur);
+            batch.Draw(from, new RectangleF(0, 0, Width, Height), Color.White);
+            batch.End();
+        }
+
+        /// <summary>The lit world, its bloom, then the HUD, into the current render target (batch.VirtualResolution set by the caller).</summary>
+        private void Compose(RectangleF dest)
+        {
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
+            if (ShowStep is Step.Bright or Step.Bloom) batch.Draw(bloomA, dest, Color.White);
+            else batch.Draw(lit, dest, Color.White);
+            batch.End();
+
+            if (BloomOn && ShowStep == Step.Finished)
+            {
+                float k = Math.Clamp(BloomStrength, 0f, 1f); // vertex colour tops out at 1
+                batch.Begin(context, SpriteSortMode.Deferred, AddBlend, device.SamplerStates.LinearClamp);
+                batch.Draw(bloomA, dest, new Color(new Vector4(k, k, k, 1f)));
+                batch.End();
+            }
+
+            if (hudUsed)
+            {
+                batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+                batch.Draw(hud, dest, Color.White);
+                batch.End();
+            }
         }
 
         // ------------------------------------------------------------------ drawing
@@ -275,19 +529,34 @@ namespace SoulRelease.Presentation
             tex.Save(context.CommandList, stream, ImageFileType.Png);
         }
 
-        /// <summary>Saves the finished picture (without window borders or shake) as a PNG (call after EndCanvas).</summary>
+        /// <summary>Saves the finished picture, light and HUD included (without window borders or shake) as a PNG (call after EndCanvas).</summary>
         public void SaveCanvas(string path)
         {
+            using var picture = Texture.New2D(device, backdrop.Width, backdrop.Height, PixelFormat.R8G8B8A8_UNorm,
+                TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            PostProcess();
+            context.CommandList.SetRenderTargetAndViewport(null, picture);
+            batch.VirtualResolution = new Vector3(Width, Height, 1f);
+            Compose(new RectangleF(0, 0, Width, Height));
             using var stream = System.IO.File.Create(path);
-            backdrop.Save(context.CommandList, stream, ImageFileType.Png);
+            picture.Save(context.CommandList, stream, ImageFileType.Png);
         }
 
         public void Dispose()
         {
             batch.Dispose();
             backBatch.Dispose();
+            light?.Dispose();
+            bright?.Dispose();
+            blur?.Dispose();
             backdrop?.Dispose();
-            canvas.Dispose();
+            lit?.Dispose();
+            canvas?.Dispose();
+            glow?.Dispose();
+            hud?.Dispose();
+            shapes.Dispose();
+            bloomA.Dispose();
+            bloomB.Dispose();
             white.Dispose();
         }
     }

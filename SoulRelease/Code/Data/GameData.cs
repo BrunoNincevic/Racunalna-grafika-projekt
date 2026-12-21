@@ -190,6 +190,8 @@ namespace SoulRelease.Data
         public float[] Muzzle { get; set; } = { 10, -30 };
         /// <summary>From this fraction of the animation on, a buffered attack can cancel into the next.</summary>
         public float CancelAt { get; set; } = 0.75f;
+        /// <summary>How fast the swing plays: 1 = as drawn, 1.25 = a quarter faster (windup, hit and recovery alike).</summary>
+        public float Speed { get; set; } = 1f;
         /// <summary>Hitting something with this attack bounces the hero up at this speed (down-air pogo). 0 = no bounce.</summary>
         public float Pogo { get; set; }
     }
@@ -261,6 +263,9 @@ namespace SoulRelease.Data
         public float DashPhaseExtra { get; set; } = 0.25f;
         /// <summary>Short safety after a dash so you don't get bumped the instant you come out.</summary>
         public float DashAfterInvulnerability { get; set; } = 0.12f;
+        /// <summary>Attack id that gives the dash its damage (0 until a boon raises it), and the seconds before a dash can cut again.</summary>
+        public string DashAttack { get; set; }
+        public float DashCutCooldown { get; set; } = 2.5f;
 
         /// <summary>Seconds of invulnerability after being hit (the hero blinks).</summary>
         public float HurtInvulnerability { get; set; } = 1.0f;

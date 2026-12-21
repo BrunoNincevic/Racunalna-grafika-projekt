@@ -47,6 +47,10 @@ namespace SoulRelease.Player
         private float dashBufferTimer; // a dash pressed a moment too early still comes out
         private float dashExtra;
         private int airDashesLeft;
+        private AttackInstance dashCut; // this dash wounds whoever it passes through (Reaping Step), null = a plain dodge
+        private float dashCutTimer;
+        /// <summary>Dashing, and this dash wounds (WorldEffects draws its red trail).</summary>
+        public bool DashCuts => Current == State.Dash && dashCut != null;
         private bool jumpCutDone;
         private string bufferedAttack;
         private bool bufferedUp, bufferedDown;
@@ -117,6 +121,7 @@ namespace SoulRelease.Player
             jumpBufferTimer = input.JumpPressed ? Data.JumpBuffer : jumpBufferTimer - dt;
             dashCooldownTimer -= dt;
             dashBufferTimer -= dt;
+            dashCutTimer -= dt;
             invulnTimer -= dt;
             bufferTimer -= dt;
             wallJumpLockTimer -= dt;
@@ -164,7 +169,7 @@ namespace SoulRelease.Player
             if (!Body.Grounded) lastAirY = fallStartY;
 
             UpdateAnimation(input);
-            Animator.Update(dt);
+            Animator.Update(Attack != null ? dt * Attack.Data.Speed : dt);
             Rig?.Follow(Animator.Current?.Name, MathF.Abs(Body.Velocity.X), dt);
             bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
@@ -212,14 +217,7 @@ namespace SoulRelease.Player
                 return;
             }
 
-            if (input.SoulPressed && Soul != null && Soul.Ready && Body.Grounded)
-            {
-                Current = State.SoulCast;
-                soulSpawned = false;
-                moveAnim = null;
-                Animator.Play(sprites.Get(Soul.Data.CastAnim), restart: true);
-                return;
-            }
+            if (TrySoulCast(input)) return;
 
             // Wall slide: in the air, falling, pushing into a wall
             if (Data.WallSlideSpeed > 0f && !Body.Grounded && Body.Velocity.Y > 0f && Body.WallContact != 0
@@ -253,6 +251,8 @@ namespace SoulRelease.Player
                 if (sprites.Has("wallJump")) PlayMove("wallJump");
                 return;
             }
+
+            if (TrySoulCast(input)) return;
 
             bool stillOnWall = Body.WallContact != 0 && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact;
             if (Body.Grounded || !stillOnWall)
@@ -373,7 +373,8 @@ namespace SoulRelease.Player
                 }
             }
 
-            bool canCancel = Animator.Progress >= Attack.Data.CancelAt;
+            // never before the swing has had its chance to hit, whatever cancelAt says
+            bool canCancel = Animator.Progress >= Attack.Data.CancelAt && Animator.Frame > Attack.Data.ActiveFrames[0];
             if (canCancel && bufferedAttack != null)
             {
                 EndAttack();
@@ -405,13 +406,26 @@ namespace SoulRelease.Player
             dashExtra = 0f;
             dashCooldownTimer = Data.DashCooldown;
             Body.Velocity = new Vector2(Facing * Data.DashSpeed, 0f);
+            bool canCut = dashCutTimer <= 0f && !(SoulAway && Soul.Data.BlocksAttacks);
+            dashCut = canCut && Data.DashAttack != null && Data.Attacks.TryGetValue(Data.DashAttack, out var cut) && cut.Damage > 0 ? new AttackInstance(cut, this) : null;
             Animator.Play(sprites.Get("dash"), restart: true);
             GameEvents.RaisePlayerDashed();
         }
 
+        /// <summary>E: let the soul go. Works on the ground, in the air and on a wall.</summary>
+        private bool TrySoulCast(GameInput input)
+        {
+            if (!input.SoulPressed || Soul == null || !Soul.Ready) return false;
+            Current = State.SoulCast;
+            soulSpawned = false;
+            moveAnim = null;
+            Animator.Play(sprites.Get(Soul.Data.CastAnim), restart: true);
+            return true;
+        }
+
         private void UpdateSoulCast(float dt)
         {
-            Run(0f, 0f, dt);
+            if (Body.Grounded) Run(0f, 0f, dt); // in the air he keeps flying the way he was
             if (!soulSpawned && Animator.Frame >= Soul.Data.ReleaseFrame)
             {
                 soulSpawned = true;
@@ -419,13 +433,15 @@ namespace SoulRelease.Player
                 Soul.Release(Body.Feet + new Vector2(Facing * o[0], o[1]), Facing);
                 GameEvents.RaiseSoulReleased();
             }
-            if (Animator.Finished) Current = State.Normal;
+            // in the air the kneeling ends as soon as the soul is out, and he can steer again
+            if (Animator.Finished || soulSpawned && !Body.Grounded && Animator.Frame >= Soul.Data.ReleaseFrame + 2) Current = State.Normal;
         }
 
         private void UpdateDash(IEnumerable<IHittable> targets, float dt)
         {
             dashTimer -= dt;
             Body.Velocity.Y = 0f;
+            if (dashCut != null && dashCut.Resolve(Body.Feet, Facing, targets) > 0) dashCutTimer = Data.DashCutCooldown;
             // Never stop inside an enemy: keep phasing through (even a boss) until clear, within a limit
             if (dashTimer <= 0f && dashExtra < Data.DashPhaseExtra && OverlapsEnemy(targets))
             {
@@ -507,7 +523,7 @@ namespace SoulRelease.Player
             if (Look(out int facing, out var tint)) r.DrawSprite(Animator, Body.Feet, facing, tint);
         }
 
-        /// <summary>Draws the painted rig, smooth, at window resolution (call between FlushCanvas and EndSmooth).</summary>
+        /// <summary>Draws the painted rig, smooth, at window resolution (call between FlushCanvas and EndPainted).</summary>
         public void DrawRig(PixelRenderer r)
         {
             if (Rig != null && Look(out int facing, out var tint)) Rig.Draw(r, Body.Feet, facing, tint);

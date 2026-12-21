@@ -1,0 +1,22 @@
+// A ring that runs outwards and bends the picture like glass (the soul leaving the body).
+// Mixed into SoulLight: Bend says where to read the picture, Crest how bright the edge of the ring is.
+shader Shockwave
+{
+    stage float2 WaveCenter;   // canvas pixels
+    stage float WaveRadius;    // canvas pixels
+    stage float WaveWidth;     // half the thickness of the ring, canvas pixels
+    stage float WaveStrength;  // how far it pushes the picture at most, canvas pixels (0 = no wave)
+
+    // 1 in the middle of the ring, 0 at its edges
+    float Crest(float2 at)
+    {
+        float x = saturate(1.0 - abs(length(at - WaveCenter) - WaveRadius) / max(WaveWidth, 0.001));
+        return x * x * (3.0 - 2.0 * x);
+    }
+
+    float2 Bend(float2 at)
+    {
+        float2 away = at - WaveCenter;
+        return at - away / max(length(away), 0.001) * Crest(at) * WaveStrength;
+    }
+};

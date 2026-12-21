@@ -21,7 +21,8 @@ These are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (free for an
 - Impact Sounds, RPG Audio and Interface Sounds by Kenney: hits, steps, cloth, bells, menus (https://kenney.nl)
 
 The effects are cut, layered, slowed or reversed versions of those files. The sword swings (`swing_*.ogg`), the hit punches (`impact_*.wav`, `hero_hurt_*.wav`, made by tools/make_impact_sounds.cs), the wind (`wind.ogg`)
-and the crypt air with water drops (`crypt_air.ogg`) were generated for this game.
+and the crypt air with water drops (`crypt_air.ogg`) were generated for this game, and so were the
+sounds of enemies falling to dust (`vanish_*.wav`, by `tools/make_vanish_sounds.py`).
 
 ## Code libraries
 

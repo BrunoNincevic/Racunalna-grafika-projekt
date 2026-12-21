@@ -1,0 +1,20 @@
+// Bloom, step 2: a 9-tap Gaussian blur along one direction. PixelRenderer runs it twice,
+// sideways and then up and down: two cheap 1D blurs give the same result as one costly 2D blur.
+shader BloomBlur : SpriteBase
+{
+    stage float2 Step; // distance between taps, in 0..1 picture units (sets how wide the glow spreads)
+
+    float3 Tap(float2 uv) { return Texture0.Sample(Sampler, uv).rgb; }
+
+    stage override float4 Shading()
+    {
+        float2 uv = streams.TexCoord;
+        // Gaussian weights (sigma ~2 taps), they add up to 1
+        float3 c = Tap(uv) * 0.2270;
+        c += (Tap(uv + Step)       + Tap(uv - Step))       * 0.1946;
+        c += (Tap(uv + Step * 2.0) + Tap(uv - Step * 2.0)) * 0.1216;
+        c += (Tap(uv + Step * 3.0) + Tap(uv - Step * 3.0)) * 0.0540;
+        c += (Tap(uv + Step * 4.0) + Tap(uv - Step * 4.0)) * 0.0162;
+        return float4(c, 1.0);
+    }
+};
