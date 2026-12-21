@@ -31,6 +31,7 @@ $marks = @(
     @("ghoul_starved", "fall",   "teal",    @(37, 30)),
     @("ghoul_starved", "land",   "teal",    @(37, 50)),
     @("ghoul_starved", "attack", "teal",    @(37, 45)),
+    @("ghoul_starved", "attack_run", "teal", @(37, 45)),
     @("ghoul_starved", "hurt",   "teal",    @(37, 45)),
     @("wraith",        "idle",   "socket",  @(30, 19, 32, 20)),  # painted, but in another colour while it swoops
     @("wraith",        "attack", "socket",  @(30, 19, 32, 20)),

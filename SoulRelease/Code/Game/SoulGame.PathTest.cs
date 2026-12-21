@@ -57,6 +57,7 @@ namespace SoulRelease.Game
                         float lastTurn = -9f, t = 0f;
                         for (; t < seconds && !there; t += dt)
                         {
+                            e.Alert();
                             e.Update(enemyContext, dt);
                             there = e.Current == EnemyActor.State.Attack;
                             if (e.Facing == dir) continue;
@@ -99,6 +100,7 @@ namespace SoulRelease.Game
                     for (; t < 30f; t += dt)
                     {
                         float x = e.Body.Feet.X;
+                        e.Alert();
                         e.Update(enemyContext, dt);
                         if (!up && e.Body.Velocity.Y < -200f && first) { int k = (int)(x / 16f); takeOffs[k] = takeOffs.GetValueOrDefault(k) + 1; first = false; }
                         up = e.Body.Velocity.Y < 0f;

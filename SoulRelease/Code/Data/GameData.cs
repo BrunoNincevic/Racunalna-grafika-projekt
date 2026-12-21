@@ -183,6 +183,8 @@ namespace SoulRelease.Data
         public float Lunge { get; set; }
         /// <summary>Enemies: the animation frame the lunge comes on, after a wind-up you can see coming (-1 = at once).</summary>
         public int LungeFrame { get; set; } = -1;
+        /// <summary>Enemies: keeps running through the wind-up instead of planting its feet.</summary>
+        public bool CarryRun { get; set; }
         /// <summary>How much run speed the player keeps while swinging (0 = rooted).</summary>
         public float MoveControl { get; set; } = 0.2f;
         public bool AllowedInAir { get; set; } = true;
@@ -345,9 +347,15 @@ namespace SoulRelease.Data
         /// <summary>Patrol speed as a fraction of moveSpeed.</summary>
         public float PatrolSpeed { get; set; } = 0.6f;
         public float AttackCooldown { get; set; } = 1.0f;
+        /// <summary>Chaser: a second attack, thrown straight out of a run from runAttackRange away (needs its animation).</summary>
+        public AttackData RunAttack { get; set; }
+        public float RunAttackRange { get; set; } = 64f;
+        /// <summary>Chaser: wanders its platform until it sees the hero (sightRange ahead, sightBehind at its back), and only then runs.</summary>
+        public bool NeedsSight { get; set; }
+        public float SightBehind { get; set; } = 60f;
         /// <summary>Chaser: distance it keeps from the hero while its attack isn't ready (0 = just runs into him).</summary>
         public float Standoff { get; set; }
-        /// <summary>Chaser with a standoff: speed near the hero, as a fraction of moveSpeed.</summary>
+        /// <summary>Chaser with a standoff: speed while stepping back, as a fraction of moveSpeed.</summary>
         public float StalkSpeed { get; set; } = 0.6f;
         /// <summary>Seconds the body stays after the death animation before fading out.</summary>
         public float CorpseTime { get; set; } = 1.2f;

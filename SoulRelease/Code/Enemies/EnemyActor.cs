@@ -83,6 +83,7 @@ namespace SoulRelease.Enemies
         private NavGraph.Segment goal; // the platform it believes its target is on
         private float goalTimer;
         private bool lunged;
+        private float wanderTimer, wanderFor = 3f;
         private bool wasGrounded = true;
         private float stuckBelowTimer; // how long the target has stayed out of reach above us
 
@@ -140,6 +141,7 @@ namespace SoulRelease.Enemies
         {
             var feel = FeelData.Current;
             Health -= hit.Damage;
+            if (Data.NeedsSight) Alert();
             flashTimer = feel.EnemyFlash.Time;
             Body.Velocity += knockback * Data.KnockbackScale * feel.EnemyKnockback.Scale * (Health <= 0 ? feel.EnemyKnockback.KillScale : 1f);
             if (hit.Attacker is PlayerController p && Current != State.Attack) Facing = p.Body.Feet.X < Body.Feet.X ? -1 : 1;
@@ -231,6 +233,8 @@ namespace SoulRelease.Enemies
         {
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
 
+            if (Data.NeedsSight && !Notices(ctx.Map, target, dt) && Body.Grounded) return Wander(ctx.Map, dt);
+
             float dx = target.Feet.X - Body.Feet.X;
             float dy = target.Feet.Y - Body.Feet.Y; // > 0: player is below
             bool landed = Body.Grounded && !wasGrounded;
@@ -256,6 +260,14 @@ namespace SoulRelease.Enemies
             if (landed) { navMove = null; repathTimer = 0f; routeTaste = Random.Shared.Next(); if (sprites.Has("land")) { Animator.Play(sprites.Get("land"), restart: true); } }
 
             bool sameLevel = MathF.Abs(dy) < 24f;
+            // At full run: strike without breaking stride
+            if (sameLevel && attackCooldown <= 0f && Data.RunAttack != null && sprites.Has(Data.RunAttack.Anim) && MathF.Abs(dx) <= Data.RunAttackRange && MathF.Abs(dx) > Data.AttackRange * 0.8f
+                && Body.Velocity.X * dx > 0f && MathF.Abs(Body.Velocity.X) > Data.MoveSpeed * 0.7f && InView(ctx.Map, target.Center))
+            {
+                Facing = dx < 0 ? -1 : 1;
+                StartAttack(Data.RunAttack);
+                return 0f;
+            }
             if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Data.Attack != null && InView(ctx.Map, target.Center))
             {
                 Facing = dx < 0 ? -1 : 1;
@@ -298,14 +310,13 @@ namespace SoulRelease.Enemies
                 moveX = gap > Data.AttackRange * 0.7f ? MathF.Sign(dx) : 0f;
                 if (Data.Standoff > 0f && sameLevel && mine != null && !target.IsSoul)
                 {
-                    // Close by: stalk instead of running into the hero, and step back while it isn't ready to strike
+                    // Right after a strike: step back out of reach until it is ready again
                     if (attackCooldown > 0f && gap < Data.Standoff + 8f)
                     {
                         int away = dx < 0f ? 1 : -1;
                         backing = gap < Data.Standoff - 6f && !EdgeAhead(ctx.Map, away, 6f) && !WallAhead(ctx.Map, away, 4f);
                         moveX = backing ? away * Data.StalkSpeed : 0f;
                     }
-                    else if (gap < Data.Standoff + 50f) moveX *= Data.StalkSpeed;
                 }
                 if (mine == null && Body.WallContact != 0 && moveX != 0f && Data.CanJump && jumpCooldown <= 0f)
                 {
@@ -362,6 +373,49 @@ namespace SoulRelease.Enemies
             bool strolls = MathF.Abs(moveX) < 0.9f && sprites.Has("walk") || !sprites.Has("run");
             Animator.Play(sprites.Get(moveX == 0f ? "idle" : strolls ? "walk" : "run"));
             return moveX;
+        }
+
+        /// <summary>Makes it notice the hero right away (it was hit).</summary>
+        public void Alert() { Aggro = true; lostTimer = 0f; }
+
+        /// <summary>
+        /// Does it know where the target is? It has to see him first: inside its sight box, nearer at its back than
+        /// ahead, no stone between. Then it keeps after him until it has lost sight of him for a while.
+        /// </summary>
+        private bool Notices(TileMap map, Target target, float dt)
+        {
+            if (Lured) return true;
+            float dx = target.Feet.X - Body.Feet.X, dy = MathF.Abs(target.Feet.Y - Body.Feet.Y);
+            float sx = Data.SightRange[0], sy = Data.SightRange.Length > 1 ? Data.SightRange[1] : 80f;
+            float reach = Aggro ? sx * 1.5f : dx * Facing >= 0f ? sx : Data.SightBehind;
+            if (MathF.Abs(dx) <= reach && dy <= (Aggro ? sy * 1.5f : sy) && InView(map, target.Center))
+            {
+                if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
+                Alert();
+            }
+            else if (Aggro && (lostTimer += dt) > Data.LoseAggroTime && Body.Grounded)
+            {
+                Aggro = false; lostMark = 0.9f; patrolDir = Facing; navMove = null; wanderTimer = 0.8f;
+            }
+            return Aggro;
+        }
+
+        /// <summary>Nobody in sight: shuffles up and down its platform, stopping now and then.</summary>
+        private float Wander(TileMap map, float dt)
+        {
+            wasGrounded = true;
+            wanderTimer -= dt;
+            if (wanderTimer < -wanderFor) { wanderTimer = 0.7f + (float)Random.Shared.NextDouble() * 1.2f; wanderFor = 2f + (float)Random.Shared.NextDouble() * 3f; if (Random.Shared.Next(3) == 0) patrolDir = -patrolDir; }
+            if (wanderTimer > 0f || Cramped(map)) { Animator.Play(sprites.Get("idle")); return 0f; }
+            if (EdgeAhead(map, patrolDir, 4f) || WallAhead(map, patrolDir, 3f) || Near(patrolDir) && !Near(-patrolDir))
+            {
+                patrolDir = -patrolDir;
+                wanderTimer = 0.5f; // stops before it turns back
+                return 0f;
+            }
+            Facing = patrolDir;
+            Animator.Play(sprites.Get(sprites.Has("walk") ? "walk" : "run"));
+            return patrolDir * Data.PatrolSpeed;
         }
 
         /// <summary>The platform the target is on, but only after it has been there a moment (a hop over a ledge changes nothing).</summary>
@@ -656,14 +710,15 @@ namespace SoulRelease.Enemies
             public Int2(int x, int y) { X = x; Y = y; }
         }
 
-        private void StartAttack()
+        private void StartAttack(AttackData attack = null)
         {
+            attack ??= Data.Attack;
             Current = State.Attack;
-            Attack = new AttackInstance(Data.Attack, this);
+            Attack = new AttackInstance(attack, this);
             GameEvents.RaiseEnemyAttackStarted(this);
             fired = false;
             lunged = false;
-            Animator.Play(sprites.Get(Data.Attack.Anim), restart: true);
+            Animator.Play(sprites.Get(attack.Anim), restart: true);
         }
 
         private void UpdateAttack(EnemyContext ctx, Target target)
@@ -719,6 +774,10 @@ namespace SoulRelease.Enemies
                     float target = moveX * Data.MoveSpeed;
                     float accel = Body.Grounded || navMove != null ? Data.Accel : Data.Accel * 0.5f;
                     Body.Velocity.X = Approach(Body.Velocity.X, target, accel * dt);
+                }
+                else if (Current == State.Attack && Attack != null && Attack.Data.CarryRun && Animator.Frame < Attack.Data.LungeFrame && !EdgeAhead(map, Facing, 6f))
+                {
+                    Body.Velocity.X = Facing * Data.MoveSpeed; // still running while the claw goes up
                 }
                 else if (Body.Grounded)
                 {
