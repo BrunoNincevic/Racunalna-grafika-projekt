@@ -189,7 +189,7 @@ namespace SoulRelease.Game
         {
             if (runMap != null) SubmitRun(); // the run being left
             GameEvents.Clear();
-            FeelData.Reload(); // feel.json is read again every run, so R picks up edits
+            FeelData.Reload(); // feel.json is read again every run, so a restart picks up edits
             ScreenShake.Enabled = ShakeOn;
             var mapData = maps.Maps[mapIndex];
             runMap = mapData.Id;
@@ -387,7 +387,7 @@ namespace SoulRelease.Game
                 if (input.PadBackPressed) { ToMapMenu(); return; }
             }
             if (input.DebugTogglePressed) debugDraw = !debugDraw;
-            if (input.RestartPressed) StartRun();
+            if (input.RestartPressed && !player.Alive) StartRun(); // only once dead: R sits next to E (soul). In a fight: pause > RESTART
 
             UpdateUpgradeChoice((float)gameTime.Elapsed.TotalSeconds);
             if (!inMenu && args.Contains("--boon-test") && offer == null && gameTime.Total.TotalSeconds > 1) { offer = upgrades.RollOffer(); GameClock.Paused = true; }
@@ -945,7 +945,7 @@ namespace SoulRelease.Game
             var pad = input.Pad;
             string keys = input.UsingPad
                 ? $"STICK MOVE  {pad.Label(pad.Map.Jump)} JUMP  {pad.Label(pad.Map.LightAttack)} SLASH (+UP, +DOWN IN AIR)  {pad.Label(pad.Map.HeavyAttack)} HEAVY  {pad.Label(pad.Map.Dash)} DASH  {pad.Label(pad.Map.Soul)} SOUL  {pad.Label(pad.Map.Pause)} PAUSE"
-                : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P PAUSE  R RESTART";
+                : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P PAUSE";
             renderer.FillRect(16, PixelRenderer.Height - 10, PixelRenderer.Width - 32, 10, new Color(0, 0, 0, 150)); // readable over the weeds in front
             renderer.Text(keys,
                 22, PixelRenderer.Height - 7, new Color(140, 128, 126));

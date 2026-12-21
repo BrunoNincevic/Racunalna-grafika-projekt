@@ -34,7 +34,7 @@ The game opens on a menu: W/S picks a line (fight, map, music, sound effects, sc
 | Menus | W/S, A/D, Enter | Stick or D-pad, Cross / A picks, Circle / B goes back |
 | Show hitboxes | F1 | |
 | Show how the picture is made, step by step | F2 | |
-| Restart | R | |
+| Rise again after dying (in a fight: Pause, then Restart) | R | Cross / A |
 | Fullscreen | F11 or Alt+Enter | |
 
 PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). Change their buttons in `Content/data/controls.json`. On-screen hints switch to the controller button names when you use one. `--pad-test --offscreen` checks every button with a pretend controller (`pad_test.txt`).

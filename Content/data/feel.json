@@ -1,6 +1,6 @@
 // Game feel: hit-stop, hit flash, knockback, particles and screen shake. Tune numbers here; no code changes needed.
 // Times are in seconds, distances in game pixels (the 640x360 canvas), speeds in pixels per second.
-// Changes are read again when a run starts (R restarts).
+// Changes are read again when a run starts (pause > RESTART).
 {
   // HIT-STOP: the short freeze when a blow lands. Each attack's own freeze is in player.json ("hitstop").
   "hitstop": {
