@@ -1598,6 +1598,12 @@ namespace SoulRelease.Game
                 bool light = false, jump = false, down = false, open = !rival.Guarded && rival.Alive;
                 duelStep++;
                 if (!rival.Alive || frame < 50) { input.Override(0f, false, false, false, false, false, false); return; }
+                if (game.args.Contains("--spam"))
+                {
+                    // mashes the attack button in front of him the whole time
+                    input.Override(gap > 36f ? to : (p.Facing != to ? to * 0.3f : 0f), false, false, false, frame % 6 == 0, false, false);
+                    return;
+                }
                 bool swings = rival.Current == EnemyActor.State.Attack, danger = swings && rival.Animator.Frame < 8;
                 if (round % 3 == 2 && !swings)
                 {
@@ -1607,7 +1613,7 @@ namespace SoulRelease.Game
                     input.Override(move, jump, true, down, light, false, false);
                     return;
                 }
-                if (danger) { move = gap < 92f ? -to : 0f; if (tries >= 2) { tries = 0; round++; } }
+                if (danger) { move = gap < 80f ? -to : 0f; if (tries >= 2) { tries = 0; round++; } }
                 else if (open) { move = gap > 36f ? to : 0f; light = gap < 48f && frame % 6 == 0 && p.Facing == to; }
                 else if (tries < 2) { move = gap > 38f ? to : 0f; light = gap < 46f && frame % 26 == 0 && p.Facing == to; }
                 // else: stands and waits for him to come

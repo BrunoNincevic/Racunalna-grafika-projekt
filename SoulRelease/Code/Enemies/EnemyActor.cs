@@ -202,7 +202,7 @@ namespace SoulRelease.Enemies
                     {
                         case "flier": UpdateFlier(target, dt); break;
                         case "caster": moveX = UpdateCaster(target); break;
-                        case "shieldbearer": moveX = UpdateShieldbearer(ctx.Map, target, dt); break;
+                        case "shieldbearer": moveX = UpdateShieldbearer(ctx.Map, target, ctx.Player, dt); break;
                         case "crawler": moveX = UpdateCrawler(ctx.Map, target, dt); break;
                         case "wallcrawler": UpdateWallCrawler(ctx.Map, dt); break;
                         default: moveX = UpdateChaser(ctx, target, dt); break;

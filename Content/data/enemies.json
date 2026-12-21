@@ -130,14 +130,15 @@
         "damage": 1, "knockback": 200, "hitstop": 0.07, "lunge": 120, "lungeFrame": 6
       },
       "shield": {
-        "openFrame": 1,          // from this frame of its swing on the guard is down
-        "recover": 0.55,         // seconds after the swing before the shield is up again
+        "openFrame": 6,          // from this frame of its swing on the guard is down (the blow itself)
+        "calm": 0.6,             // it waits until the hero has not swung near it for this long
+        "recover": 0.12,         // seconds after the swing before the shield is up again
         "raiseRange": 150,       // the hero nearer than this: shield up
         "spacing": 74,           // distance it keeps while it waits
         "wait": [0.5, 1.3],      // seconds it watches before it goes in
         "backOff": [0.5, 1.1],   // seconds it steps back after a swing
         "advance": 1.0, "retreat": 0.75, // parts of moveSpeed
-        "counterAfter": 3        // this many blocked blows in a row and it strikes back at once
+        "counterAfter": 0        // this many blocked blows in a row and it strikes back at once
       }
     },
     {

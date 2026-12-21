@@ -25,6 +25,7 @@ namespace SoulRelease.Enemies
         private int blocks;         // blows caught in a row
         private bool guardUp;
         private float lowerTimer;   // letting the shield sink again
+        private float calm;         // seconds since the hero last swung near it
 
         /// <summary>For tests and drawing: is the shield up and would it stop a blow from the front?</summary>
         public bool Guarded => Data.Shield != null && Current is State.Chase or State.Hurt && openTimer <= 0f;
@@ -37,7 +38,7 @@ namespace SoulRelease.Enemies
             bool dash = attack.Id == hero.Data.DashAttack;
             bool pogo = attack.Pogo > 0f && feet.Y < Hurtbox.Center.Y;  // stabbed from above
             bool below = feet.Y > Body.Feet.Y + 36f;     // from right underneath, not just from a lower step
-            bool swinging = Current == State.Attack && Animator.Frame >= Data.Shield.OpenFrame;
+            bool swinging = Current == State.Attack && Animator.Frame >= Data.Shield.OpenFrame && Animator.Frame <= Data.Shield.OpenTo;
             if (dash || pogo || below || swinging || openTimer > 0f) return false;
 
             // Up with the shield, whatever it was doing, and turned to the blow
@@ -48,10 +49,11 @@ namespace SoulRelease.Enemies
             Facing = feet.X < Body.Feet.X ? -1 : 1;
             blocks = sinceBlock < 1.2f ? blocks + 1 : 1;
             sinceBlock = 0f;
+            calm = 0f;
             blockTimer = 0.3f;
             Body.Velocity.X = -Facing * 35f * attack.Damage;
             Animator.Play(sprites.Get(sprites.Has("block") ? "block" : "idle"), restart: true);
-            if (blocks >= Data.Shield.CounterAfter) { plan = Plan.GoIn; planTimer = 2f; attackCooldown = 0f; blocks = 0; }
+            if (Data.Shield.CounterAfter > 0 && blocks >= Data.Shield.CounterAfter) { plan = Plan.GoIn; planTimer = 2f; attackCooldown = 0f; blocks = 0; }
             return true;
         }
 
@@ -75,10 +77,14 @@ namespace SoulRelease.Enemies
             Animator.Play(sprites.Get("lower"), restart: true);
         }
 
-        private float UpdateShieldbearer(TileMap map, Target target, float dt)
+        private float UpdateShieldbearer(TileMap map, Target target, PlayerController hero, float dt)
         {
             var s = Data.Shield;
             sinceBlock += dt;
+            // While he keeps swinging at it, it stays behind the shield and waits: no answering blow into a flurry
+            calm += dt;
+            if (hero != null && hero.Current == PlayerController.State.Attack && MathF.Abs(hero.Body.Feet.X - Body.Feet.X) < 110f) calm = 0f;
+            bool quiet = calm >= s.Calm;
             blockTimer -= dt;
             if (!Body.Grounded) { Animator.Play(sprites.Get("idle")); return 0f; }
             if (!target.Valid) { guardUp = false; Animator.Play(sprites.Get("idle")); return 0f; }
@@ -125,16 +131,16 @@ namespace SoulRelease.Enemies
                     if (gap < s.Spacing - 14f) move = -toward * s.Retreat;
                     else if (gap > s.Spacing + 22f) move = toward * s.Advance;
                     bool cornered = move == -toward && !Room(map, -toward);
-                    if (sameLevel && attackCooldown <= 0f && (planTimer <= 0f || cornered)) { plan = Plan.GoIn; planTimer = 2.2f; }
+                    if (sameLevel && quiet && attackCooldown <= 0f && (planTimer <= 0f || cornered)) { plan = Plan.GoIn; planTimer = 2.2f; }
                     break;
 
                 case Plan.GoIn:
-                    if (sameLevel && gap <= Data.AttackRange && attackCooldown <= 0f && InView(map, target.Center))
+                    if (sameLevel && quiet && gap <= Data.AttackRange && attackCooldown <= 0f && InView(map, target.Center))
                     {
                         StartAttack();
                         return 0f;
                     }
-                    move = gap > Data.AttackRange * 0.8f ? toward * s.Advance : 0f;
+                    move = gap > Data.AttackRange * 0.8f && quiet ? toward * s.Advance : 0f;
                     if (planTimer <= 0f || !sameLevel) { plan = Plan.Watch; planTimer = Between(s.Wait); }
                     break;
 

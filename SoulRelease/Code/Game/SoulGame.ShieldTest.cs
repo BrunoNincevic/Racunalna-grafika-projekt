@@ -65,20 +65,20 @@ namespace SoulRelease.Game
                 for (int i = 0; i < 900 && !(e.Current == EnemyActor.State.Attack && e.Animator.Frame >= frame); i++) { player.Body.Feet = Beside(e, -40); Step(e); }
                 return e;
             }
-            foreach (int frame in new[] { 1, 4, 7 })
+            foreach (int frame in new[] { 3, 6, 9 })
             {
-                var e = Swinging(frame); Try($"light in its swing, frame {e.Animator.Frame} of {e.Animator.Current.Frames.Length} ({e.Current})", e, Beside(e, -30), a["light"], true);
+                var e = Swinging(frame); Try($"light in its swing, frame {e.Animator.Frame} of {e.Animator.Current.Frames.Length} ({e.Current})", e, Beside(e, -30), a["light"], e.Animator.Frame >= data.Shield.OpenFrame);
             }
             foreach (float after in new[] { 0.05f, data.Shield.Recover - 0.05f, data.Shield.Recover + 0.05f })
             {
-                var e = Swinging(1);
+                var e = Swinging(data.Shield.OpenFrame);
                 while (e.Current == EnemyActor.State.Attack) Step(e);
                 for (float t = 0; t < after; t += dt) Step(e);
                 Try($"light {after:0.00} s after its swing", e, Beside(e, -30), a["light"], after < data.Shield.Recover);
             }
             {
                 // hit in the swing: how many quick slashes get through before the shield is back?
-                var e = Swinging(2); int through = 0;
+                var e = Swinging(data.Shield.OpenFrame); int through = 0;
                 for (int i = 0; i < 8; i++)
                 {
                     int before = e.Health; player.Body.Feet = Beside(e, -30);

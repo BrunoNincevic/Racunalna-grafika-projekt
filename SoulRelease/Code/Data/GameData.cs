@@ -394,6 +394,10 @@ namespace SoulRelease.Data
     {
         /// <summary>From this frame of its attack on, the guard is down.</summary>
         public int OpenFrame { get; set; } = 1;
+        /// <summary>...up to this frame (later frames are guarded again until it ends).</summary>
+        public int OpenTo { get; set; } = 99;
+        /// <summary>Seconds without the hero swinging near it before it dares to strike.</summary>
+        public float Calm { get; set; } = 0.6f;
         /// <summary>Seconds after its swing (or after being hit in it) before the shield is up again.</summary>
         public float Recover { get; set; } = 0.5f;
         /// <summary>With the hero this near (px) it raises the shield, once it knows about him.</summary>
@@ -407,7 +411,7 @@ namespace SoulRelease.Data
         /// <summary>Speeds behind the shield, as parts of moveSpeed: going in, stepping back.</summary>
         public float Advance { get; set; } = 1f;
         public float Retreat { get; set; } = 0.75f;
-        /// <summary>After this many blocked blows in a row it strikes back at once.</summary>
+        /// <summary>After this many blocked blows in a row it strikes back at once (0 = never).</summary>
         public int CounterAfter { get; set; } = 3;
     }
 
