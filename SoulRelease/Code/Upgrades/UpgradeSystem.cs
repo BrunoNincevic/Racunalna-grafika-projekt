@@ -32,12 +32,8 @@ namespace SoulRelease.Upgrades
         /// <summary>How many times it can be taken in one run (0 = unlimited).</summary>
         public int MaxStacks { get; set; } = 3;
         public List<UpgradeEffect> Effects { get; set; } = new();
-        /// <summary>Optional: what it says and does when taken again (missing = the same as the first time).</summary>
-        public string AgainDescription { get; set; }
+        /// <summary>Optional: what it does when taken again (missing = the same as the first time). The description stays the same.</summary>
         public List<UpgradeEffect> AgainEffects { get; set; }
-
-        /// <summary>What to write on the card for someone who already has it this many times.</summary>
-        public string DescriptionFor(int owned) => owned > 0 && AgainDescription != null ? AgainDescription : Description;
     }
 
     public sealed class UpgradeFileData
