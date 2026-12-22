@@ -16,6 +16,11 @@ namespace SoulRelease.Presentation
         public string Rock { get; set; }
         public string Masonry { get; set; }
         public float[] StoneTint { get; set; } = { 1f, 1f, 1f };
+        /// <summary>Props you stand on are solid: no jumping up through them, you go round (false = one-way ledges).</summary>
+        public bool SolidLedges { get; set; }
+        /// <summary>Props you can't stand on are only scenery: this much darker, and this far sunk into the fog, so the parts you stand on stand out.</summary>
+        public float SceneryShade { get; set; } = 1f;
+        public float SceneryHaze { get; set; }
         /// <summary>Which part of the map the menu shows (top left corner, tiles).</summary>
         public float[] MenuView { get; set; } = { 0f, 0f };
         public List<ZoneData> Zones { get; set; } = new();
@@ -68,6 +73,8 @@ namespace SoulRelease.Presentation
             public float? To { get; set; }
             /// <summary>... or before this one.</summary>
             public float? From { get; set; }
+            /// <summary>Only to look at: you can't stand on it, even if its picture has a "walk".</summary>
+            public bool NoWalk { get; set; }
         }
 
         /// <summary>A map's tiles: its text file, plus the places you can stand on its props.</summary>
@@ -79,11 +86,15 @@ namespace SoulRelease.Presentation
             foreach (var p in art.Props)
             {
                 if (!art.Images.TryGetValue(p.Image, out var image)) throw new InvalidDataException($"{map.World}: no image \"{p.Image}\"");
+                if (p.NoWalk) continue;
                 foreach (var walk in image.Walk)
                 {
                     float left = p.X * TileMap.TileSize, a = walk[0], b = walk[1], under = walk.Length > 2 ? walk[2] : 0f;
                     if (p.Flip) { float w = WidthOf(image); (a, b) = (w - b, w - a); }
-                    tiles.AddLedge((int)MathF.Round((left + a) / TileMap.TileSize), (int)MathF.Round((left + b) / TileMap.TileSize) - 1, (int)MathF.Round(p.Y + under / TileMap.TileSize));
+                    if (p.From is { } from) a = MathF.Max(a, (from - p.X) * TileMap.TileSize);
+                    if (p.To is { } to) b = MathF.Min(b, (to - p.X) * TileMap.TileSize);
+                    if (b - a < 8f) continue;
+                    tiles.AddLedge((int)MathF.Round((left + a) / TileMap.TileSize), (int)MathF.Round((left + b) / TileMap.TileSize) - 1, (int)MathF.Round(p.Y + under / TileMap.TileSize), art.SolidLedges);
                 }
             }
             return tiles;
@@ -139,11 +150,14 @@ namespace SoulRelease.Presentation
             foreach (var p in data.Props)
             {
                 var image = data.Images[p.Image];
-                if (!textures.TryGetValue(p.Image, out var t))
+                bool scenery = p.NoWalk || image.Walk.Length == 0;
+                string key = scenery ? p.Image + "~scenery" : p.Image;
+                if (!textures.TryGetValue(key, out var t))
                 {
                     var pic = Load(image.File); pic.Grade(image.Tint, image.Saturation, keepFlames: image.Lights.Length > 0);
+                    if (scenery) pic.Sink(data.SceneryShade, data.SceneryHaze, FogColor, keepFlames: image.Lights.Length > 0);
                     if (image.Crop > 0) pic.H = Math.Min(pic.H, image.Crop);
-                    textures[p.Image] = t = (Upload(pic), pic.W);
+                    textures[key] = t = (Upload(pic), pic.W);
                 }
                 float cut = p.From is { } from ? MathF.Max(0f, (from - p.X) * T) : 0f;
                 props.Add(new Prop
@@ -281,6 +295,18 @@ namespace SoulRelease.Presentation
             private static int Fold(int v, int n) { v %= 2 * n; if (v < 0) v += 2 * n; return v < n ? v : 2 * n - 1 - v; }
 
             /// <summary>Pulls a picture towards the game's cold, dark colours.</summary>
+            /// <summary>Darker and into the fog: for scenery behind the play.</summary>
+            public void Sink(float shade, float haze, Vector3 fog, bool keepFlames)
+            {
+                for (int i = 0; i < Px.Length; i++)
+                {
+                    var c = Px[i];
+                    if (c.A == 0 || keepFlames && c.R > 200 && c.R - c.B > 70) continue;
+                    float F(float v, float f) => v * shade * (1f - haze) + f * 110f * haze;
+                    Px[i] = new Color(Byte(F(c.R, fog.X)), Byte(F(c.G, fog.Y)), Byte(F(c.B, fog.Z)), c.A);
+                }
+            }
+
             public void Grade(float[] tint, float saturation, bool keepFlames = false)
             {
                 for (int i = 0; i < Px.Length; i++)

@@ -119,14 +119,14 @@ namespace SoulRelease.Game
             Meet(600f);
             for (int i = 0; i < 120; i++) Step();
             Say(seraph.Sleeping && !her.CanBeHit, "she sleeps while he is outside");
-            Say(map.Get(50, 23) == TileKind.OneWay && map.Get(63, 33) == TileKind.Empty && map.Get(45, 30) == TileKind.Empty, "scaffold, pit and doors as built");
+            Say(map.Get(50, 23) != TileKind.Empty && map.Get(63, 33) == TileKind.Empty && map.Get(45, 30) == TileKind.Empty, "scaffold, pit and doors as built");
             player.Body.Feet = new Vector2(900f, seraph.Floor);
             Step(); Step();
             Say(seraph.Current == SeraphFight.Stage.Waking && !her.CanBeHit, "she wakes when he comes in");
             Say(map.Get(63, 33) == TileKind.Solid && map.Get(45, 30) == TileKind.Solid && map.Get(82, 30) == TileKind.Solid && map.Get(45, 5) == TileKind.Solid, "pit filled, doors shut, no way over the walls");
             Awake();
             Say(her.CanBeHit && map.Get(50, 23) == TileKind.Empty && map.Get(50, 29) == TileKind.Empty, "awake: the scaffold is gone");
-            Say(map.Get(60, 24) == TileKind.OneWay, "the chandelier still hangs");
+            Say(map.Get(60, 24) != TileKind.Empty, "the chandelier still hangs");
             her.Forced = null;
             var seen = new System.Collections.Generic.Dictionary<string, int>();
             var was = EnemyActor.SeraphMove.None; float began2 = t, fellAt = 0f, darkest = 0f; bool twice = false; string before2 = "";
@@ -145,7 +145,7 @@ namespace SoulRelease.Game
             Say(!twice, "never the same move twice in a row");
             Say(map.Get(45, 30) == TileKind.Empty && map.Get(45, 5) == TileKind.Empty && map.Get(63, 33) == TileKind.Solid, "doors open again, floor stays closed");
             StartRun();
-            Say(map.Get(50, 23) == TileKind.OneWay && map.Get(60, 24) == TileKind.OneWay && map.Get(63, 33) == TileKind.Empty && seraph == null && soundDirector.BossMusic == null && lighting.Blackout == 0f, "a new run: everything stands again");
+            Say(map.Get(50, 23) != TileKind.Empty && map.Get(60, 24) != TileKind.Empty && map.Get(63, 33) == TileKind.Empty && seraph == null && soundDirector.BossMusic == null && lighting.Blackout == 0f, "a new run: everything stands again");
             log.AppendLine(wrong == 0 ? "ALL OK" : $"{wrong} WRONG");
             System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "seraph_test.txt"), log.ToString());
         }

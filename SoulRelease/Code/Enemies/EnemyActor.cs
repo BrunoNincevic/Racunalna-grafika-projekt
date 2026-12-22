@@ -255,7 +255,15 @@ namespace SoulRelease.Enemies
                 float m = MathF.Abs(airX) > 4f ? MathF.Sign(airX) : 0f;
                 if (navMove != null && navMove.Kind == NavGraph.Move.Jump)
                 {
-                    // a leap: carry straight to the landing spot, slowing as it gets close
+                    // a leap: carry straight to the landing spot, slowing as it gets close. Onto a solid top it stays
+                    // beside it until its feet are above it, or it would bang its head on the underside
+                    var to = navMove.To;
+                    if (!to.OneWay && Body.Feet.Y > to.FeetY - 2f)
+                    {
+                        float half = Body.Width * 0.5f + 1f, x = Body.Feet.X;
+                        if (x <= to.Left - half + 2f && navMove.LandX > x) airX = MathF.Min(navMove.LandX, to.Left - half) - x;
+                        else if (x >= to.Right + half - 2f && navMove.LandX < x) airX = MathF.Max(navMove.LandX, to.Right + half) - x;
+                    }
                     Body.Velocity.X = MathF.Sign(airX) * MathF.Min(LeapSpeed, MathF.Abs(airX) * 6f);
                     if (m != 0f) Facing = (int)m;
                     Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
@@ -338,6 +346,8 @@ namespace SoulRelease.Enemies
                 // Already past the take-off spot on the way to where the move lands? Then just keep going,
                 // never turn back (turning back here made ghouls shuffle left-right at ledge ends).
                 bool past = (x > navMove.FromMax + 2f && navMove.LandX > navMove.FromMax) || (x < navMove.FromMin - 2f && navMove.LandX < navMove.FromMin);
+                // under a solid top it can't jump onto: that is not "past", it has to go back out to the take-off spot
+                if (navMove.Kind == NavGraph.Move.Jump && !navMove.To.OneWay && x > navMove.To.Left - Body.Width * 0.5f && x < navMove.To.Right + Body.Width * 0.5f) past = false;
                 if (past && navMove.Kind != NavGraph.Move.DropThrough)
                 {
                     moveX = MathF.Sign(navMove.LandX - x);

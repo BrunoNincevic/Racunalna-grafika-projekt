@@ -65,11 +65,13 @@ namespace SoulRelease.Physics2D
             return new TileMap(rows.ToArray());
         }
 
-        /// <summary>Adds a one-way platform (a prop you can stand on); stone stays stone.</summary>
-        public void AddLedge(int x0, int x1, int row)
+        private readonly HashSet<(int, int)> ledges = new();
+
+        /// <summary>Adds a platform (a prop you can stand on): one-way, or solid when <paramref name="solid"/> (you have to get round it to stand on it). Stone stays stone.</summary>
+        public void AddLedge(int x0, int x1, int row, bool solid = false)
         {
             for (int x = Math.Max(0, x0); x <= Math.Min(Width - 1, x1); x++)
-                if (row >= 0 && row < Height && tiles[x, row] == TileKind.Empty) tiles[x, row] = TileKind.OneWay;
+                if (row >= 0 && row < Height && tiles[x, row] == TileKind.Empty) { tiles[x, row] = solid ? TileKind.Solid : TileKind.OneWay; ledges.Add((x, row)); }
         }
 
         /// <summary>Goes up whenever a tile changes during a run (a boss breaks the place up), so paths are worked out again.</summary>
@@ -83,10 +85,10 @@ namespace SoulRelease.Physics2D
             Version++;
         }
 
-        /// <summary>Takes away the one-way ledges on these columns of a row.</summary>
+        /// <summary>Takes away the ledges (props, not stone) on these columns of a row.</summary>
         public void ClearLedge(int x0, int x1, int row)
         {
-            for (int x = x0; x <= x1; x++) if (Get(x, row) == TileKind.OneWay) Set(x, row, TileKind.Empty);
+            for (int x = x0; x <= x1; x++) if (Get(x, row) == TileKind.OneWay || ledges.Contains((x, row))) Set(x, row, TileKind.Empty);
         }
 
         public Vector2 FindMarker(char id, Vector2 fallback)

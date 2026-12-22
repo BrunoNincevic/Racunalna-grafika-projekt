@@ -5,6 +5,9 @@
   "masonry": "maps/abbey/wall.png",
   "stoneTint": [0.80, 0.76, 0.92],
   "menuView": [44, 13],
+  "sceneryShade": 0.62,    // props you can't stand on: darker ...
+  "sceneryHaze": 0.22,     // ... and further into the fog, so platforms stand out
+  "solidLedges": true,     // platforms are solid: you jump round them, not up through them
   // How the ground is painted inside these boxes [left, top, right, bottom]: "masonry" = built stone, "cave" = bare rock. Elsewhere: rock with dead grass.
   "zones": [
     { "kind": "cave", "box": [2, 36, 118, 48] },
@@ -14,8 +17,8 @@
   // Walls behind the fight. "image" is repeated; "shade" = how bright; "ragged" = ruined edge: top, left and right, in pixels.
   "walls": [
     { "box": [2, 34, 118, 47], "image": "maps/abbey/rock.png", "shade": 0.24 },
-    { "box": [35, 38, 98, 46], "image": "maps/abbey/crypt.png", "shade": 0.5 },
-    { "box": [45, 11, 82, 33], "image": "maps/abbey/abbey.png", "shade": 0.62, "ragged": [40, 0, 0], "bottom": true },
+    { "box": [35, 38, 98, 46], "image": "maps/abbey/crypt.png", "shade": 0.38 },
+    { "box": [45, 11, 82, 33], "image": "maps/abbey/abbey.png", "shade": 0.46, "ragged": [40, 0, 0], "bottom": true },
     { "box": [107, 7, 118, 30], "image": "maps/abbey/wall.png", "shade": 0.26, "ragged": [26, 0, 0] }
   ],
   // Far layers, far to near. "factor": how fast they pass (1 = with the ground). "bottom": where their lower edge is with the camera at its lowest.
@@ -34,7 +37,7 @@
     "column": { "file": "maps/abbey/column.png", "line": 10, "walk": [[16, 64]], "crop": 122, "tint": [0.58, 0.56, 0.68], "saturation": 0.4 },
     "chandelier": { "file": "maps/abbey/chandelier.png", "line": 96, "walk": [[16, 128]], "tint": [0.85, 0.82, 0.85],
       "lights": [[72, 80, 90, 0.85, 0.56, 0.30, 0.12]] },
-    "scaffold": { "file": "maps/abbey/scaffold.png", "line": 61, "walk": [[16, 176], [16, 176, 96]], "tint": [0.60, 0.58, 0.68], "saturation": 0.5 },
+    "scaffold": { "file": "maps/abbey/scaffold.png", "line": 61, "walk": [[16, 176], [16, 128, 96]], "tint": [0.60, 0.58, 0.68], "saturation": 0.5 },
     "arch": { "file": "maps/abbey/arch.png", "line": 11, "walk": [[8, 142]], "tint": [0.62, 0.60, 0.72], "saturation": 0.5 },
     "buttress": { "file": "maps/abbey/buttress.png", "line": 48, "walk": [[0, 186]], "tint": [0.58, 0.56, 0.66], "saturation": 0.7 },
     "truss": { "file": "maps/abbey/truss.png", "line": 111, "walk": [[16, 224]], "tint": [0.52, 0.50, 0.62], "saturation": 0.35 },
@@ -54,17 +57,16 @@
     { "image": "graves", "x": 97.5, "y": 33, "flip": true, "to": 104 },
     { "image": "mausoleum", "x": 15, "y": 30 },
     { "image": "lantern", "x": 11.6, "y": 34 },
-    { "image": "log", "x": 24, "y": 32 },
+    { "image": "log", "x": 24, "y": 33 },
     { "image": "column", "x": 28, "y": 37 },
     { "image": "lantern", "x": 41.6, "y": 33, "flip": true },
 
     { "image": "buttress", "x": 33.4, "y": 22, "to": 45, "behind": true },
-    { "image": "gallery", "x": 35, "y": 30 },
     { "image": "beam", "x": 22.5, "y": 26 },
 
     { "image": "angel", "x": 67.5, "y": 33, "behind": true },
-    { "image": "truss", "x": 48.2, "y": 17, "behind": true },
-    { "image": "truss", "x": 66.8, "y": 17, "behind": true, "flip": true },
+    { "image": "truss", "x": 48.2, "y": 17, "behind": true, "noWalk": true },
+    { "image": "truss", "x": 66.8, "y": 17, "behind": true, "flip": true, "noWalk": true },
     { "image": "scaffold", "x": 46.5, "y": 23, "behind": true },
     { "image": "candles", "x": 67.2, "y": 33 },
     { "image": "chain", "x": 61.95, "y": 17.2 },
@@ -77,9 +79,9 @@
     { "image": "bridge", "x": 84, "y": 31 },
 
     { "image": "bell", "x": 109.5, "y": 8 },
-    { "image": "beam", "x": 107, "y": 26 },
-    { "image": "beam", "x": 107, "y": 22, "flip": true },
-    { "image": "beam", "x": 107, "y": 18 },
+    { "image": "beam", "x": 107, "y": 26, "to": 111 },
+    { "image": "beam", "x": 107, "y": 22, "flip": true, "from": 114 },
+    { "image": "beam", "x": 107, "y": 18, "to": 111 },
     { "image": "candles", "x": 112, "y": 30 },
 
     { "image": "tomb", "x": 50, "y": 44 },

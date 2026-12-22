@@ -619,6 +619,13 @@ namespace SoulRelease.Game
         private void SaveMapShot()
         {
             if (mapShot < 0) return;
+            if (mapShot == 0)
+            {
+                // and the tiles as the game sees them: # stone, = one-way ledge
+                var dump = new System.Text.StringBuilder();
+                for (int y = 0; y < map.Height; y++) { for (int x = 0; x < map.Width; x++) dump.Append(map.Get(x, y) switch { TileKind.Solid => '#', TileKind.OneWay => '=', _ => '.' }); dump.AppendLine(); }
+                System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "map_tiles.txt"), dump.ToString());
+            }
             int columns = (int)MathF.Ceiling(map.PixelWidth / PixelRenderer.Width), rows = (int)MathF.Ceiling(map.PixelHeight / PixelRenderer.Height);
             renderer.SaveTexture(GraphicsDevice.Presenter.BackBuffer, System.IO.Path.Combine(AppContext.BaseDirectory, $"map_{mapShot % columns}_{mapShot / columns}.png"));
             if (mapShot == columns * rows - 1) Exit();
@@ -1585,10 +1592,11 @@ namespace SoulRelease.Game
             // --tour: walks the hero over the big map from place to place (tiles: column, row of the floor), to watch the camera
             private static readonly (float X, float Row)[] Stops =
             {
-                (17, 30), (24, 30), (28, 32), (36, 30), (32, 26), (36, 22), (43, 22), (46, 18), (50, 17), (60, 17), (62.5f, 24), (71.5f, 21), (76, 21), (79, 17), (82.7f, 19),
-                (87, 23), (93, 23), (98, 27), (103, 27), (106.5f, 23), (110, 22), (115, 18), (110, 22), (106.5f, 23), (101, 27), (96, 31), (92, 37), (94.5f, 44), (96.9f, 40), (91, 37), (86.5f, 35), (91, 37), (94.5f, 44), (76, 44), (66, 41), (62, 37), (58, 33), (62, 37), (62, 44), (40, 42), (26, 41), (30.5f, 37), (30, 32), (16, 30),
+                (17, 30), (24, 30), (30, 26), (36, 22), (43, 22), (46, 18), (52, 23), (62.5f, 24), (71.5f, 21), (76, 21), (82.7f, 19),
+                (87, 23), (93, 23), (98, 27), (103, 27), (106.5f, 23), (116, 22), (109, 18), (116, 22), (106.5f, 23), (101, 27), (96, 31), (76, 33), (62, 37), (66, 41), (76, 44), (94.5f, 44), (96.9f, 40), (91, 37), (86.5f, 35), (91, 37), (94.5f, 44), (76, 44), (62, 44), (40, 42), (26, 41), (62, 44), (66, 41), (62, 37), (58, 33), (16, 30),
             };
             private int stop, still;
+            private float dropDir;
             private readonly System.Text.StringBuilder tour = new();
             private void Tour(GameInput input)
             {
@@ -1603,8 +1611,48 @@ namespace SoulRelease.Game
                     return;
                 }
                 still++;
+                if (still > 900)
+                {
+                    // 15 s without getting there: note it and carry on from there
+                    tour.AppendLine($"{frame / 60f:0.0}s COULD NOT REACH stop {stop} ({tx}, {row}) from ({p.Body.Feet.X / 16f:0.0}, {p.Body.Feet.Y / 16f:0.0})");
+                    p.Body.Feet = new Vector2(tx * 16f, row * 16f - 1f); p.Body.Velocity = Vector2.Zero; still = 0;
+                    return;
+                }
                 float move = MathF.Abs(dx) > 5f ? MathF.Sign(dx) : 0f;
-                bool climb = dy < -6f, jump = p.Body.Grounded && still % 3 == 1 && (climb && MathF.Abs(dx) < 112f || p.Body.WallContact != 0);
+                var map = game.map;
+                // a solid ledge above: go round its end, jump there, and only steer onto it once the feet are above it
+                if (dy < -6f && map.Get((int)tx, (int)row) == TileKind.Solid && map.Get((int)tx, (int)row + 1) == TileKind.Empty)
+                {
+                    int x0 = (int)tx, x1 = (int)tx;
+                    while (x0 > 0 && map.Get(x0 - 1, (int)row) == TileKind.Solid && map.Get(x0 - 1, (int)row - 1) != TileKind.Solid) x0--;
+                    while (x1 < map.Width - 1 && map.Get(x1 + 1, (int)row) == TileKind.Solid && map.Get(x1 + 1, (int)row - 1) != TileKind.Solid) x1++;
+                    float hx = p.Body.Feet.X / 16f, left = x0 - 1.1f, right = x1 + 2.1f;
+                    bool under = hx > x0 - 0.7f && hx < x1 + 1.7f, above = p.Body.Feet.Y < row * 16f - 2f;
+                    float side = MathF.Abs(hx - left) < MathF.Abs(hx - right) && map.Get(x0 - 1, (int)row) != TileKind.Solid ? left : right;
+                    if (!above)
+                    {
+                        float m = MathF.Abs(hx - side) > 0.25f ? MathF.Sign(side - hx) : 0f;
+                        int fy = TileMap.ToTile(p.Body.Feet.Y + 2f);
+                        bool edge = m != 0f && map.Get(TileMap.ToTile(p.Body.Feet.X + m * 10f), fy) == TileKind.Empty; // the floor ends here: jump across
+                        bool go = p.Body.Grounded && !under && (MathF.Abs(hx - side) < 0.6f || edge) && still % 3 == 1;
+                        if (!p.Body.Grounded && MathF.Abs(hx - side) <= 0.6f) m = 0f;
+                        input.Override(m, go, true, false, false, false, false, false);
+                        return;
+                    }
+                }
+                // the place is below a solid floor: walk off its nearer end
+                int ux = TileMap.ToTile(p.Body.Feet.X), uy = TileMap.ToTile(p.Body.Feet.Y + 2f);
+                if (dropDir != 0f && dy > 20f) move = dropDir;
+                if (!p.Body.Grounded || dy <= 20f) dropDir = 0f;
+                else if (dropDir == 0f && map.Get(ux, uy) == TileKind.Solid)
+                {
+                    int a = ux, b = ux;
+                    while (map.Get(a - 1, uy) == TileKind.Solid && map.Get(a - 1, uy - 1) == TileKind.Empty) a--;
+                    while (map.Get(b + 1, uy) == TileKind.Solid && map.Get(b + 1, uy - 1) == TileKind.Empty) b++;
+                    if (tx >= a - 0.5f && tx <= b + 1.5f) move = dropDir = tx - a < b + 1 - tx ? -1f : 1f;
+                }
+                bool climb = dy < -6f,
+ jump = p.Body.Grounded && still % 3 == 1 && (climb && MathF.Abs(dx) < 112f || p.Body.WallContact != 0);
                 bool drop = dy > 20f && MathF.Abs(dx) < 12f && p.Body.Grounded && still % 20 == 0;
                 input.Override(move, jump || drop, !drop, drop, false, false, false, false);
             }
@@ -1686,7 +1734,7 @@ namespace SoulRelease.Game
                     deathShot = true;
                 }
                 bool god = game.args.Contains("--god");
-                if (((deathShot || god) && nextShot >= shots.Length && !game.args.Contains("--tour")) || t > 60f && !game.Recording || stop >= Stops.Length)
+                if (((deathShot || god) && nextShot >= shots.Length && !game.args.Contains("--tour")) || t > 60f && !game.Recording && !game.args.Contains("--tour") || stop >= Stops.Length)
                 {
                     System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "sound_report.txt"),
                         $"output: {game.sound.Output}\npeak {soundPeak:0.00}\nmissing: {string.Join(", ", game.sound.Missing)}\n" + string.Join("\n", game.sound.Played.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));
