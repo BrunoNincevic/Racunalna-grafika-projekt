@@ -9,6 +9,20 @@ using Stride.Core.Mathematics;
 
 namespace SoulRelease.Player
 {
+    /// <summary>What acid ("~" in a level) does to the hero (player.json "acid").</summary>
+    public sealed class AcidData
+    {
+        /// <summary>Hearts it costs, whatever he is doing: a dash, the blink after a hit or an absent soul don't protect him from it.</summary>
+        public int Damage { get; set; } = 1;
+        /// <summary>How deep his feet sink before it counts, in pixels.</summary>
+        public float Depth { get; set; } = 3f;
+        /// <summary>Back on safe ground: seconds he can't move, and seconds he blinks and can't be hurt.</summary>
+        public float Stun { get; set; } = 0.35f;
+        public float Blink { get; set; } = 1.3f;
+        /// <summary>Safe ground must reach this far to both sides of him, in pixels.</summary>
+        public float FromEdge { get; set; } = 20f;
+    }
+
     /// <summary>
     /// The hero. All numbers come from Content/data/player.json (+ the skin file) and all animation choices
     /// use logical names (idle, run, runStart, jump, apex, fall, land, light, light2 ...) that the skin maps to
@@ -60,6 +74,7 @@ namespace SoulRelease.Player
         private float comboTimer;
         private float wallJumpLockTimer;
         private float landStunTimer;
+        private Vector2 safeGround;  // where he last stood well away from any edge: acid throws him back there
         private float fallStartY, lastAirY; // where the current fall began, for hard landings
 
         // Movement animation bookkeeping (purely visual, never blocks input)
@@ -74,6 +89,7 @@ namespace SoulRelease.Player
             Body = new Body2D(data.Body.W, data.Body.H) { Feet = spawnFeet };
             if (soulSprites != null && data.Soul != null) Soul = new SoulOrb(data.Soul, soulSprites, soulGlow);
             Health = data.MaxHealth;
+            safeGround = spawnFeet;
             Animator.Play(sprites.Get("idle"));
         }
 
@@ -167,6 +183,11 @@ namespace SoulRelease.Player
                 OnLanded(LastFallHeight);
             }
             if (!Body.Grounded) lastAirY = fallStartY;
+            if (map.HasAcid && Alive)
+            {
+                if (map.InAcid(Body.Box, Data.Acid.Depth)) FallInAcid();
+                else if (Body.Grounded && FirmGround(map)) safeGround = Body.Feet;
+            }
 
             UpdateAnimation(input);
             Animator.Update(Attack != null ? dt * Attack.Data.Speed : dt);
@@ -174,6 +195,50 @@ namespace SoulRelease.Player
             bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
             if (wasAway && !SoulAway && Soul.Data.ProtectsHero) invulnTimer = MathF.Max(invulnTimer, Soul.Data.ReturnGrace); // blinks: protection is ending
+        }
+
+        // ------------------------------------------------------------------ acid
+
+        /// <summary>Floor under him and to both sides, with room to stand.</summary>
+        private bool FirmGround(TileMap map)
+        {
+            int row = TileMap.ToTile(Body.Feet.Y + 1f), head = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f);
+            for (int x = TileMap.ToTile(Body.Feet.X - Data.Acid.FromEdge); x <= TileMap.ToTile(Body.Feet.X + Data.Acid.FromEdge); x++)
+            {
+                if (map.Get(x, row) is not (TileKind.Solid or TileKind.OneWay)) return false;
+                for (int y = head; y < row; y++) if (map.Get(x, y) == TileKind.Solid) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Costs hearts and puts him back where he last stood safely, so he can never stay in it. With his last heart he dies in it.</summary>
+        private void FallInAcid()
+        {
+            var at = Body.Feet;
+            Health = Math.Max(0, Health - Data.Acid.Damage);
+            Attack = null;
+            bufferedAttack = null;
+            moveAnim = null;
+            ComboStep = 0;
+            jumpBufferTimer = dashBufferTimer = coyoteTimer = wallJumpLockTimer = 0f;
+            Body.Velocity = Vector2.Zero;
+            GameClock.Hitstop(0.08f);
+            GameEvents.RaiseAcidTouched(this, at);
+            if (Health <= 0)
+            {
+                Current = State.Dead;
+                Animator.Play(sprites.Get("death"), restart: true);
+                GameEvents.RaisePlayerDied();
+                return;
+            }
+            Body.Feet = safeGround;
+            Body.Grounded = true;
+            fallStartY = lastAirY = safeGround.Y;
+            Current = State.Hurt;
+            hurtTimer = Data.Acid.Stun;
+            invulnTimer = MathF.Max(invulnTimer, Data.Acid.Blink);
+            Animator.Play(sprites.Get("hurt"), restart: true);
+            GameEvents.RaisePlayerHurt(Health);
         }
 
         // ------------------------------------------------------------------ states

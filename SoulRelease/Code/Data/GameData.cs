@@ -307,6 +307,7 @@ namespace SoulRelease.Data
 
         /// <summary>Soul Release settings (see Player/SoulOrb.cs).</summary>
         public Player.SoulData Soul { get; set; }
+        public Player.AcidData Acid { get; set; } = new();
     }
 
     public sealed class EnemyData

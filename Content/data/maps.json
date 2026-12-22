@@ -1,9 +1,11 @@
-﻿// Maps offered on the start menu, in order. "level" is the tile layout (Content/levels),
+// Maps offered on the start menu, in order. "level" is the tile layout (Content/levels),
 // "theme" picks the placeholder look, "background"/"tiles" (optional, under Content/) swap in real art.
 {
   "maps": [
     { "id": "abbey", "name": "The Fallen Abbey", "subtitle": "Three screens of ruins, and tunnels below",
       "level": "levels/abbey.txt", "theme": "graveyard", "world": "levels/abbey_art.json" },
+    { "id": "castle", "name": "The Broken Castle", "subtitle": "Mind the pit under the great hall",
+      "level": "levels/castle.txt", "theme": "graveyard", "world": "levels/castle_art.json" },
     { "id": "graveyard", "name": "Cathedral Graveyard", "subtitle": "Moonlight over the ruined cathedral",
       "level": "levels/arena.txt", "theme": "graveyard" },
     { "id": "crypt", "name": "The Sunken Crypt", "subtitle": "Below the graveyard, where the bones climb",

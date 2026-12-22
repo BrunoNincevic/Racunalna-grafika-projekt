@@ -38,6 +38,10 @@ namespace SoulRelease.Enemies
             public float FromMin, FromMax;
             /// <summary>Where to aim for while in the air (pixel x).</summary>
             public float LandX;
+            /// <summary>Sideways speed in the air (0 = the walker's usual leap).</summary>
+            public float Speed;
+            /// <summary>Part of its full jump speed the walker takes off with (lower under a low ceiling).</summary>
+            public float Lift = 1f;
             /// <summary>Seconds the move takes, without the walk to it.</summary>
             public float Cost;
         }
@@ -62,13 +66,14 @@ namespace SoulRelease.Enemies
             byTile = new Segment[map.Width, map.Height + 1];
             BuildSegments();
             foreach (var s in Segments) BuildLinks(s, maxJumpTiles);
+            if (map.HasAcid && maxJumpTiles > 0) foreach (var s in Segments) AddLeaps(s, maxJumpTiles);
         }
 
         private bool Supports(int x, int y) => map.Get(x, y) is TileKind.Solid or TileKind.OneWay;
         private bool Free(int x, int y) => map.Get(x, y) != TileKind.Solid;
         private bool Standable(int x, int floor)
         {
-            if (!Supports(x, floor)) return false;
+            if (!Supports(x, floor) || map.Get(x, floor - 1) == TileKind.Acid) return false; // nobody walks on the bottom of a pool
             for (int r = 1; r <= headroom; r++) if (!Free(x, floor - r)) return false;
             return true;
         }
@@ -100,7 +105,7 @@ namespace SoulRelease.Enemies
             if (x < 0 || x >= map.Width) return null;
             for (int f = Math.Max(1, fromRow); f < map.Height; f++)
             {
-                if (map.Get(x, f - 1) == TileKind.Solid) return null; // fell into a wall
+                if (map.Get(x, f - 1) is TileKind.Solid or TileKind.Acid) return null; // fell into a wall, or into acid
                 if (byTile[x, f] != null) return byTile[x, f];
             }
             return null;
@@ -116,6 +121,7 @@ namespace SoulRelease.Enemies
                 Segment found = null; bool stops = false;
                 for (int c = Math.Max(0, c0); c <= Math.Min(map.Width - 1, c1); c++)
                 {
+                    if (map.Get(c, f) == TileKind.Acid) return null;
                     if (!Supports(c, f)) continue;
                     stops = true;
                     if (byTile[c, f] != null && (found == null || c == mid)) found = byTile[c, f];
@@ -223,6 +229,40 @@ namespace SoulRelease.Enemies
             }
         }
 
+        /// <summary>How much faster than usual a walker leaps across acid.</summary>
+        private const float LongLeap = 1.4f;
+
+        /// <summary>
+        /// Leaps over acid, to a floor up to maxUp tiles higher or 4 lower: with a run-up, so faster than a climb, and only
+        /// where the flight comes down well inside the other floor. Everywhere else a gap is walked round.
+        /// </summary>
+        private void AddLeaps(Segment s, int maxUp)
+        {
+            float speed = leapSpeed * LongLeap;
+            foreach (var to in Segments)
+            {
+                int up = s.Floor - to.Floor;
+                if (to == s || up > maxUp || up < -4) continue;
+                int dir = to.X0 > s.X1 ? 1 : to.X1 < s.X0 ? -1 : 0;
+                if (dir == 0) continue;
+                float edge = dir > 0 ? s.Right : s.Left, near = dir > 0 ? to.Left : to.Right;
+                if (!map.AcidBelow((int)((edge + near) / 2f / TileMap.TileSize), Math.Min(s.Floor, to.Floor))) continue;
+                float take = edge - dir * 4f, land = near + dir * MathF.Min(22f, (to.Right - to.Left) / 2f);
+                if (HitsStone(take, s.FeetY)) continue;
+                foreach (float lift in new[] { 1f, 0.9f, 0.8f, 0.7f }) // a full jump, or a flatter one under a low ceiling
+                {
+                    float v = jumpV * lift, rest = v * v / (2f * gravity) - up * TileMap.TileSize;
+                    if (rest <= 0f) break;
+                    float airTime = v / gravity + MathF.Sqrt(2f * rest / gravity);
+                    if (MathF.Abs(near - edge) > speed * airTime) break;
+                    // also from a step further back: it doesn't always stop on the exact pixel
+                    if (!ClearPath(s, to, take, land, speed, lift) || !ClearPath(s, to, take - dir * 7f, land, speed, lift)) continue;
+                    Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take - (dir > 0 ? 5f : 0f), FromMax = take + (dir > 0 ? 0f : 5f), LandX = land, Speed = speed, Lift = lift, Cost = airTime + 0.4f });
+                    break;
+                }
+            }
+        }
+
         /// <summary>
         /// Every sensible way up onto a one-way ledge: landing spots all along it, each reached straight from below
         /// and with leaps from the left and from the right. Returns false if none of them flies clean.
@@ -261,20 +301,22 @@ namespace SoulRelease.Enemies
         private float Reach(int up) => leapSpeed * AirTime(up) * 0.85f; // keep a margin
 
         /// <summary>No solid tile where the body passes between take-off and landing (head room included).</summary>
-        private bool ClearPath(Segment s, Segment to, float fromX, float landX)
+        private bool ClearPath(Segment s, Segment to, float fromX, float landX, float speed = 0f, float lift = 1f)
         {
+            if (speed <= 0f) speed = leapSpeed;
             int c0 = (int)((Math.Min(fromX, landX) - 10f) / TileMap.TileSize), c1 = (int)((Math.Max(fromX, landX) + 10f) / TileMap.TileSize);
             // Fly the jump the way the enemy will (jump speed, gravity, leap speed) and check the body never
             // hits stone on the way and comes down on the target.
-            float x = fromX, y = s.FeetY, vy = -jumpV;
+            float x = fromX, y = s.FeetY, vy = -jumpV * lift;
             const float step = 1f / 60f;
             for (int i = 0; i < 240; i++)
             {
                 float dx = landX - x;
-                float nx = x + MathF.Sign(dx) * MathF.Min(leapSpeed, MathF.Abs(dx) * 6f) * step;
+                float nx = x + MathF.Sign(dx) * MathF.Min(speed, MathF.Abs(dx) * 6f) * step;
                 if (!HitsStone(nx, y)) x = nx; // sliding up a wall is fine, like the real physics
                 vy = MathF.Min(vy + gravity * step, 420f);
                 float ny = y + vy * step;
+                if (map.HasAcid && map.InAcid(new Aabb(x - bodyW / 2f, ny - bodyH, bodyW, bodyH), 0f)) return false;
                 if (HitsStone(x, ny))
                 {
                     if (vy < 0f) return false; // head hits a ceiling

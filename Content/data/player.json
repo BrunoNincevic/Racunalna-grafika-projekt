@@ -51,6 +51,16 @@
     }
   },
 
+  // ACID (some maps): falling in costs hearts whatever he is doing (dash, blink and an absent soul don't help),
+  // then he is back on the last ground where he stood well away from the edge.
+  "acid": {
+    "damage": 1,
+    "depth": 3,       // pixels his feet sink in before it counts
+    "stun": 0.35,     // seconds he can't move once he is back
+    "blink": 1.3,     // seconds he can't be hurt
+    "fromEdge": 20    // safe ground reaches this many pixels to both sides of him
+  },
+
   // WALLS: push into a wall while falling to slide down it, jump to kick off.
   "wallSlideSpeed": 70,
   "wallJumpVelocity": [200, 400],

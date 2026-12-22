@@ -23,6 +23,8 @@ namespace SoulRelease.Presentation
         public float SceneryHaze { get; set; }
         /// <summary>Which part of the map the menu shows (top left corner, tiles).</summary>
         public float[] MenuView { get; set; } = { 0f, 0f };
+        /// <summary>How the acid ("~" in the level) looks (left out = the usual green).</summary>
+        public AcidLookData Acid { get; set; }
         public List<ZoneData> Zones { get; set; } = new();
         public List<BackWallData> Walls { get; set; } = new();
         public List<BackdropData> Backdrops { get; set; } = new();
@@ -133,6 +135,7 @@ namespace SoulRelease.Presentation
         private float time;
 
         public Vector3 FogColor => new(data.FogColor[0], data.FogColor[1], data.FogColor[2]);
+        public AcidLookData Acid => data.Acid;
         public Vector2 MenuView => new(data.MenuView[0] * T, data.MenuView[1] * T);
 
         public WorldArt(GraphicsDevice device, WorldArtData data, TileMap map)

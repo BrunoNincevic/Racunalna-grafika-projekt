@@ -104,6 +104,11 @@ namespace SoulRelease.Waves
         /// <summary>Is this enemy part of the wave now running?</summary>
         public bool Has(string enemyId) => currentWave.Spawns.Any(s => s.Enemy == enemyId);
 
+        /// <summary>Can this enemy walk from there to the hero? Off-screen places from which it can are used first (null = don't ask).</summary>
+        public Func<string, Vector2, Vector2, bool> CanReach { get; set; }
+        /// <summary>Bosses rise at the map's "E" markers, if it has any: only there is room for them.</summary>
+        public Func<string, bool> IsBoss { get; set; }
+
         public WaveDirector(WaveFileData data, TileMap map, Func<string, bool> isFlier, string mapId = null)
         {
             this.mapId = mapId;
@@ -213,6 +218,12 @@ namespace SoulRelease.Waves
 
         private Vector2 PickPoint(Pending p, Vector2 playerFeet)
         {
+            if (string.IsNullOrEmpty(p.At) && IsBoss?.Invoke(p.Enemy) == true && map.Markers.Any(m => m.Id == 'E'))
+            {
+                var rooms = map.Markers.Where(m => m.Id == 'E').Select(m => m.Feet).ToList();
+                var away = rooms.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
+                return away.Count > 0 ? away[rng.Next(away.Count)] : rooms.OrderByDescending(pt => Vector2.Distance(pt, playerFeet)).First();
+            }
             if (p.At == "ledge")
             {
                 // On top of a random one-way ledge tile (Tomb Mites live on ledges)
@@ -232,7 +243,7 @@ namespace SoulRelease.Waves
                 var floors = map.Markers.Where(m => m.Id == 'S' && StoneRun(m.Feet) >= 8).Select(m => m.Feet).ToList();
                 var farFloors = floors.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
                 if (farFloors.Count > 0) floors = farFloors;
-                if (floors.Count > 0) return Close(floors, playerFeet) ?? floors[rng.Next(floors.Count)];
+                if (floors.Count > 0) return Close(floors, playerFeet, p.Enemy) ?? floors[rng.Next(floors.Count)];
             }
             char marker = p.At == "ground" ? 'S' : !string.IsNullOrEmpty(p.At) ? p.At[0] : isFlier(p.Enemy) ? 'F' : 'S';
             var points = map.Markers.Where(m => m.Id == marker).Select(m => m.Feet).ToList();
@@ -242,7 +253,7 @@ namespace SoulRelease.Waves
             // Never spawn right on top of the player
             var far = points.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
             if (far.Count > 0) points = far;
-            return Close(points, playerFeet) ?? points[rng.Next(points.Count)];
+            return Close(points, playerFeet, p.Enemy) ?? points[rng.Next(points.Count)];
         }
 
         /// <summary>How many tiles of stone floor in a row lie under this spot, with room to walk on them.</summary>
@@ -259,11 +270,18 @@ namespace SoulRelease.Waves
         /// On a map bigger than the screen: one of the few nearest places the hero can't see, so a wave comes to him
         /// instead of waiting at the other end. null on a one-screen map.
         /// </summary>
-        private Vector2? Close(List<Vector2> points, Vector2 hero)
+        private Vector2? Close(List<Vector2> points, Vector2 hero, string enemy = null)
         {
             if (map.Width <= 44) return null;
-            var hidden = points.Where(p => MathF.Abs(p.X - hero.X) > 330f || MathF.Abs(p.Y - hero.Y) > 230f)
-                .OrderBy(p => MathF.Abs(p.X - hero.X) + 1.6f * MathF.Abs(p.Y - hero.Y)).Take(4).ToList();
+            float Far(Vector2 p) => MathF.Abs(p.X - hero.X) + 1.6f * MathF.Abs(p.Y - hero.Y);
+            var hidden = points.Where(p => MathF.Abs(p.X - hero.X) > 330f || MathF.Abs(p.Y - hero.Y) > 230f).OrderBy(Far).ToList();
+            // from the near ones it should also be able to get to him; if there are none, it wanders until he comes
+            if (CanReach != null && enemy != null && !isFlier(enemy))
+            {
+                var open = hidden.Where(p => Far(p) < 1300f && CanReach(enemy, p, hero)).ToList();
+                if (open.Count > 0) hidden = open;
+            }
+            hidden = hidden.Take(4).ToList();
             return hidden.Count == 0 ? null : hidden[rng.Next(hidden.Count)];
         }
     }

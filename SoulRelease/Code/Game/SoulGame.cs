@@ -216,6 +216,11 @@ namespace SoulRelease.Game
             }
 
             if (player.Soul != null) player.Soul.Room = new Vector2(map.PixelWidth, map.PixelHeight);
+            // --at 94,50: start on this tile instead (testing)
+            int ai = Array.IndexOf(args, "--at");
+            if (ai >= 0 && ai + 1 < args.Length && args[ai + 1].Split(',') is { Length: 2 } place)
+                player.Body.Feet = new Vector2(int.Parse(place[0]) * TileMap.TileSize + 8f, int.Parse(place[1]) * TileMap.TileSize);
+            acid = map.HasAcid ? new AcidPools(map, arenaArt.World?.Acid) : null;
             camera.Start(map, player);
 
             enemies.Clear();
@@ -228,6 +233,8 @@ namespace SoulRelease.Game
             projectiles = new ProjectileSystem(GameData.Load<ProjectileDataFile>("data/projectiles.json"), library);
             waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
+            waves.CanReach = CanWalkTo;
+            waves.IsBoss = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Boss ?? false;
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
@@ -362,6 +369,17 @@ namespace SoulRelease.Game
             }
         }
 
+        /// <summary>Is there a way for this enemy from these feet to those (for picking spawn places)?</summary>
+        private bool CanWalkTo(string id, Vector2 from, Vector2 to)
+        {
+            var d = enemyFile.Enemies.FirstOrDefault(e => e.Id == id);
+            if (d == null || d.Flying || d.Seraph != null) return true;
+            var nav = enemyContext.NavFor(d.CanJump ? d.JumpVelocity : 0f, d.Gravity, d.LeapSpeed > 0f ? d.LeapSpeed : d.MoveSpeed * 1.7f, d.Body.H, d.Body.W);
+            var start = nav.SegmentAt(from, true);
+            var goal = nav.SegmentAt(to, false);
+            return goal == null || start == goal || nav.NextMove(start, goal) != null;
+        }
+
         private void SpawnEnemy(EnemyData data, Vector2 feet, float healthMultiplier = 1f)
         {
             var enemy = new EnemyActor(data, library.LoadSet(data.Sprites), feet, healthMultiplier);
@@ -373,6 +391,8 @@ namespace SoulRelease.Game
             }
             enemies.Add(enemy);
         }
+
+        private AcidPools acid; // null on a map without any
 
         private SeraphFight seraph; // the boss of the abbey, while she is part of this run
 
@@ -427,6 +447,7 @@ namespace SoulRelease.Game
                 soundDirector.BossMusic = seraph.Music;
                 lighting.Blackout = seraph.Dark * seraph.Dark * (3f - 2f * seraph.Dark);
             }
+            acid?.Update(dt);
             glowFx.Update(player, dt);
             worldFx.Update(player, enemies, map, dt);
             if (player.Alive) runTime += dt;
@@ -461,7 +482,7 @@ namespace SoulRelease.Game
             if (MapShotView() is { } spot) renderer.View = spot;
             renderer.FogFloor = inMenu ? 336f : map.FogFloor;
             lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, inMenu ? ArtFor(maps.Maps[mapIndex]) : arenaArt);
-            if (!inMenu) seraph?.ApplyWave(renderer);
+            if (!inMenu) { seraph?.ApplyWave(renderer); acid?.CollectLights(renderer); }
             if (inMenu)
             {
                 renderer.ShowStep = PixelRenderer.Step.Finished;
@@ -487,12 +508,14 @@ namespace SoulRelease.Game
             particles.Draw(renderer);
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
+            acid?.Draw(renderer); // over the fighters: whoever falls in sinks into it
             worldFx.DrawWorld(renderer);
             seraph?.DrawFront(renderer);
             arenaArt.DrawFront(renderer);
             renderer.BeginGlow(); // eyes and sparks: they shine by themselves in the dark
             glowFx.Draw(renderer, enemies, lighting);
             worldFx.DrawGlow(renderer);
+            acid?.DrawGlow(renderer);
             seraph?.DrawGlow(renderer);
             if (debugDraw) DrawDebug();
             renderer.BeginHud(); // from here on nothing is darkened by the soul's light
@@ -538,9 +561,11 @@ namespace SoulRelease.Game
         /// <summary>The last few enemies of a wave, when none is on screen: a small red mark at the edge of the screen shows the way.</summary>
         private void DrawFarEnemies()
         {
-            if (offer != null || paused || waves.RemainingToSpawn > 0 || !player.Alive) return;
+            if (offer != null || paused || !player.Alive) return;
             var alive = enemies.Where(e => e.Alive).ToList();
-            if (alive.Count is 0 or > 3 || seraph is { Sleeping: false } && seraph.Boss.Alive) return;
+            if (seraph is { Sleeping: false } && seraph.Boss.Alive) return;
+            // a boss always shows where he is, on a big map he may rise far away
+            if (waves.RemainingToSpawn > 0 || alive.Count > 3) alive = alive.Where(e => e.Data.Boss && e.Data.Seraph == null).ToList();
             foreach (var e in alive)
             {
                 var box = e.Hurtbox;
@@ -623,7 +648,7 @@ namespace SoulRelease.Game
             {
                 // and the tiles as the game sees them: # stone, = one-way ledge
                 var dump = new System.Text.StringBuilder();
-                for (int y = 0; y < map.Height; y++) { for (int x = 0; x < map.Width; x++) dump.Append(map.Get(x, y) switch { TileKind.Solid => '#', TileKind.OneWay => '=', _ => '.' }); dump.AppendLine(); }
+                for (int y = 0; y < map.Height; y++) { for (int x = 0; x < map.Width; x++) dump.Append(map.Get(x, y) switch { TileKind.Solid => '#', TileKind.OneWay => '=', TileKind.Acid => '~', _ => '.' }); dump.AppendLine(); }
                 System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "map_tiles.txt"), dump.ToString());
             }
             int columns = (int)MathF.Ceiling(map.PixelWidth / PixelRenderer.Width), rows = (int)MathF.Ceiling(map.PixelHeight / PixelRenderer.Height);
@@ -1182,6 +1207,8 @@ namespace SoulRelease.Game
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
                 if (game.args.Contains("--stone-test")) { stoneTest = new StoneTest(game); return; }
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
+                if (game.args.Contains("--acid-test")) { game.AcidTest(); game.Exit(); return; }
+                if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
                 if (game.args.Contains("--shield-test")) { game.ShieldTest(); game.Exit(); return; }
                 if (game.args.Contains("--seraph-test")) { game.SeraphTest(); game.Exit(); return; }
                 crawlTest = game.args.Contains("--crawl-test");
@@ -1604,8 +1631,18 @@ namespace SoulRelease.Game
                 input.Override(move, jp, jh, false, light, heavy, dash, soulKey);
             }
 
+            // the same for the Broken Castle
+            private static readonly (float X, float Row)[] CastleStops =
+            {
+                (18.5f, 28), (33, 24), (50, 24), (61, 21), (72, 24), (84, 20), (92, 20), (110, 16), (118, 20), (127, 24), (136, 20), (136, 28), (127, 32), (123, 36),
+                (92.5f, 32), (100, 28), (107.5f, 32), (100, 40), (90, 40), (75, 36), (56, 36), (64, 40), (56.5f, 44), (49, 48), (56.5f, 52), (62, 56), (42, 56), (32.5f, 54), (20, 56),
+                (9.5f, 52), (17, 48), (8, 44), (16.5f, 40), (8, 32), (4, 28), (24, 36),
+                (62, 56), (84, 56), (87.5f, 53), (100, 51), (112.5f, 53), (124, 56), (129.5f, 52), (136.5f, 48), (129, 44), (137.5f, 40), (136, 36),
+            };
+            private (float X, float Row)[] Stops => game.runMap == "castle" ? CastleStops : AbbeyStops;
+
             // --tour: walks the hero over the big map from place to place (tiles: column, row of the floor), to watch the camera
-            private static readonly (float X, float Row)[] Stops =
+            private static readonly (float X, float Row)[] AbbeyStops =
             {
                 (17, 30), (24, 30), (30, 26), (36, 22), (43, 22), (46, 18), (52, 23), (62.5f, 24), (71.5f, 21), (76, 21), (82.7f, 19),
                 (87, 23), (93, 23), (98, 27), (103, 27), (106.5f, 23), (116, 22), (109, 18), (116, 22), (106.5f, 23), (101, 27), (96, 31), (76, 33), (62, 37), (66, 41), (76, 44), (94.5f, 44), (96.9f, 40), (91, 37), (86.5f, 35), (91, 37), (94.5f, 44), (76, 44), (62, 44), (40, 42), (26, 41), (62, 44), (66, 41), (62, 37), (58, 33), (16, 30),

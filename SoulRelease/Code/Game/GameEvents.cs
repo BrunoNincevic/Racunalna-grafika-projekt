@@ -38,8 +38,11 @@ namespace SoulRelease.Game
         public static event Action<Vector2> ProjectileFired;
         public static event Action<Vector2> ProjectileLanded;
 
+        public static event Action<object, Vector2> AcidTouched; // who fell in (the hero or an EnemyActor), and where
+
         public static event Action<string, Vector2> BossSound; // a sound name from sounds.json, and where
 
+        public static void RaiseAcidTouched(object who, Vector2 at) => AcidTouched?.Invoke(who, at);
         public static void RaiseBossSound(string name, Vector2 at) => BossSound?.Invoke(name, at);
         public static void RaiseHit(in HitInfo hit) => Hit?.Invoke(hit);
         public static void RaiseBlocked(in HitInfo hit) => Blocked?.Invoke(hit);
@@ -60,6 +63,7 @@ namespace SoulRelease.Game
         public static void Clear()
         {
             BossSound = null;
+            AcidTouched = null;
             Hit = null;
             Blocked = null;
             PlayerAttackStarted = null;

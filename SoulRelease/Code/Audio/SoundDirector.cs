@@ -40,6 +40,7 @@ namespace SoulRelease.Audio
             GameEvents.EnemyDied += e => Enemy(e, s => s.Death);
             GameEvents.EnemyAttackStarted += e => Enemy(e, s => s.Attack);
             GameEvents.EnemySpotted += e => Enemy(e, s => s.Spot);
+            GameEvents.AcidTouched += (_, at) => At("acid", at.X);
             GameEvents.BossSound += (name, at) => At(name, at.X);
             GameEvents.ProjectileFired += at => At("bolt_fire", at.X);
             GameEvents.ProjectileLanded += at => At("bolt_hit", at.X);

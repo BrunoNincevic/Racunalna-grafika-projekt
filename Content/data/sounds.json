@@ -36,6 +36,9 @@
     "soul_release": { "files": ["audio/sfx/soul_release.ogg"], "volume": 0.65 },
     "soul_return":  { "files": ["audio/sfx/soul_return.ogg"], "volume": 0.6 },
 
+    // --- the castle's acid: a quiet sizzle when someone falls in (made by tools/make_acid_sounds.cs)
+    "acid":        { "files": ["audio/sfx/acid_1.wav", "audio/sfx/acid_2.wav"], "volume": 0.32, "pitch": [0.94, 1.06], "gap": 0.15 },
+
     // --- enemies (who uses which: "enemies" below)
     "growl":       { "files": ["audio/sfx/growl_2.ogg", "audio/sfx/growl_3.ogg", "audio/sfx/growl_7.ogg", "audio/sfx/growl_22.ogg"], "volume": 0.22, "pitch": [0.9, 1.1], "gap": 0.35 },
     "enemy_attack":{ "files": ["audio/sfx/growl_4.ogg", "audio/sfx/growl_5.ogg", "audio/sfx/growl_6.ogg", "audio/sfx/growl_24.ogg"], "volume": 0.3, "pitch": [0.9, 1.1], "gap": 0.15 },
@@ -103,6 +106,7 @@
     "menu":      { "file": "audio/music/menu.ogg", "volume": 0.8 },
     "graveyard": { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
     "abbey": { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
+    "castle":    { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
     "crypt":     { "file": "audio/music/crypt.ogg", "volume": 0.6 },
     "boss":      { "file": "audio/music/boss.ogg", "volume": 0.6 },
     "seraph":    { "file": "audio/music/seraph.ogg", "volume": 0.6 }
@@ -112,6 +116,7 @@
   "ambience": {
     "graveyard": { "file": "audio/ambience/wind.ogg", "volume": 0.35 },
     "abbey": { "file": "audio/ambience/wind.ogg", "volume": 0.35 },
+    "castle":    { "file": "audio/ambience/wind.ogg", "volume": 0.35 },
     "crypt":     { "file": "audio/ambience/crypt_air.ogg", "volume": 0.45 }
   }
 }

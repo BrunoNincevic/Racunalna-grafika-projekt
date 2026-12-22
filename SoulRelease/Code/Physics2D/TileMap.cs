@@ -5,11 +5,12 @@ using Stride.Core.Mathematics;
 
 namespace SoulRelease.Physics2D
 {
-    public enum TileKind { Empty, Solid, OneWay }
+    public enum TileKind { Empty, Solid, OneWay, Acid }
 
     /// <summary>
     /// The arena, loaded from a text file where each character is one 16x16 tile:
     ///   # solid stone     = one-way platform (jump up through, stand on top, Down+Jump to drop)
+    ///   ~ acid: nothing stands on it, everything sinks in (what it does: player.json "acid", EnemyActor.Dissolve)
     ///   . empty           any letter = a marker (P player spawn, G/W/B/C enemy spawn points)
     /// </summary>
     public sealed class TileMap
@@ -45,6 +46,7 @@ namespace SoulRelease.Physics2D
                 {
                     case '#': tiles[x, y] = TileKind.Solid; break;
                     case '=': tiles[x, y] = TileKind.OneWay; break;
+                    case '~': tiles[x, y] = TileKind.Acid; HasAcid = true; break;
                     case '.': case ' ': break;
                     default:
                         // Marker: feet stand on the bottom edge of the marker's tile.
@@ -59,6 +61,27 @@ namespace SoulRelease.Physics2D
             while (right > left && ColumnSolid(right - 1)) right--;
             while (floor > 0 && RowSolid(floor - 1)) floor--;
             Interior = new Aabb(left * TileSize, 0f, (right - left) * TileSize, floor * TileSize);
+        }
+
+        /// <summary>Is there any acid on this map? (Without it nobody has to look out for it.)</summary>
+        public bool HasAcid { get; }
+
+        /// <summary>Is this body at least <paramref name="depth"/> pixels deep in acid?</summary>
+        public bool InAcid(in Aabb body, float depth)
+        {
+            if (!HasAcid) return false;
+            int row = ToTile(body.Bottom - depth);
+            for (int x = ToTile(body.Left + 1f); x <= ToTile(body.Right - 1f); x++) if (Get(x, row) == TileKind.Acid) return true;
+            return false;
+        }
+
+        /// <summary>Would something falling down this column, from this row on, end up in acid?</summary>
+        public bool AcidBelow(int tx, int ty)
+        {
+            if (!HasAcid) return false;
+            for (; ty < Height; ty++)
+                if (Get(tx, ty) is var kind and not TileKind.Empty) return kind == TileKind.Acid;
+            return false;
         }
 
         /// <summary>The space between the outer walls and above the ground, in pixels. What goes through stone still stays in here.</summary>

@@ -1,0 +1,20 @@
+﻿// The painted world of the Broken Castle (see WorldArt.cs). Positions are in tiles (16 px), counted from the top left of the level.
+{
+  "fogColor": [0.36, 0.42, 0.54],
+  "rock": "maps/abbey/rock.png",
+  "masonry": "maps/abbey/wall.png",
+  "stoneTint": [0.76, 0.78, 0.92],
+  "menuView": [80, 18],
+  "sceneryShade": 0.62,
+  "sceneryHaze": 0.22,
+  "solidLedges": true,
+  "acid": {},
+  "zones": [ { "kind": "masonry", "box": [0, 0, 144, 60] } ],
+  "walls": [],
+  "backdrops": [
+    { "image": "maps/abbey/skyline.png", "factor": 0.12, "factorY": 0.10, "bottom": 300, "tint": [0.42, 0.38, 0.60], "saturation": 0.4, "fill": [30, 23, 42] },
+    { "image": "maps/abbey/trees.png", "factor": 0.32, "factorY": 0.24, "bottom": 330, "tint": [0.80, 0.80, 0.95], "saturation": 0.6, "fill": [20, 9, 26] }
+  ],
+  "images": {},
+  "props": []
+}

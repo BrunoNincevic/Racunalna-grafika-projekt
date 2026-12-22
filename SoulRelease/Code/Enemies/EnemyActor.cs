@@ -265,11 +265,12 @@ namespace SoulRelease.Enemies
                         if (x <= to.Left - half + 2f && navMove.LandX > x) airX = MathF.Min(navMove.LandX, to.Left - half) - x;
                         else if (x >= to.Right + half - 2f && navMove.LandX < x) airX = MathF.Max(navMove.LandX, to.Right + half) - x;
                     }
-                    Body.Velocity.X = MathF.Sign(airX) * MathF.Min(LeapSpeed, MathF.Abs(airX) * 6f);
+                    Body.Velocity.X = MathF.Sign(airX) * MathF.Min(navMove.Speed > 0f ? navMove.Speed : LeapSpeed, MathF.Abs(airX) * 6f);
                     if (m != 0f) Facing = (int)m;
                     Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
                     return 0f;
                 }
+                if (navMove == null && m != 0f && AcidAhead(ctx.Map, (int)m, 10f)) m = 0f; // knocked about over a pool: don't steer into it
                 if (m != 0f) Facing = (int)m;
                 Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
                 return m;
@@ -356,7 +357,7 @@ namespace SoulRelease.Enemies
                     moveX = MathF.Sign(navMove.LandX - x);
                     if (navMove.Kind == NavGraph.Move.Jump && jumpCooldown <= 0f && (MathF.Abs(x - (navMove.FromMin + navMove.FromMax) / 2f) < 40f || Body.WallContact == MathF.Sign(navMove.LandX - x))) // or it ran into the step itself
                     {
-                        Body.Velocity.Y = -Data.JumpVelocity;
+                        Body.Velocity.Y = -Data.JumpVelocity * navMove.Lift;
                         jumpCooldown = 0.5f;
                         if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
                     }
@@ -378,7 +379,7 @@ namespace SoulRelease.Enemies
                         case NavGraph.Move.Jump:
                             if (jumpCooldown <= 0f)
                             {
-                                Body.Velocity.Y = -Data.JumpVelocity;
+                                Body.Velocity.Y = -Data.JumpVelocity * navMove.Lift;
                                 jumpCooldown = 0.5f;
                                 if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
                             }
@@ -392,7 +393,7 @@ namespace SoulRelease.Enemies
             // hop over it instead of pushing it along. Enemies only shove each other when level, so a short hop clears it.
             bool shoved = navMove != null && moveX != 0f && Body.Grounded && Data.CanJump && Near(moveX < 0f ? -1 : 1);
             blockedTimer = shoved ? blockedTimer + dt : 0f;
-            if (blockedTimer > 0.25f && jumpCooldown <= 0f)
+            if (blockedTimer > 0.25f && jumpCooldown <= 0f && !AcidAhead(ctx.Map, moveX < 0f ? -1 : 1, 70f))
             {
                 Body.Velocity.Y = -Data.JumpVelocity * 0.8f;
                 jumpCooldown = 0.5f;
@@ -629,7 +630,33 @@ namespace SoulRelease.Enemies
         {
             float fx = Body.Feet.X + dir * (Body.Width * 0.5f + reach);
             int tx = TileMap.ToTile(fx), ty = TileMap.ToTile(Body.Feet.Y + 1f);
-            return map.Get(tx, ty) == TileKind.Empty;
+            return map.Get(tx, ty) is TileKind.Empty or TileKind.Acid;
+        }
+
+        /// <summary>True when stepping off this way would end in acid, anywhere within this many pixels of the body's front.</summary>
+        private bool AcidAhead(TileMap map, int dir, float reach = 4f)
+        {
+            if (!map.HasAcid || dir == 0) return false;
+            int row = TileMap.ToTile(Body.Feet.Y - 1f), last = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + reach));
+            for (int x = TileMap.ToTile(Body.Feet.X + dir * Body.Width * 0.5f); dir > 0 ? x <= last : x >= last; x += dir)
+            {
+                if (map.Get(x, row) == TileKind.Solid) return false; // a wall in between
+                if (map.AcidBelow(x, row)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Fell into acid: it dies there and counts as killed, so a wave never waits for it.</summary>
+        private void Dissolve()
+        {
+            Health = 0;
+            Current = State.Dead;
+            Attack = null;
+            timer = 0f;
+            Body.Velocity.X = 0f;
+            Animator.Play(sprites.Get("death"), restart: true);
+            GameEvents.RaiseAcidTouched(this, Body.Feet);
+            GameEvents.RaiseEnemyDied(this);
         }
 
         /// <summary>
@@ -795,6 +822,12 @@ namespace SoulRelease.Enemies
             }
             else
             {
+                // Never walks into acid by itself (a planned leap across it is something else)
+                if (navMove == null && moveX != 0f && Body.Grounded && AcidAhead(map, MathF.Sign(moveX)))
+                {
+                    moveX = 0f;
+                    if (Current == State.Chase) Body.Velocity.X = 0f;
+                }
                 bool leaping = !Body.Grounded && navMove != null && navMove.Kind == NavGraph.Move.Jump;
                 if (Current == State.Chase && !leaping)
                 {
@@ -824,6 +857,7 @@ namespace SoulRelease.Enemies
             }
             if (Data.ThroughStone && Physics.InStone(Body, map)) return; // died inside a wall: fades where it is
             Physics.Move(Body, map, dt);
+            if (Alive && !Body.Flying && map.InAcid(Body.Box, 4f)) Dissolve();
         }
 
         /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them. Never pushes anyone into a wall.</summary>
@@ -859,6 +893,13 @@ namespace SoulRelease.Enemies
 
         private static float Shove(EnemyActor e, TileMap map, float dx)
         {
+            // a crowd never shoves anyone off his feet into acid
+            if (map.HasAcid && !e.Ghost && e.Body.Grounded)
+            {
+                float x = e.Body.Feet.X + dx, half = e.Body.Width * 0.5f - 1f;
+                int row = TileMap.ToTile(e.Body.Feet.Y + 1f);
+                if (map.AcidBelow(TileMap.ToTile(x - half), row) && map.AcidBelow(TileMap.ToTile(x + half), row)) return 0f;
+            }
             if (!e.Ghost) return Physics.Push(e.Body, map, dx);
             e.Body.Feet.X += dx; // Move keeps it inside the arena
             return dx;
