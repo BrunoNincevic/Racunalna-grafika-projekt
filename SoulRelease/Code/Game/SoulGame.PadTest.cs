@@ -72,8 +72,18 @@ namespace SoulRelease.Game
                 Check("menu: confirm on MAP does nothing", game.mapIndex == 0 && game.inMenu);
                 Stick(0, 1); yield return 0.4f;
                 Check("menu: stick up moves once, not every frame", game.menuChoice == 0);
-                Shot("pad_menu.png");
                 Stick(0, 0); yield return Tap;
+                // up from FIGHT wraps round to QUIT, once more is SCREEN SHAKE
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
+                bool shakeWas = game.ShakeOn;
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
+                Check("menu: confirm on SCREEN SHAKE changes nothing", game.menuChoice == 4 && game.ShakeOn == shakeWas && game.inMenu);
+                Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
+                Check("menu: left / right switches the screen shake", game.ShakeOn != shakeWas);
+                Shot("pad_menu.png");
+                Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
+                Check("menu: back on FIGHT, shake as it was", game.menuChoice == 0 && game.ShakeOn == shakeWas);
                 Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return 0.3f;
                 Check("menu: confirm starts the fight", !game.inMenu);
 
@@ -119,7 +129,14 @@ namespace SoulRelease.Game
                 Check("left / right changes the music volume", game.sound.User.Music == musicWas + down);
                 Shot("pad_pause.png");
                 game.sound.ChangeVolume(musicOne: true, -down);
-                for (int i = 0; i < 3; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
+                shakeWas = game.ShakeOn;
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
+                Check("pause: confirm on SCREEN SHAKE changes nothing and stays paused", game.paused && game.ShakeOn == shakeWas);
+                Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
+                Check("pause: left / right switches the screen shake", game.ShakeOn != shakeWas);
+                Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
+                for (int i = 0; i < 5; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
                 Set(GamePadButton.A, true); yield return Tap;
                 Check("confirm on RESUME resumes", !game.paused);
                 Check($"resuming does not also jump (state {p.Current}, vy {p.Body.Velocity.Y:0})", p.Body.Grounded || p.Current == PlayerController.State.Hurt); // an enemy may bump him
@@ -148,6 +165,31 @@ namespace SoulRelease.Game
                 for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
                 Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
                 Check("pause > MAIN MENU goes back to the menu", game.inMenu && !game.paused);
+
+                // the keyboard's R: nothing in a fight (it sits next to E), rises again once dead
+                var fakeKeys = new InputSourceSimulated(); game.Input.Sources.Add(fakeKeys);
+                var keys = fakeKeys.AddKeyboard();
+                keys.Priority = 10000; fakeKeys.AddKeyboard(); // only the first keyboard is listened to; adding one more makes the engine sort them again
+                keys.SimulateDown(Keys.S); yield return Tap; keys.SimulateUp(Keys.S); yield return Tap;
+                Check("the pretend keyboard is heard (S moves down in the menu)", game.menuChoice == 1);
+                keys.SimulateDown(Keys.W); yield return Tap; keys.SimulateUp(Keys.W); yield return Tap;
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Settle;
+                var fighter = game.player;
+                keys.SimulateDown(Keys.R); yield return Tap; keys.SimulateUp(Keys.R); yield return Tap;
+                Check("R in a fight does not restart", !game.inMenu && game.player == fighter && fighter.Alive);
+                keys.SimulateDown(Keys.Escape); yield return Tap; keys.SimulateUp(Keys.Escape); yield return Tap;
+                Check("Esc in a fight pauses", game.paused && !game.inMenu && game.player == fighter);
+                Shot("pad_pause_keys.png");
+                keys.SimulateDown(Keys.Escape); yield return Tap; keys.SimulateUp(Keys.Escape); yield return Tap;
+                Check("Esc again resumes the same fight", !game.paused && !game.inMenu && game.player == fighter);
+                fighter.TakeHit(new HitInfo(game, fighter, "test", 999, fighter.Body.Feet), default); yield return 2f;
+                Check("the hero is dead", !fighter.Alive && game.player == fighter);
+                keys.SimulateDown(Keys.R); yield return Tap; keys.SimulateUp(Keys.R); yield return Tap;
+                Check("R after dying rises again", game.player != fighter && game.player.Alive);
+                fighter = game.player;
+                fighter.TakeHit(new HitInfo(game, fighter, "test", 999, fighter.Body.Feet), default); yield return 2f;
+                keys.SimulateDown(Keys.Escape); yield return Tap; keys.SimulateUp(Keys.Escape); yield return Tap;
+                Check("Esc after dying goes to the menu", game.inMenu);
             }
         }
 

@@ -61,7 +61,11 @@ namespace SoulRelease.Combat
                 p.Position += p.Velocity * dt;
 
                 if (p.Age > p.Data.Lifetime) { p.Dead = true; continue; }
-                if (map.Get(TileMap.ToTile(p.Position.X), TileMap.ToTile(p.Position.Y)) == TileKind.Solid) { p.Dead = true; GameEvents.RaiseProjectileLanded(p.Position); continue; }
+                // stone stops it, or only the arena's outer walls and ground if it is magic that goes through
+                bool stopped = p.Data.ThroughStone
+                    ? p.Position.X < map.Interior.Left || p.Position.X > map.Interior.Right || p.Position.Y > map.Interior.Bottom
+                    : map.Get(TileMap.ToTile(p.Position.X), TileMap.ToTile(p.Position.Y)) == TileKind.Solid;
+                if (stopped) { p.Dead = true; GameEvents.RaiseProjectileLanded(p.Position); continue; }
 
                 if (target.CanBeHit && p.Box.Intersects(target.Hurtbox))
                 {

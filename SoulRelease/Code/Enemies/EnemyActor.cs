@@ -94,6 +94,7 @@ namespace SoulRelease.Enemies
         public bool Aggro { get; private set; }
         private float lostTimer, spotMark, lostMark;
         private int patrolDir = 1;
+        private float blockedTimer; // how long another enemy has stood in its way
         private bool waiting; // standing as close as it can get to a target out of reach
         private bool nearLeft, nearRight; // another enemy is touching it on that side (set by Separate)
         private float turnTimer;
@@ -295,7 +296,9 @@ namespace SoulRelease.Enemies
             // Find the way: which platform are we on, which is the target on, what's the next move?
             var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
             var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
-            var theirs = Goal(nav.SegmentAt(target.Feet, false), dt);
+            // standing right on a floor line counts as standing there, even with its middle past the edge
+            bool standing = MathF.Abs(target.Feet.Y - MathF.Round(target.Feet.Y / TileMap.TileSize) * TileMap.TileSize) < 1.5f;
+            var theirs = Goal(nav.SegmentAt(target.Feet, standing, 9f), dt);
             repathTimer -= dt;
             if (repathTimer <= 0f || navMove == null)
             {
@@ -383,6 +386,18 @@ namespace SoulRelease.Enemies
                             break;
                     }
                 }
+            }
+
+            // On its way to a move, another enemy stands in the way (often a Husk waiting right at the take-off spot):
+            // hop over it instead of pushing it along. Enemies only shove each other when level, so a short hop clears it.
+            bool shoved = navMove != null && moveX != 0f && Body.Grounded && Data.CanJump && Near(moveX < 0f ? -1 : 1);
+            blockedTimer = shoved ? blockedTimer + dt : 0f;
+            if (blockedTimer > 0.25f && jumpCooldown <= 0f)
+            {
+                Body.Velocity.Y = -Data.JumpVelocity * 0.8f;
+                jumpCooldown = 0.5f;
+                blockedTimer = 0f;
+                if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
             }
 
             if (moveX != 0f && !backing) Facing = moveX < 0 ? -1 : 1;
@@ -607,17 +622,7 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>No stone on the straight line from here to the point (wooden ledges don't hide anything).</summary>
-        private bool InView(TileMap map, Vector2 point)
-        {
-            var from = Body.Box.Center;
-            int steps = Math.Max(1, (int)((point - from).Length() / 4f));
-            for (int i = 1; i < steps; i++)
-            {
-                var p = Vector2.Lerp(from, point, i / (float)steps);
-                if (map.Get(TileMap.ToTile(p.X), TileMap.ToTile(p.Y)) == TileKind.Solid) return false;
-            }
-            return true;
-        }
+        private bool InView(TileMap map, Vector2 point) => !map.StoneBetween(Body.Box.Center, point);
 
         /// <summary>True when the floor ends just ahead of the front of the body.</summary>
         private bool EdgeAhead(TileMap map, int dir, float reach = 2f)
@@ -778,6 +783,9 @@ namespace SoulRelease.Enemies
 
         // ------------------------------------------------------------------ movement
 
+        /// <summary>Alive and able to pass through stone.</summary>
+        private bool Ghost => Data.ThroughStone && Body.Flying;
+
         private void Move(TileMap map, float moveX, float dt)
         {
             if (Body.Flying)
@@ -804,6 +812,17 @@ namespace SoulRelease.Enemies
                 }
                 Body.Velocity.Y = MathF.Min(Body.Velocity.Y + Data.Gravity * dt, 420f);
             }
+            if (Ghost)
+            {
+                // through stone, but never out of the arena
+                var inside = map.Interior;
+                float half = Body.Width * 0.5f;
+                Body.Feet += Body.Velocity * dt;
+                Body.Feet.X = Math.Clamp(Body.Feet.X, inside.Left + half, inside.Right - half);
+                Body.Feet.Y = Math.Clamp(Body.Feet.Y, inside.Top + Body.Height, inside.Bottom);
+                return;
+            }
+            if (Data.ThroughStone && Physics.InStone(Body, map)) return; // died inside a wall: fades where it is
             Physics.Move(Body, map, dt);
         }
 
@@ -829,13 +848,20 @@ namespace SoulRelease.Enemies
                 float push = (minGap - MathF.Abs(dx)) * 8f * dt * (dx >= 0 ? 1 : -1);
                 if (dx == 0f) push = 1f;
                 // whoever has a wall behind him stays, and the other one moves for both
-                float restA = -push - Physics.Push(a.Body, map, -push);
-                float restB = push - Physics.Push(b.Body, map, push);
-                if (restA != 0f) Physics.Push(b.Body, map, -restA);
-                if (restB != 0f) Physics.Push(a.Body, map, -restB);
+                float restA = -push - Shove(a, map, -push);
+                float restB = push - Shove(b, map, push);
+                if (restA != 0f) Shove(b, map, -restA);
+                if (restB != 0f) Shove(a, map, -restB);
             }
             foreach (var e in list)
-                if (e.Alive && e.Data.Brain != "wallcrawler") Physics.Unstick(e.Body, map);
+                if (e.Alive && e.Data.Brain != "wallcrawler" && !e.Ghost) Physics.Unstick(e.Body, map);
+        }
+
+        private static float Shove(EnemyActor e, TileMap map, float dx)
+        {
+            if (!e.Ghost) return Physics.Push(e.Body, map, dx);
+            e.Body.Feet.X += dx; // Move keeps it inside the arena
+            return dx;
         }
 
         // ------------------------------------------------------------------ drawing

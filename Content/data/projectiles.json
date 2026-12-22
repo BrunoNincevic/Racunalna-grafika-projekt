@@ -14,7 +14,8 @@
       "knockback": 110,
       "lifetime": 3.5,
       "size": [10, 8],
-      "homing": 25
+      "homing": 25,
+      "throughStone": true // magic: walls and thick platforms don't stop it, only the edge of the arena
     }
   ]
 }

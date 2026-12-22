@@ -189,7 +189,7 @@ namespace SoulRelease.Game
         {
             if (runMap != null) SubmitRun(); // the run being left
             GameEvents.Clear();
-            FeelData.Reload(); // feel.json is read again every run, so R picks up edits
+            FeelData.Reload(); // feel.json is read again every run, so a restart picks up edits
             ScreenShake.Enabled = ShakeOn;
             var mapData = maps.Maps[mapIndex];
             runMap = mapData.Id;
@@ -391,10 +391,10 @@ namespace SoulRelease.Game
             if (inMenu) { UpdateMenu((float)gameTime.Elapsed.TotalSeconds); return; }
             if (input.QuitPressed)
             {
-                // Esc: back to the map menu (quits from a test run)
+                // Esc quits a test run, and goes back to the map menu once dead. In a fight it pauses (UpdatePause),
+                // so one key never throws a run away
                 if (autoPlay != null || moveTest != null) { Exit(); return; }
-                ToMapMenu();
-                return;
+                if (!player.Alive) { ToMapMenu(); return; }
             }
             if (input.RenderStepPressed) renderer.ShowStep = (PixelRenderer.Step)(((int)renderer.ShowStep + 1) % PixelRenderer.StepNames.Length);
             if (UpdatePause()) return;
@@ -405,7 +405,7 @@ namespace SoulRelease.Game
                 if (input.PadBackPressed) { ToMapMenu(); return; }
             }
             if (input.DebugTogglePressed) debugDraw = !debugDraw;
-            if (input.RestartPressed) StartRun();
+            if (input.RestartPressed && !player.Alive) StartRun(); // only once dead: R sits next to E (soul). In a fight: pause > RESTART
 
             UpdateUpgradeChoice((float)gameTime.Elapsed.TotalSeconds);
             if (!inMenu && args.Contains("--boon-test") && offer == null && gameTime.Total.TotalSeconds > 1) { offer = upgrades.RollOffer(); GameClock.Paused = true; }
@@ -687,13 +687,22 @@ namespace SoulRelease.Game
         }
 
         /// <summary>Pause screen (Options on the pad, P on the keyboard). True while it is open.</summary>
+        /// <summary>Screen shake on or off (A/D in the menus): saved in settings.json.</summary>
+        private void ToggleShake()
+        {
+            sound.User.ScreenShake = !ShakeOn;
+            ScreenShake.Enabled = ShakeOn;
+            sound.SaveUser();
+            sound.Play("ui_move");
+        }
+
         private bool UpdatePause()
         {
             if (!paused)
             {
                 // Also pause when the controller being played with disconnects
                 bool lost = input.Pad.JustLost && autoPlay == null && moveTest == null;
-                if (!player.Alive || !(input.PausePressed || lost)) return false;
+                if (!player.Alive || !(input.PausePressed || input.QuitPressed || lost)) return false;
                 paused = true; pauseChoice = 0; sound.Play("pause");
                 return true;
             }
@@ -701,23 +710,15 @@ namespace SoulRelease.Game
             if (input.MenuUpPressed) pauseChoice = (pauseChoice + n - 1) % n;
             if (input.MenuDownPressed) pauseChoice = (pauseChoice + 1) % n;
             if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
-            if (input.PausePressed || input.PadBackPressed) { paused = false; sound.Play("ui_back"); return true; }
+            if (input.PausePressed || input.QuitPressed || input.PadBackPressed) { paused = false; sound.Play("ui_back"); return true; }
             bool volumeLine = pauseChoice is 3 or 4;
             if (volumeLine && (input.MenuLeftPressed || input.MenuRightPressed))
             {
                 sound.ChangeVolume(musicOne: pauseChoice == 3, input.MenuRightPressed ? 1 : -1);
                 sound.Play("ui_move");
             }
-            if (pauseChoice == 5 && (input.ConfirmPressed || input.MenuLeftPressed || input.MenuRightPressed))
-            {
-                // screen shake switch: saved in settings.json, stays open so the change is visible
-                sound.User.ScreenShake = !ShakeOn;
-                ScreenShake.Enabled = ShakeOn;
-                sound.SaveUser();
-                sound.Play("ui_move");
-                return true;
-            }
-            if (input.ConfirmPressed && !volumeLine)
+            if (pauseChoice == 5 && (input.MenuLeftPressed || input.MenuRightPressed)) ToggleShake();
+            if (input.ConfirmPressed && !volumeLine && pauseChoice != 5) // A/D change the switches, Enter doesn't
             {
                 sound.Play("ui_pick");
                 paused = false;
@@ -823,7 +824,7 @@ namespace SoulRelease.Game
             DrawRecord("THIS RUN", ThisRun.ToString(), 251);
             DrawRecordLine(276);
             var p = input.Pad;
-            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME   -   P RESUME", 318, MenuDim, 1);
+            Centered(input.UsingPad ? $"{p.Label(p.Map.Confirm)} CHOOSE   -   {p.Label(p.Map.Back)} RESUME   -   LEFT/RIGHT VOLUME OR SHAKE" : "W/S CHOOSE   -   ENTER OR SPACE TO PICK   -   A/D VOLUME OR SHAKE   -   P OR ESC RESUME", 318, MenuDim, 1);
         }
 
         // ------------------------------------------------------------------ shared by the main menu and the pause screen
@@ -865,7 +866,7 @@ namespace SoulRelease.Game
         private void Centered(string text, float y, Color color, int size) =>
             renderer.Text(text, (PixelRenderer.Width - PixelRenderer.TextWidth(text, size)) / 2, y, color, size);
 
-        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "SOUND EFFECTS", "QUIT GAME" };
+        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "SOUND EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
         private int menuChoice;
 
         private void UpdateMenu(float dt)
@@ -883,6 +884,7 @@ namespace SoulRelease.Game
                 else sound.ChangeVolume(musicOne: menuChoice == 2, side);
                 sound.Play("ui_move");
             }
+            if (side != 0 && menuChoice == 4) ToggleShake();
             if (input.QuitPressed) { Exit(); return; }
             bool number = input.NumberPressed >= 1 && input.NumberPressed <= n; // 1, 2: straight into that map
             if (number) mapIndex = input.NumberPressed - 1;
@@ -892,7 +894,7 @@ namespace SoulRelease.Game
                 sound.Play("ui_pick");
                 StartRun();
             }
-            else if (input.ConfirmPressed && menuChoice == 4) { Exit(); return; }
+            else if (input.ConfirmPressed && menuChoice == 5) { Exit(); return; }
             // --menu-shot: flip through the maps for screenshots, then quit
             if (args.Contains("--menu-shot") && menuTime > 1.2f)
             {
@@ -911,7 +913,7 @@ namespace SoulRelease.Game
             renderer.BeginHud(); // the title and the list sit above the map's light and bloom
 
             Centered("SOUL RELEASE", 36, MenuGold, 6);
-            DrawMenuItems(new[] { MenuItems[0], menuChoice == 1 ? $"< {data.Name.ToUpperInvariant()} >" : data.Name.ToUpperInvariant(), Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), MenuItems[4] }, menuChoice, 92);
+            DrawMenuItems(new[] { MenuItems[0], menuChoice == 1 ? $"< {data.Name.ToUpperInvariant()} >" : data.Name.ToUpperInvariant(), Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), $"{MenuItems[4]}   {(ShakeOn ? "ON" : "OFF")}", MenuItems[5] }, menuChoice, 90, 21f);
             Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
 
             // the best run on the chosen map
@@ -921,7 +923,7 @@ namespace SoulRelease.Game
             Centered(bestRuns.For(data.Id)?.ToString() ?? "NONE YET", 263, MenuPale, 2);
 
             string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   LEFT/RIGHT CHANGE   -   {input.Pad.Label(input.Pad.Map.Confirm)} PICK"
-                : "W/S CHOOSE   -   A/D CHANGE MAP OR VOLUME   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
+                : "W/S CHOOSE   -   A/D CHANGE MAP, VOLUME OR SHAKE   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
             Centered(hint, PixelRenderer.Height - 30, MenuDim, 1);
             Centered("MUSIC: NORTH FANTASY MUSIC, TORONE, CONGUSBONGUS (CC BY 4.0, CC0)", PixelRenderer.Height - 16, new Color(105, 95, 88), 1);
         }
@@ -1038,7 +1040,7 @@ namespace SoulRelease.Game
             var pad = input.Pad;
             string keys = input.UsingPad
                 ? $"STICK MOVE  {pad.Label(pad.Map.Jump)} JUMP  {pad.Label(pad.Map.LightAttack)} SLASH (+UP, +DOWN IN AIR)  {pad.Label(pad.Map.HeavyAttack)} HEAVY  {pad.Label(pad.Map.Dash)} DASH  {pad.Label(pad.Map.Soul)} SOUL  {pad.Label(pad.Map.Pause)} PAUSE"
-                : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P PAUSE  R RESTART";
+                : "A/D MOVE  SPACE JUMP  J SLASH (CHAIN)  W+J UP  S+J AIR DOWN  I HEAVY  SHIFT DASH  E SOUL  P OR ESC PAUSE";
             renderer.FillRect(16, PixelRenderer.Height - 10, PixelRenderer.Width - 32, 10, new Color(0, 0, 0, 150)); // readable over the weeds in front
             renderer.Text(keys,
                 22, PixelRenderer.Height - 7, new Color(140, 128, 126));
@@ -1159,6 +1161,9 @@ namespace SoulRelease.Game
             private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
             private float outAt;
             private bool spamPress;
+            private StoneTest stoneTest;
+            private EnemyActor climbBlocker;
+            private Vector2 climbSpot;
             private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest, spamTest, pushTest;
             private int stoneFrames;
             private string pushWorst = "", pushOut = "never";
@@ -1175,6 +1180,7 @@ namespace SoulRelease.Game
             {
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
+                if (game.args.Contains("--stone-test")) { stoneTest = new StoneTest(game); return; }
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 if (game.args.Contains("--shield-test")) { game.ShieldTest(); game.Exit(); return; }
                 if (game.args.Contains("--seraph-test")) { game.SeraphTest(); game.Exit(); return; }
@@ -1204,10 +1210,17 @@ namespace SoulRelease.Game
                     // Hero parked up high; ghouls start on the ground and must find their way up
                     int ci = Array.IndexOf(game.args, "--climb-test");
                     var spot = ci + 2 < game.args.Length ? game.args[ci + 1].Split(',') : new[] { "3", "6" };
-                    game.player.Body.Feet = new Vector2(int.Parse(spot[0]) * 16 + 8, int.Parse(spot[1]) * 16);
+                    game.player.Body.Feet = climbSpot = new Vector2(int.Parse(spot[0]) * 16 + 8, int.Parse(spot[1]) * 16);
                     int ki = Array.IndexOf(game.args, "--climb-enemy"); // another walker instead of ghouls
                     var ghoul = file.Enemies.First(e => e.Id == (ki >= 0 && ki + 1 < game.args.Length ? game.args[ki + 1] : "ghoul"));
                     ghoul.ContactDamage = 0; ghoul.SpawnTime = 0.05f;
+                    int bi = Array.IndexOf(game.args, "--climb-blocker"); // e.g. a Husk Elder already waiting below the hero, in the way
+                    if (bi >= 0 && bi + 1 < game.args.Length)
+                    {
+                        var big = file.Enemies.First(e => e.Id == game.args[bi + 1]); big.ContactDamage = 0; big.SpawnTime = 0.05f;
+                        game.SpawnEnemy(big, new Vector2(Math.Clamp(game.player.Body.Feet.X, 90f, 550f), 336));
+                        climbBlocker = game.enemies[^1];
+                    }
                     foreach (float gx in new[] { 120f, 330f, 560f }) game.SpawnEnemy(ghoul, new Vector2(gx, 336));
                     var nav = game.enemyContext.NavFor(ghoul.JumpVelocity, ghoul.Gravity, ghoul.LeapSpeed > 0f ? ghoul.LeapSpeed : ghoul.MoveSpeed * 1.7f, ghoul.Body.H, ghoul.Body.W);
                     foreach (var s in nav.Segments) { trace.AppendLine($"seg {s.Id} floor {s.Floor} x {s.X0}-{s.X1} oneway {s.OneWay}"); foreach (var l in s.Links) trace.AppendLine($"   {l.Kind} -> seg {l.To.Id} from {l.FromMin:0}-{l.FromMax:0} land {l.LandX:0}"); }
@@ -1271,6 +1284,7 @@ namespace SoulRelease.Game
 
             public void Apply(GameInput input, float dt)
             {
+                if (stoneTest != null) { stoneTest.Apply(input, dt); return; }
                 time += dt;
                 float t = time;
                 bool In(float a, float b) => t >= a && t < b;
@@ -1381,6 +1395,7 @@ namespace SoulRelease.Game
                 if (climbTest)
                 {
                     input.Override(0f, false, false, false, false, false, false, false, false);
+                    if (t > 0.3f) { game.player.Body.Feet = climbSpot with { Y = MathF.Round(climbSpot.Y / 16f) * 16f }; game.player.Body.Velocity = Vector2.Zero; game.player.Heal(99); } // bites must not knock him away
                     var hero = game.player.Body.Feet;
                     if (At(MathF.Floor(t * 2f) / 2f) ) foreach (var e in game.enemies) trace.AppendLine($"{t:0.0} g{game.enemies.IndexOf(e)} {e.Body.Feet.X:0},{e.Body.Feet.Y:0} gr {e.Body.Grounded} {e.Current} {e.NavDebug}");
                     foreach (var e in game.enemies)
@@ -1392,13 +1407,13 @@ namespace SoulRelease.Game
                         flips[e] = f;
                     }
                     foreach (var e in game.enemies)
-                        if (!reached.ContainsKey(e) && MathF.Abs(e.Body.Feet.Y - hero.Y) < 20f && MathF.Abs(e.Body.Feet.X - hero.X) < 70f) reached[e] = t;
-                    if (t > 20f || reached.Count == game.enemies.Count)
+                        if (e != climbBlocker && !reached.ContainsKey(e) && MathF.Abs(e.Body.Feet.Y - hero.Y) < 20f && MathF.Abs(e.Body.Feet.X - hero.X) < 70f) reached[e] = t;
+                    if (t > 20f || reached.Count == game.enemies.Count(e => e != climbBlocker))
                     {
                         var dir = AppContext.BaseDirectory;
                         game.renderer.SaveCanvas(System.IO.Path.Combine(dir, "climb_test.png"));
                         System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "climb_test.txt"),
-                            trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"ghoul {i} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")} turns {(flips.TryGetValue(e, out var fl) ? fl.flips : 0)}")));
+                            trace.ToString() + $"hero {hero.X:0},{hero.Y:0}\n" + string.Join("\n", game.enemies.Select((e, i) => $"{(e == climbBlocker ? "blocker " + e.Data.Id : "ghoul " + i)} at {e.Body.Feet.X:0},{e.Body.Feet.Y:0} reached {(reached.TryGetValue(e, out var rt) ? rt.ToString("0.0") + "s" : "NO")} turns {(flips.TryGetValue(e, out var fl) ? fl.flips : 0)}")));
                         game.Exit();
                     }
                     return;

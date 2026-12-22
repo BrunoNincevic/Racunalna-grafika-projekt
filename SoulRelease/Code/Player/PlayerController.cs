@@ -136,8 +136,8 @@ namespace SoulRelease.Player
             {
                 case State.Normal: UpdateNormal(input, dt); break;
                 case State.WallSlide: UpdateWallSlide(input, dt); break;
-                case State.Attack: UpdateAttack(input, targets, dt); break;
-                case State.Dash: UpdateDash(targets, dt); break;
+                case State.Attack: UpdateAttack(input, targets, map, dt); break;
+                case State.Dash: UpdateDash(targets, map, dt); break;
                 case State.SoulCast: UpdateSoulCast(dt); break;
                 case State.Hurt:
                     hurtTimer -= dt;
@@ -350,7 +350,7 @@ namespace SoulRelease.Player
             GameEvents.RaisePlayerAttackStarted(attack.Id);
         }
 
-        private void UpdateAttack(GameInput input, IEnumerable<IHittable> targets, float dt)
+        private void UpdateAttack(GameInput input, IEnumerable<IHittable> targets, TileMap map, float dt)
         {
             // A dash cuts off any attack at any moment, so you can always dodge
             if (WantsDash)
@@ -363,7 +363,7 @@ namespace SoulRelease.Player
 
             if (Attack.IsActiveOnFrame(Animator.Frame))
             {
-                int hits = Attack.Resolve(Body.Feet, Facing, targets);
+                int hits = Attack.Resolve(Body.Feet, Facing, targets, map, Body.Box);
                 if (Attack.Blocked) Body.Velocity.X = -Facing * Data.BlockedRecoil; // his blade bounces off a shield
                 if (hits > 0 && Attack.Data.Pogo > 0f)
                 {
@@ -438,11 +438,11 @@ namespace SoulRelease.Player
             if (Animator.Finished || soulSpawned && !Body.Grounded && Animator.Frame >= Soul.Data.ReleaseFrame + 2) Current = State.Normal;
         }
 
-        private void UpdateDash(IEnumerable<IHittable> targets, float dt)
+        private void UpdateDash(IEnumerable<IHittable> targets, TileMap map, float dt)
         {
             dashTimer -= dt;
             Body.Velocity.Y = 0f;
-            if (dashCut != null && dashCut.Resolve(Body.Feet, Facing, targets) > 0) dashCutTimer = Data.DashCutCooldown;
+            if (dashCut != null && dashCut.Resolve(Body.Feet, Facing, targets, map, Body.Box) > 0) dashCutTimer = Data.DashCutCooldown;
             // Never stop inside an enemy: keep phasing through (even a boss) until clear, within a limit
             if (dashTimer <= 0f && dashExtra < Data.DashPhaseExtra && OverlapsEnemy(targets))
             {

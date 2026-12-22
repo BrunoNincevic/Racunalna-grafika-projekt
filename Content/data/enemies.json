@@ -154,6 +154,7 @@
       },
       "body": { "w": 20, "h": 36 },
       "maxHealth": 2, "moveSpeed": 85, "accel": 260, "flying": true, "knockbackScale": 1.2,
+      "throughStone": true, // a ghost: drifts and swoops through walls and thick platforms
     "contactDamage": 1,
       "brain": "flier",
       "corpseTime": 0.15,         // its death art already fades: gone right after it
