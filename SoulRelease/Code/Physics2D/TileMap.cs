@@ -49,6 +49,31 @@ namespace SoulRelease.Physics2D
                         break;
                 }
             }
+
+            // the arena's shell: rows and columns that are stone from end to end
+            int left = 0, right = Width, floor = Height;
+            while (left < Width && ColumnSolid(left)) left++;
+            while (right > left && ColumnSolid(right - 1)) right--;
+            while (floor > 0 && RowSolid(floor - 1)) floor--;
+            Interior = new Aabb(left * TileSize, 0f, (right - left) * TileSize, floor * TileSize);
+        }
+
+        /// <summary>The space between the outer walls and above the ground, in pixels. What goes through stone still stays in here.</summary>
+        public Aabb Interior { get; }
+
+        private bool ColumnSolid(int x) { for (int y = 0; y < Height; y++) if (tiles[x, y] != TileKind.Solid) return false; return true; }
+        private bool RowSolid(int y) { for (int x = 0; x < Width; x++) if (tiles[x, y] != TileKind.Solid) return false; return true; }
+
+        /// <summary>Stone somewhere on the straight line between two points, or at its end (wooden ledges don't count).</summary>
+        public bool StoneBetween(Vector2 from, Vector2 to)
+        {
+            int steps = Math.Max(1, (int)((to - from).Length() / 2f));
+            for (int i = 1; i <= steps; i++)
+            {
+                var p = Vector2.Lerp(from, to, i / (float)steps);
+                if (Get(ToTile(p.X), ToTile(p.Y)) == TileKind.Solid) return true;
+            }
+            return false;
         }
 
         public static TileMap Load(string path)

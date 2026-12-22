@@ -31,8 +31,28 @@ namespace SoulRelease.Combat
 
         public Aabb HitboxAt(Vector2 feet, int facing) => Aabb.FromFeet(feet, Data.Hitbox, facing);
 
+        /// <summary>
+        /// Can a blow from this body land there? Only where the hitbox and the target overlap, and some part of that is
+        /// not behind stone (seen from the body's middle or shoulders). Wooden ledges don't stop a blade.
+        /// </summary>
+        private static bool Reaches(TileMap map, in Aabb body, in Aabb box, in Aabb target)
+        {
+            float x0 = MathF.Max(box.Left, target.Left) + 1f, x1 = MathF.Min(box.Right, target.Right) - 1f;
+            float y0 = MathF.Max(box.Top, target.Top) + 1f, y1 = MathF.Min(box.Bottom, target.Bottom) - 1f;
+            var middle = body.Center;
+            var shoulders = new Vector2(middle.X, body.Top + 4f);
+            for (int i = 0; i <= 2; i++)
+            for (int j = 0; j <= 2; j++)
+            {
+                var spot = new Vector2(MathUtil.Lerp(x0, x1, i / 2f), MathUtil.Lerp(y0, y1, j / 2f));
+                if (!map.StoneBetween(middle, spot) || !map.StoneBetween(shoulders, spot)) return true;
+            }
+            return false;
+        }
+
         /// <summary>Tests the hitbox against targets and applies hits. Returns how many were hit.</summary>
-        public int Resolve(Vector2 feet, int facing, IEnumerable<IHittable> targets)
+        /// <param name="stone">The map, when stone should stop this attack (with the attacker's body); null = it goes through.</param>
+        public int Resolve(Vector2 feet, int facing, IEnumerable<IHittable> targets, TileMap stone = null, Aabb body = default)
         {
             var box = HitboxAt(feet, facing);
             int count = 0;
@@ -41,6 +61,7 @@ namespace SoulRelease.Combat
             foreach (var t in targets)
             {
                 if (!t.CanBeHit || alreadyHit.Contains(t) || !box.Intersects(t.Hurtbox)) continue;
+                if (stone != null && !Reaches(stone, body, box, t.Hurtbox)) continue;
                 alreadyHit.Add(t);
                 var point = (box.Center + t.Hurtbox.Center) * 0.5f;
                 var hit = new HitInfo(Owner, t, Data.Id, Data.Damage, point);

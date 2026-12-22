@@ -1066,6 +1066,7 @@ namespace SoulRelease.Game
             private readonly Dictionary<EnemyActor, (float x, int dir, float still, int turns, float last, float quickest, float min, float max)> crowd = new();
             private float outAt;
             private bool spamPress;
+            private StoneTest stoneTest;
             private EnemyActor climbBlocker;
             private Vector2 climbSpot;
             private bool dashTest, climbTest, crawlTest, soulTest, dodgeTest, fxTest, spamTest, pushTest;
@@ -1083,6 +1084,7 @@ namespace SoulRelease.Game
             {
                 this.game = game;
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
+                if (game.args.Contains("--stone-test")) { stoneTest = new StoneTest(game); return; }
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 crawlTest = game.args.Contains("--crawl-test");
                 if (crawlTest)
@@ -1174,6 +1176,7 @@ namespace SoulRelease.Game
 
             public void Apply(GameInput input, float dt)
             {
+                if (stoneTest != null) { stoneTest.Apply(input, dt); return; }
                 time += dt;
                 float t = time;
                 bool In(float a, float b) => t >= a && t < b;

@@ -313,6 +313,8 @@ namespace SoulRelease.Data
         public int MaxHealth { get; set; } = 3;
         public float MoveSpeed { get; set; } = 60f;
         public bool Flying { get; set; }
+        /// <summary>For fliers: a ghost that drifts and attacks through walls and thick platforms (never out of the arena).</summary>
+        public bool ThroughStone { get; set; }
         /// <summary>How easily hits push it (0 = immovable brute, 1 = normal).</summary>
         public float KnockbackScale { get; set; } = 1f;
         public float HoverHeight { get; set; }
@@ -374,6 +376,8 @@ namespace SoulRelease.Data
         public float[] Size { get; set; } = { 10, 8 };
         /// <summary>Turn rate toward the player in degrees per second (0 = flies straight).</summary>
         public float Homing { get; set; }
+        /// <summary>Flies through walls and thick platforms; only the arena's outer walls and ground stop it.</summary>
+        public bool ThroughStone { get; set; }
     }
 
     public sealed class ProjectileDataFile
