@@ -65,6 +65,9 @@ namespace SoulRelease.Waves
         public bool UpgradePicks { get; set; }
         private bool pickDone;
 
+        /// <summary>Can the hero get from the first spot to the second? Walkers never appear where he can't go (closed rooms).</summary>
+        public Func<Vector2, Vector2, bool> HeroCanReach { get; set; }
+
         /// <summary>The game calls this once the player picked an upgrade.</summary>
         public void PickDone()
         {
@@ -229,7 +232,7 @@ namespace SoulRelease.Waves
             if (p.At == "ground")
             {
                 // On a wide floor of solid stone, where nobody can hit it from below (Shieldbearers)
-                var floors = map.Markers.Where(m => m.Id == 'S' && StoneRun(m.Feet) >= 8).Select(m => m.Feet).ToList();
+                var floors = Reachable(map.Markers.Where(m => m.Id == 'S' && StoneRun(m.Feet) >= 8).Select(m => m.Feet).ToList(), playerFeet);
                 var farFloors = floors.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
                 if (farFloors.Count > 0) floors = farFloors;
                 if (floors.Count > 0) return Close(floors, playerFeet) ?? floors[rng.Next(floors.Count)];
@@ -238,11 +241,21 @@ namespace SoulRelease.Waves
             var points = map.Markers.Where(m => m.Id == marker).Select(m => m.Feet).ToList();
             if (points.Count == 0) points = map.Markers.Where(m => m.Id == 'S').Select(m => m.Feet).ToList();
             if (points.Count == 0) return new Vector2(map.PixelWidth / 2, TileMap.TileSize * 3);
+            if (!isFlier(p.Enemy)) points = Reachable(points, playerFeet);
 
             // Never spawn right on top of the player
             var far = points.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
             if (far.Count > 0) points = far;
             return Close(points, playerFeet) ?? points[rng.Next(points.Count)];
+        }
+
+        /// <summary>The spots the hero can get to, from where he is or from where the map starts (all of them if that finds none).</summary>
+        private List<Vector2> Reachable(List<Vector2> points, Vector2 hero)
+        {
+            if (HeroCanReach == null || map.Width <= 44) return points;
+            var start = map.Markers.Where(m => m.Id == 'P').Select(m => m.Feet).DefaultIfEmpty(hero).First();
+            var good = points.Where(p => HeroCanReach(hero, p) || HeroCanReach(start, p)).ToList();
+            return good.Count > 0 ? good : points;
         }
 
         /// <summary>How many tiles of stone floor in a row lie under this spot, with room to walk on them.</summary>

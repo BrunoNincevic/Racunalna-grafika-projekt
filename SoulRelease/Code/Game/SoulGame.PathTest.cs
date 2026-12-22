@@ -5,6 +5,7 @@ using System.Text;
 using SoulRelease.Data;
 using SoulRelease.Enemies;
 using SoulRelease.Physics2D;
+using SoulRelease.Waves;
 using Stride.Core.Mathematics;
 
 namespace SoulRelease.Game
@@ -77,7 +78,29 @@ namespace SoulRelease.Game
                 if (chases && data.CanJump && !big) SpreadTest(text, data, sprites, nav);
                 text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}");
             }
+            if (map.Width > 44) SpawnTest(text); // on one-screen maps walkers may start on a high ledge and come down
             System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_test_{runMap}.txt"), text.ToString());
+        }
+
+        /// <summary>Plays the spawns of 25 waves with the hero in different places: no walker may appear where he can't go.</summary>
+        private void SpawnTest(StringBuilder text)
+        {
+            var file = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies;
+            bool Flies(string id) => file.First(e => e.Id == id).Flying;
+            var start = map.Markers.First(m => m.Id == 'P').Feet;
+            var places = map.Markers.Where(m => m.Id == 'S' && waves.HeroCanReach(start, m.Feet)).Select(m => m.Feet).Append(start).ToList();
+            var director = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map, Flies, runMap) { HeroCanReach = waves.HeroCanReach };
+            int walkers = 0, lost = 0;
+            for (int wave = 1; wave <= 25; wave++, director.SkipWave())
+                for (int i = 0; i < 4000 && director.Current is WaveDirector.Phase.Banner or WaveDirector.Phase.Fighting && director.Wave == wave; i++)
+                    foreach (var s in director.Update(0.05f, 0, places[i % places.Count]))
+                    {
+                        if (Flies(s.EnemyId)) continue;
+                        walkers++;
+                        if (!waves.HeroCanReach(start, s.Feet)) lost++;
+                    }
+            var closed = map.Markers.Where(m => m.Id == 'S' && !waves.HeroCanReach(start, m.Feet)).Select(m => $"{m.Feet.X / 16f:0},{m.Feet.Y / 16f:0}");
+            text.AppendLine($"spawns: {walkers} walkers, {lost} where the hero can't go{(lost == 0 ? " ok" : " WRONG")}; spots left out: {string.Join(" ", closed)}");
         }
 
         /// <summary>

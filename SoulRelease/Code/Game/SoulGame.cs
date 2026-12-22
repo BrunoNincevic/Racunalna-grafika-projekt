@@ -228,6 +228,12 @@ namespace SoulRelease.Game
             projectiles = new ProjectileSystem(GameData.Load<ProjectileDataFile>("data/projectiles.json"), library);
             waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
+            waves.HeroCanReach = (from, to) =>
+            {
+                var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width);
+                NavGraph.Segment a = nav.SegmentAt(from, false), b = nav.SegmentAt(to, false);
+                return a != null && (a == b || nav.NextMove(a, b) != null);
+            };
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;

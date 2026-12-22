@@ -179,7 +179,7 @@ namespace SoulRelease.Enemies
                     // ledges can be jumped through from below: take off under it, or leap to it from the side
                     float min = Math.Max(s.Left, to.Left - reach) + 6f, max = Math.Min(s.Right, to.Right + reach) - 6f;
                     if (min > max) continue;
-                    if (AddClimbs(s, to, min, max, reach, cost)) continue;
+                    if (AddClimbs(s, to, min, max, reach, cost) || AddClimbs(s, to, min, max, reach, cost, bump: true)) continue;
                     // A tight spot: no usual climb fits.
                     // try take-off spots and landing spots, shortest leaps first, until one flies clean
                     var tries = new List<(float take, float land)>();
@@ -211,11 +211,14 @@ namespace SoulRelease.Enemies
                         }
                         tries.Sort((a, b) => MathF.Abs(a.take - a.land).CompareTo(MathF.Abs(b.take - b.land)));
                         var used = new List<float>(); // up to three take-off spots, well apart
-                        foreach (var (take, land) in tries)
+                        foreach (bool bump in new[] { false, true }) // under a low ceiling: only if nothing flies clean
+                        foreach (var (take, land) in used.Count > 0 ? new() : tries)
                         {
-                            if (used.Exists(u => MathF.Abs(u - take) < 18f) || !ClearPath(s, to, take, land)) continue;
+                            if (used.Exists(u => MathF.Abs(u - take) < 18f) || !ClearPath(s, to, take, land, bump)) continue;
                             used.Add(take);
-                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = side < 0 ? take - 6f : take, FromMax = side < 0 ? take : take + 6f, LandX = land, Cost = cost });
+                            // some room to take off a little early, unless it would bang its head there
+                            float early = ClearPath(s, to, take + side * 6f, land, bump) ? 6f : 1f;
+                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = side < 0 ? take - early : take, FromMax = side < 0 ? take : take + early, LandX = land, Cost = cost });
                             if (used.Count == 3) break;
                         }
                     }
@@ -227,7 +230,7 @@ namespace SoulRelease.Enemies
         /// Every sensible way up onto a one-way ledge: landing spots all along it, each reached straight from below
         /// and with leaps from the left and from the right. Returns false if none of them flies clean.
         /// </summary>
-        private bool AddClimbs(Segment s, Segment to, float min, float max, float reach, float cost)
+        private bool AddClimbs(Segment s, Segment to, float min, float max, float reach, float cost, bool bump = false)
         {
             bool any = false;
             float first = to.Left + 10f, last = to.Right - 10f;
@@ -239,7 +242,7 @@ namespace SoulRelease.Enemies
                 {
                     float take = land + off;
                     if (take < min || take > max || MathF.Abs(off) >= reach) continue;
-                    if (HitsStone(take, s.FeetY) || !ClearPath(s, to, take, land)) continue;
+                    if (HitsStone(take, s.FeetY) || !ClearPath(s, to, take, land, bump)) continue;
                     Add(s, new Link { Kind = Move.Jump, To = to, FromMin = Math.Max(take - 6f, min), FromMax = Math.Min(take + 6f, max), LandX = land, Cost = cost });
                     any = true;
                 }
@@ -261,7 +264,8 @@ namespace SoulRelease.Enemies
         private float Reach(int up) => leapSpeed * AirTime(up) * 0.85f; // keep a margin
 
         /// <summary>No solid tile where the body passes between take-off and landing (head room included).</summary>
-        private bool ClearPath(Segment s, Segment to, float fromX, float landX)
+        /// <param name="bump">It may bang its head on a ceiling: that only ends the rise (low tunnels), as in the real physics.</param>
+        private bool ClearPath(Segment s, Segment to, float fromX, float landX, bool bump = false)
         {
             int c0 = (int)((Math.Min(fromX, landX) - 10f) / TileMap.TileSize), c1 = (int)((Math.Max(fromX, landX) + 10f) / TileMap.TileSize);
             // Fly the jump the way the enemy will (jump speed, gravity, leap speed) and check the body never
@@ -277,6 +281,7 @@ namespace SoulRelease.Enemies
                 float ny = y + vy * step;
                 if (HitsStone(x, ny))
                 {
+                    if (vy < 0f && bump) { vy = 0f; continue; }
                     if (vy < 0f) return false; // head hits a ceiling
                     return MathF.Abs(y - to.FeetY) < 8f && MathF.Abs(x - landX) < 14f; // landed on stone
                 }

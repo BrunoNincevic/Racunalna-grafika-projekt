@@ -364,6 +364,8 @@ namespace SoulRelease.Enemies
                         jumpCooldown = 0.5f;
                         if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
                     }
+                    // only just landed and can't jump yet: wait here, don't run on under the solid top or off the edge
+                    else if (navMove.Kind == NavGraph.Move.Jump && !navMove.To.OneWay && jumpCooldown > 0f) moveX = 0f;
                 }
                 else if (x < navMove.FromMin - 2f) moveX = 1f;
                 else if (x > navMove.FromMax + 2f) moveX = -1f;
