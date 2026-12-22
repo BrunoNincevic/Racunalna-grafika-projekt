@@ -22,10 +22,11 @@ namespace SoulRelease.Enemies
 
         private readonly Dictionary<(float, float, float, float, float), NavGraph> navs = new();
         private TileMap navMap;
+        private int navVersion;
         /// <summary>Path graph for walkers with this jump (built once per map and kind of jumper).</summary>
         public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f)
         {
-            if (navMap != Map) { navs.Clear(); navMap = Map; }
+            if (navMap != Map || navVersion != Map.Version) { navs.Clear(); navMap = Map; navVersion = Map.Version; }
             var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth);
             if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth);
             return g;
@@ -51,6 +52,7 @@ namespace SoulRelease.Enemies
     ///   "flier"  - Wraith: floats to a spot near the player, then swoops through them
     ///   "caster" - Bone Caster: keeps its distance and fires projectiles
     ///   "crawler" - Grave Crawler: patrols its floor edge to edge; chases only while it can see you
+    ///   "seraph" - the Hollow Seraph, boss of the abbey (EnemyActor.Seraph.cs, with its room in SeraphFight.cs)
     ///   "wallcrawler" - Tomb Mite: circles the ledge it lives on (paces the ground); ignores you
     /// </summary>
     public sealed partial class EnemyActor : IHittable
@@ -62,7 +64,7 @@ namespace SoulRelease.Enemies
         public readonly Animator Animator = new();
         public State Current { get; private set; } = State.Spawning;
         public int Facing { get; set; } = -1;
-        public int Health { get; private set; }
+        public int Health { get; internal set; }
         public int MaxHealth { get; }
         public AttackInstance Attack { get; private set; }
 
@@ -129,8 +131,8 @@ namespace SoulRelease.Enemies
             Animator.Play(sprites.Get("idle"), restart: true);
         }
 
-        public Aabb Hurtbox => Data.Hurtbox != null ? Aabb.FromFeet(Body.Feet, Data.Hurtbox, Facing) : Body.Box;
-        public bool CanBeHit => Current != State.Dead && Current != State.Spawning;
+        public Aabb Hurtbox => Data.Seraph != null ? SeraphBox : Data.Hurtbox != null ? Aabb.FromFeet(Body.Feet, Data.Hurtbox, Facing) : Body.Box;
+        public bool CanBeHit => Current != State.Dead && Current != State.Spawning && !hidden;
         public bool Alive => Current != State.Dead;
         /// <summary>The corpse is fading away (it turns to ash, see WorldEffects).</summary>
         public bool Crumbling => Current == State.Dead && Animator.Finished && timer > Data.CorpseTime - FadeTime;
@@ -146,7 +148,7 @@ namespace SoulRelease.Enemies
             flashTimer = feel.EnemyFlash.Time;
             if (Data.Shield != null && Attack != null) SwingDone(); // hit in its own swing: a moment to hit it again
             Body.Velocity += knockback * Data.KnockbackScale * feel.EnemyKnockback.Scale * (Health <= 0 ? feel.EnemyKnockback.KillScale : 1f);
-            if (hit.Attacker is PlayerController p && Current != State.Attack) Facing = p.Body.Feet.X < Body.Feet.X ? -1 : 1;
+            if (Data.Seraph == null && hit.Attacker is PlayerController p && Current != State.Attack) Facing = p.Body.Feet.X < Body.Feet.X ? -1 : 1;
 
             if (Health <= 0)
             {
@@ -182,6 +184,8 @@ namespace SoulRelease.Enemies
             var target = Lured
                 ? new Target(ctx.Soul.Position + new Vector2(0, 26), ctx.Soul.Position, true, true)
                 : new Target(player.Body.Feet, player.Body.Box.Center, player.Alive, false);
+
+            if (Data.Seraph != null && Current != State.Dead) { UpdateSeraph(target, dt); return; }
 
             float moveX = 0f;
             switch (Current)
@@ -841,6 +845,7 @@ namespace SoulRelease.Enemies
 
         public void Draw(PixelRenderer r)
         {
+            if (Data.Seraph != null && Current != State.Dead) { DrawSeraph(r); return; }
             var tint = Color.White;
             if (Current == State.Spawning)
             {

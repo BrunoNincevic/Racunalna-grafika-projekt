@@ -40,9 +40,13 @@ namespace SoulRelease.Audio
             GameEvents.EnemyDied += e => Enemy(e, s => s.Death);
             GameEvents.EnemyAttackStarted += e => Enemy(e, s => s.Attack);
             GameEvents.EnemySpotted += e => Enemy(e, s => s.Spot);
+            GameEvents.BossSound += (name, at) => At(name, at.X);
             GameEvents.ProjectileFired += at => At("bolt_fire", at.X);
             GameEvents.ProjectileLanded += at => At("bolt_hit", at.X);
         }
+
+        /// <summary>A boss with its own music sets this: a name from sounds.json "music", "" for silence, null = the usual.</summary>
+        public string BossMusic { get; set; }
 
         /// <summary>Middle of the screen in the world: sounds left of it play on the left, far ones are fainter.</summary>
         public float Ear { get; set; } = Presentation.PixelRenderer.Width / 2f;
@@ -106,7 +110,7 @@ namespace SoulRelease.Audio
                 phaseWas = waves.Current; waveWas = waves.Wave;
             }
             bool fightingBoss = waves.IsBossWave && waves.Current is WaveDirector.Phase.Banner or WaveDirector.Phase.Fighting && waves.IsBossWave;
-            sound.SetLoops(!player.Alive ? null : fightingBoss ? "boss" : mapId, mapId);
+            sound.SetLoops(!player.Alive ? null : BossMusic != null ? BossMusic : fightingBoss ? "boss" : mapId, mapId);
         }
     }
 }

@@ -55,6 +55,24 @@
     "dust_bones":  { "files": ["audio/sfx/vanish_bones_1.wav", "audio/sfx/vanish_bones_2.wav"], "volume": 0.2, "pitch": [0.98, 1.02], "gap": 0.06 },
     "dissolve":    { "files": ["audio/sfx/vanish_spirit_1.wav", "audio/sfx/vanish_spirit_2.wav"], "volume": 0.22, "pitch": [1.28, 1.42], "gap": 0.06 },
 
+    // --- the Hollow Seraph (made by tools/make_seraph_sounds.cs; "with" lays a recorded growl, slowed down, under her scream)
+    "seraph_scream":   { "files": ["audio/sfx/seraph_scream.wav"], "volume": 0.75, "pitch": [0.94, 1.04], "gap": 0.5, "with": "seraph_roar" },
+    "seraph_roar":     { "files": ["audio/sfx/growl_16.ogg", "audio/sfx/growl_17.ogg"], "volume": 0.75, "pitch": [0.46, 0.54] },
+    "seraph_snarl":    { "files": ["audio/sfx/seraph_snarl.wav"], "volume": 0.45, "pitch": [0.85, 1.1], "with": "seraph_breath" },
+    "seraph_breath":   { "files": ["audio/sfx/growl_4.ogg", "audio/sfx/growl_5.ogg", "audio/sfx/growl_6.ogg"], "volume": 0.4, "pitch": [0.5, 0.6] },
+    "seraph_hurt":     { "files": ["audio/sfx/growl_11.ogg", "audio/sfx/growl_12.ogg", "audio/sfx/growl_13.ogg"], "volume": 0.25, "pitch": [0.55, 0.7], "gap": 0.4 },
+    "seraph_death":    { "files": ["audio/sfx/seraph_death.wav"], "volume": 0.9, "with": "seraph_roar" },
+    "seraph_slam":     { "files": ["audio/sfx/seraph_slam.wav"], "volume": 0.85, "pitch": [0.94, 1.05] },
+    "seraph_crack":    { "files": ["audio/sfx/seraph_crack.wav"], "volume": 0.9 },
+    "seraph_collapse": { "files": ["audio/sfx/seraph_collapse.wav"], "volume": 0.8, "pitch": [0.92, 1.06] },
+    "seraph_chain":    { "files": ["audio/sfx/seraph_chain.wav"], "volume": 0.8 },
+    "seraph_scrape":   { "files": ["audio/sfx/seraph_scrape.wav"], "volume": 0.8, "pitch": [0.8, 1.05] },
+    "seraph_burst":    { "files": ["audio/sfx/seraph_burst.wav"], "volume": 0.7, "pitch": [0.9, 1.1] },
+    "seraph_feather":  { "files": ["audio/sfx/seraph_feather.wav"], "volume": 0.4, "pitch": [0.88, 1.12], "gap": 0.03 },
+    "seraph_swing":    { "files": ["audio/sfx/seraph_swing.wav"], "volume": 0.7, "pitch": [0.92, 1.05] },
+    "seraph_step":     { "files": ["audio/sfx/seraph_step.wav"], "volume": 0.45, "pitch": [0.9, 1.1] },
+    "seraph_eyes":     { "files": ["audio/sfx/seraph_eyes.wav"], "volume": 0.6 },
+
     // --- waves and menus
     "wave_start":  { "files": ["audio/sfx/wave_start.ogg"], "volume": 0.5 },
     "boss_start":  { "files": ["audio/sfx/boss_start.ogg"], "volume": 0.8 },
@@ -76,7 +94,8 @@
     "wraith":        { "spot": "whisper", "attack": "whisper", "hurt": "whisper", "death": "whisper", "vanish": "dissolve", "pitch": 1.35 },
     "husk_brute":    { "spot": "growl", "attack": "roar", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust_brute", "pitch": 0.72 },
     "bone_caster":   { "attack": "whisper", "hurt": "bones", "death": "bones", "vanish": "dust_bones", "pitch": 0.8 },
-    "husk_elder":    { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "vanish": "dust_elder", "pitch": 0.6 }
+    "husk_elder":    { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "vanish": "dust_elder", "pitch": 0.6 },
+    "hollow_seraph": { "hurt": "seraph_hurt", "vanish": "dust_elder" }
   },
 
   // Loops that fade into each other: "menu", "boss", and one per map id.
@@ -85,7 +104,8 @@
     "graveyard": { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
     "abbey": { "file": "audio/music/graveyard.ogg", "volume": 0.5 },
     "crypt":     { "file": "audio/music/crypt.ogg", "volume": 0.6 },
-    "boss":      { "file": "audio/music/boss.ogg", "volume": 0.6 }
+    "boss":      { "file": "audio/music/boss.ogg", "volume": 0.6 },
+    "seraph":    { "file": "audio/music/seraph.ogg", "volume": 0.6 }
   },
 
   // Background noise under the music, by map id.

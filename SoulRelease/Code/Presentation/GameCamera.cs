@@ -28,6 +28,9 @@ namespace SoulRelease.Presentation
         private float ahead, aheadSpeed, floor, fall;
         private Vector2 min, max;
 
+        /// <summary>While set, the view keeps between these two left edges (world pixels): a boss fight stays in its room.</summary>
+        public Vector2? Room { get; set; }
+
         /// <summary>Top left corner of the view, in world pixels.</summary>
         public Vector2 View => new(at.X - W / 2f, at.Y - H / 2f);
 
@@ -41,6 +44,7 @@ namespace SoulRelease.Presentation
             floor = hero.Body.Feet.Y;
             ahead = hero.Facing * LookAhead; aheadSpeed = 0f; fall = 0f;
             speed = Vector2.Zero;
+            Room = null;
             at = Goal(hero);
         }
 
@@ -64,7 +68,8 @@ namespace SoulRelease.Presentation
             fall = MathUtil.Lerp(fall, body.Velocity.Y > 260f ? 48f : 0f, 1f - MathF.Exp(-4f * dt));
 
             var goal = Goal(hero);
-            Spring(ref at.X, ref speed.X, goal.X, FollowX, dt);
+            if (Room is { } room) goal.X = Math.Clamp(goal.X, room.X + W / 2f, room.Y + W / 2f);
+            Spring(ref at.X, ref speed.X, goal.X, Room != null ? 0.6f : FollowX, dt);
             Spring(ref at.Y, ref speed.Y, goal.Y, FollowY, dt);
             at = Vector2.Clamp(at, min, max);
         }

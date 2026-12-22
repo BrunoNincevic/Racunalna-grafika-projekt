@@ -235,6 +235,41 @@
         "hitbox": { "x": 0, "y": -70, "w": 64, "h": 70 },
         "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
       }
+    },
+    {
+      // Boss of wave 10 in the Fallen Abbey: the angel statue in the nave wakes up.
+      // Her moves are timed in "seraph" (seconds and pixels): "...Tell" = how long you see it coming, "...Open" = how
+      // long she is helpless afterwards. All values: SeraphData in Code/Enemies/SeraphFight.cs.
+      "id": "hollow_seraph", "name": "THE HOLLOW SERAPH", "boss": true,
+      "sprites": {
+        "folder": "hollow_seraph", "facing": -1, "pivot": [146, 240],
+        "animations": {
+          "idle":   { "folder": "idle",   "fps": 7,  "loop": true, "skipFirst": true },
+          "walk":   { "folder": "walk",   "fps": 9,  "loop": true, "frames": [0, 11] },
+          "rake":   { "folder": "rake" },
+          "slam":   { "folder": "slam" },
+          "scream": { "folder": "scream" },
+          "charge": { "folder": "charge" },
+          "hands":  { "folder": "hands" },
+          "wake":   { "folder": "wake" },
+          "leap":   { "folder": "leap" },
+          "stun":   { "folder": "stun" },
+          "death":  { "folder": "death",  "fps": 9,  "loop": false }
+        }
+      },
+      "body": { "w": 44, "h": 120 },
+      "maxHealth": 95, "knockbackScale": 0.0, "contactDamage": 1, "contactKnockback": 220,
+      "brain": "seraph", "canJump": false, "corpseTime": 1.6,
+      "seraph": {
+        "walkSpeed": 62, "rest": [0.7, 1.2], "restWhenHurt": 0.65,
+        "chandelierAt": 0.5, "lightsOutAt": 0.34, "lightsOutEvery": 14,
+        "rakeTell": 0.7, "rakeOpen": 1.3,
+        "slamTell": 0.8, "slamOpen": 1.7, "waveSpeed": 230, "waveHeight": 22,
+        "rainTell": 0.6, "rainVolleys": 3, "rainEvery": 1.05, "featherWarning": 0.7, "featherGap": 76,
+        "devourTell": 0.75, "devourSpeed": 400, "devourOpen": 1.5, "devourDamage": 2,
+        "handsTell": 0.6, "handsEvery": 0.8, "handsLock": 0.45, "handsOpen": 1.4,
+        "lightsScrape": 1.5, "lightsEyes": 0.7, "lightsOpen": 1.4, "dropDamage": 2
+      }
     }
   ]
 }

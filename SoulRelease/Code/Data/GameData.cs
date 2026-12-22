@@ -373,6 +373,9 @@ namespace SoulRelease.Data
         /// <summary>Its shield numbers (null = no shield).</summary>
         public ShieldData Shield { get; set; }
 
+        /// <summary>The Hollow Seraph: her room, her moves and their timing (null for everyone else).</summary>
+        public Enemies.SeraphData Seraph { get; set; }
+
         // Flier (Wraith)
         /// <summary>Where a flier hovers relative to the player before swooping (x is "behind/in front" distance, y up).</summary>
         public float[] HoverOffset { get; set; } = { 40, -36 };

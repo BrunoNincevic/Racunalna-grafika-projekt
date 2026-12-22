@@ -41,6 +41,8 @@ The Fallen Abbey is bigger than the screen (120x48 tiles) and the camera follows
 
 PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). Change their buttons in `Content/data/controls.json`. On-screen hints switch to the controller button names when you use one. `--pad-test --offscreen` checks every button with a pretend controller (`pad_test.txt`).
 
+**The Hollow Seraph** (wave 10 of the Fallen Abbey only: `"onMap"` in `waves.json`; other maps keep the Husk Elder). The angel statue in the nave wakes when the hero walks in: the doors and the hole in the floor close, she smashes the scaffold, at half health the chandelier falls, and in the last third she puts the lights out. Her timings are in the `seraph` block in `enemies.json` ("...Tell" = warning, "...Open" = helpless afterwards), her moves in `Enemies/EnemyActor.Seraph.cs`, the room, hazards, title and wide health bar in `Enemies/SeraphFight.cs`, her music and sounds in `tools/make_seraph_sounds.cs`. `--map abbey --wave 10` goes straight to her. `--moves --seraph-test --map abbey` checks that every move hits a hero who stands still, misses one who dodges and leaves time to strike back (`seraph_test.txt`); `--autoplay --seraph --map abbey --wave 10` has a bot fight her properly (`seraph_play.txt`; `--half` starts at half her health, `--record 60` saves a clip).
+
 **Touching enemies hurts** (Hollow Knight style): bumping into any enemy costs `contactDamage` hearts (1 for all of them now, set per enemy in `enemies.json`). Their real attacks can hit harder (Husk Brute slam 2, Husk Elder slam 3). Dashing through enemies is safe, and so is the short blink after a hit.
 
 ## Where things are

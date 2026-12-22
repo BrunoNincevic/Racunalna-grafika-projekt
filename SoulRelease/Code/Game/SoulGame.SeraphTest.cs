@@ -1,0 +1,153 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SoulRelease.Combat;
+using SoulRelease.Data;
+using SoulRelease.Enemies;
+using SoulRelease.Physics2D;
+using SoulRelease.Player;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Game
+{
+    public partial class SoulGame
+    {
+        /// <summary>
+        /// --moves --seraph-test --map abbey: the Hollow Seraph against a scripted hero, without drawing. Every move must hit
+        /// him when he stands still, miss him when he dodges the way it is meant to be dodged, and leave her open long
+        /// enough to be struck. Then the whole fight from the statue to the open doors. Writes seraph_test.txt.
+        /// </summary>
+        private void SeraphTest()
+        {
+            const float dt = 1f / 60f;
+            var log = new System.Text.StringBuilder();
+            int wrong = 0;
+            float t = 0f; bool press = false;
+            EnemyActor her = null;
+
+            void Say(bool ok, string text) { if (!ok) wrong++; log.AppendLine($"{(ok ? "ok   " : "WRONG")} {text}"); }
+            void Step(float move = 0f, bool jump = false, bool hold = false, bool down = false, bool light = false, bool dash = false)
+            {
+                input.Override(move, jump, hold, down, light, false, dash, false);
+                GameClock.Tick(dt);
+                float d = GameClock.Delta;
+                player.Update(input, map, enemies.Cast<IHittable>(), d);
+                camera.Update(player, d);
+                foreach (var e in enemies) e.Update(enemyContext, d);
+                seraph.Update(d);
+                enemies.RemoveAll(e => e.Remove);
+                ContactDamage();
+                t += d; press = !press;
+            }
+            void Meet(float heroX)
+            {
+                StartRun();
+                enemies.Clear();
+                player.Body.Feet = new Vector2(heroX, 33 * 16);
+                SpawnEnemy(enemyFile.Enemies.First(e => e.Id == "hollow_seraph"), Vector2.Zero);
+                her = enemies[0];
+                her.Forced = EnemyActor.SeraphMove.None;
+            }
+            void Awake() { for (int i = 0; i < 60 * 8 && seraph.Current != SeraphFight.Stage.Fighting; i++) Step(); }
+
+            // ---- every move three times over: standing still, dodging, dodging and striking back
+            void Try(EnemyActor.SeraphMove move, float gap, string how, Action<float> dodge)
+            {
+                foreach (string kind in new[] { "stands still", how, "strikes back" })
+                {
+                    Meet(900f); Awake();
+                    her.Body.Feet = new Vector2(1000f, seraph.Floor);
+                    player.Body.Feet = new Vector2(1000f - gap, seraph.Floor);
+                    int full = player.Health, before = her.Health;
+                    her.Forced = move;
+                    bool began = false; float start = t, open = 0f;
+                    string by = "";
+                    Action<HitInfo> note = h => { if (h.Target == player) by += $" {h.AttackId} at {t - start:0.00} s"; };
+                    GameEvents.Hit += note;
+                    for (int i = 0; i < 60 * 12; i++)
+                    {
+                        if (her.Act == move) { if (!began) { began = true; start = t; } her.Forced = EnemyActor.SeraphMove.None; }
+                        else if (began && t - start > 0.2f) break;
+                        if (began && her.Open) open += dt;
+                        float gapNow = her.Body.Feet.X - player.Body.Feet.X;
+                        if (!began || kind == "stands still") Step();
+                        else if (kind == "strikes back" && her.Open && Safe())
+                        {
+                            float to = MathF.Sign(gapNow);
+                            Step(MathF.Abs(gapNow) > 48f || player.Facing != to ? to : 0f, light: press && MathF.Abs(gapNow) < 62f);
+                        }
+                        else dodge(t - start);
+                    }
+                    for (int i = 0; i < 40; i++) Step(); // what is still in the air
+                    int lost = full - player.Health, dealt = before - her.Health;
+                    if (kind == "stands still") Say(lost > 0, $"{move}: he {kind}: {lost} hearts lost{by}");
+                    else if (kind == how) Say(lost == 0, $"{move}: {kind}: {lost} hearts lost{by}");
+                    else Say(dealt >= 2, $"{move}: {kind}: {dealt} damage dealt, {lost} hearts lost{by}; open for {open:0.0} s");
+                }
+            }
+            bool Safe() => !seraph.Threat(player.Body.Feet.X);
+
+            float gapTo() => her.Body.Feet.X - player.Body.Feet.X;
+            void JumpWaves(float move = 0f) { bool j = seraph.WaveNear(player.Body.Feet.X, 46f) && player.Body.Grounded; Step(move, jump: j, hold: true); }
+
+            var d = enemyFile.Enemies.First(e => e.Id == "hollow_seraph").Seraph;
+            Try(EnemyActor.SeraphMove.Rake, 70f, "jumps it", s => Step(jump: s > d.RakeTell - 0.12f && player.Body.Grounded && s < d.RakeTell + 0.1f, hold: true));
+            Try(EnemyActor.SeraphMove.Rake, 70f, "dashes through", s => Step(s < d.RakeTell + 0.3f ? 1f : 0f * MathF.Sign(gapTo()), dash: s > d.RakeTell - 0.05f && s < d.RakeTell + 0.05f));
+            Try(EnemyActor.SeraphMove.Slam, 60f, "dashes away, jumps the wave", s => { if (s < d.SlamTell) Step(-1f, dash: s > 0.3f && s < 0.35f); else JumpWaves(); });
+            Try(EnemyActor.SeraphMove.Rain, 120f, "stands in the gaps", s => { float to = seraph.Gap(player.Body.Feet.X) - player.Body.Feet.X; Step(MathF.Abs(to) > 3f ? MathF.Sign(to) : 0f); });
+            Try(EnemyActor.SeraphMove.Devour, 220f, "dashes through", s => Step(s > d.DevourTell && gapTo() > 0f && gapTo() < 120f ? 1f : 0f, dash: s > d.DevourTell && gapTo() < 120f && gapTo() > 0f));
+            Try(EnemyActor.SeraphMove.Devour, 220f, "jumps and pogoes", s =>
+            {
+                bool go = s > d.DevourTell && gapTo() < 175f && gapTo() > 0f;
+                bool air = !player.Body.Grounded;
+                Step(0f, jump: go && !air, hold: true, down: air, light: air && gapTo() < 95f && gapTo() > -60f && press);
+            });
+            Try(EnemyActor.SeraphMove.Hands, 150f, "keeps moving, jumps the last", s =>
+            {
+                float last = d.HandsTell + 3f * d.HandsEvery;
+                bool jump = s > last - 0.14f && s < last && player.Body.Grounded;
+                Step(s > last - 0.2f ? 0f : 1f, jump: jump, hold: true);
+            });
+            Try(EnemyActor.SeraphMove.Lights, 150f, "moves when the eyes open", s =>
+            {
+                float eyes = 0.95f + d.LightsScrape;
+                if (s > eyes + 0.15f && s < eyes + d.LightsEyes + 0.2f) Step(-1f, dash: s > eyes + 0.3f && s < eyes + 0.36f);
+                else JumpWaves();
+            });
+
+            // ---- the whole fight: asleep until he comes, the room closes, breaks, opens again
+            Meet(600f);
+            for (int i = 0; i < 120; i++) Step();
+            Say(seraph.Sleeping && !her.CanBeHit, "she sleeps while he is outside");
+            Say(map.Get(50, 23) == TileKind.OneWay && map.Get(63, 33) == TileKind.Empty && map.Get(45, 30) == TileKind.Empty, "scaffold, pit and doors as built");
+            player.Body.Feet = new Vector2(900f, seraph.Floor);
+            Step(); Step();
+            Say(seraph.Current == SeraphFight.Stage.Waking && !her.CanBeHit, "she wakes when he comes in");
+            Say(map.Get(63, 33) == TileKind.Solid && map.Get(45, 30) == TileKind.Solid && map.Get(82, 30) == TileKind.Solid && map.Get(45, 5) == TileKind.Solid, "pit filled, doors shut, no way over the walls");
+            Awake();
+            Say(her.CanBeHit && map.Get(50, 23) == TileKind.Empty && map.Get(50, 29) == TileKind.Empty, "awake: the scaffold is gone");
+            Say(map.Get(60, 24) == TileKind.OneWay, "the chandelier still hangs");
+            her.Forced = null;
+            var seen = new System.Collections.Generic.Dictionary<string, int>();
+            var was = EnemyActor.SeraphMove.None; float began2 = t, fellAt = 0f, darkest = 0f; bool twice = false; string before2 = "";
+            for (int i = 0; i < 60 * 240 && seraph.Current != SeraphFight.Stage.Over; i++)
+            {
+                player.Heal(99);
+                if (her.Act != was) { was = her.Act; if (was != EnemyActor.SeraphMove.None) { twice |= was.ToString() == before2; before2 = was.ToString(); seen[before2] = seen.GetValueOrDefault(before2) + 1; } }
+                if (fellAt == 0f && map.Get(60, 24) == TileKind.Empty) fellAt = her.Health / (float)her.MaxHealth;
+                darkest = MathF.Max(darkest, seraph.Dark);
+                float to = MathF.Sign(gapTo());
+                Step(her.Alive && (MathF.Abs(gapTo()) > 50f || player.Facing != to) ? to : 0f, light: press && her.Alive && MathF.Abs(gapTo()) < 62f);
+            }
+            Say(seraph.Current == SeraphFight.Stage.Over, $"a hero who can't die beats her in {t - began2:0} s: {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
+            Say(fellAt is > 0.3f and <= 0.5f, $"the chandelier fell at {fellAt:0%} of her health");
+            Say(darkest > 0.99f, "the lights went out");
+            Say(!twice, "never the same move twice in a row");
+            Say(map.Get(45, 30) == TileKind.Empty && map.Get(45, 5) == TileKind.Empty && map.Get(63, 33) == TileKind.Solid, "doors open again, floor stays closed");
+            StartRun();
+            Say(map.Get(50, 23) == TileKind.OneWay && map.Get(60, 24) == TileKind.OneWay && map.Get(63, 33) == TileKind.Empty && seraph == null && soundDirector.BossMusic == null && lighting.Blackout == 0f, "a new run: everything stands again");
+            log.AppendLine(wrong == 0 ? "ALL OK" : $"{wrong} WRONG");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "seraph_test.txt"), log.ToString());
+        }
+    }
+}

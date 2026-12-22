@@ -63,6 +63,9 @@ namespace SoulRelease.Presentation
         /// <summary>Slides the background layers as the hero moves.</summary>
         public void Update(Vector2 focus, float dt) { parallax?.Update(focus, dt); world?.Update(dt); }
 
+        /// <summary>The big painted map, if this is one (bosses can break it up).</summary>
+        public WorldArt World => world;
+
         /// <summary>Which part of the map the menu shows (top left corner, world pixels).</summary>
         public Vector2 MenuView => world?.MenuView ?? Vector2.Zero;
 

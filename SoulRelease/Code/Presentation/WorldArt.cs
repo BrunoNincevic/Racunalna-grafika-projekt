@@ -116,7 +116,7 @@ namespace SoulRelease.Presentation
         private Texture ground, back;
 
         private sealed class Backdrop { public WorldArtData.BackdropData Data; public Texture Tex; public Color Fill; }
-        private sealed class Prop { public Texture Tex; public Vector2 At; public bool Flip, Behind; public float Cut, Width; public float[][] Lights; }
+        private sealed class Prop { public string Name; public bool Gone; public Texture Tex; public Vector2 At; public bool Flip, Behind; public float Cut, Width; public float[][] Lights; }
         private readonly List<Backdrop> backdrops = new();
         private readonly List<Prop> props = new();
         private float time;
@@ -148,7 +148,7 @@ namespace SoulRelease.Presentation
                 float cut = p.From is { } from ? MathF.Max(0f, (from - p.X) * T) : 0f;
                 props.Add(new Prop
                 {
-                    Tex = t.Tex, At = new Vector2(p.X * T, p.Y * T - image.Line), Flip = p.Flip, Behind = p.Behind, Lights = image.Lights,
+                    Name = p.Image, Tex = t.Tex, At = new Vector2(p.X * T, p.Y * T - image.Line), Flip = p.Flip, Behind = p.Behind, Lights = image.Lights,
                     Cut = cut, Width = (p.To is { } to ? MathF.Min(t.W, (to - p.X) * T) : t.W) - cut,
                 });
             }
@@ -177,12 +177,13 @@ namespace SoulRelease.Presentation
             Screenful(r, back);
             foreach (var p in props) if (p.Behind) DrawProp(r, p);
             Screenful(r, ground);
+            if (patch != null) r.DrawPiece(patch, new RectangleF(0, 0, patch.Width, patch.Height), patchAt.X, patchAt.Y, Color.White);
             foreach (var p in props) if (!p.Behind) DrawProp(r, p);
         }
 
         private static void DrawProp(PixelRenderer r, Prop p)
         {
-            if (!r.Sees(p.At.X + p.Cut, p.At.Y, p.Width, p.Tex.Height)) return;
+            if (p.Gone || !r.Sees(p.At.X + p.Cut, p.At.Y, p.Width, p.Tex.Height)) return;
             var part = new RectangleF(p.Flip ? p.Tex.Width - p.Cut - p.Width : p.Cut, 0f, p.Width, p.Tex.Height);
             r.DrawPiece(p.Tex, part, p.At.X + p.Cut, p.At.Y, Color.White, p.Flip);
         }
@@ -198,7 +199,7 @@ namespace SoulRelease.Presentation
         {
             sky.CollectLights(r.SceneLights);
             foreach (var p in props)
-                foreach (var l in p.Lights)
+                foreach (var l in p.Gone ? Array.Empty<float[]>() : p.Lights)
                 {
                     var at = p.At + new Vector2(p.Flip ? p.Tex.Width - l[0] : l[0], l[1]);
                     if (!r.Sees(at.X - l[2], at.Y - l[2], l[2] * 2f, l[2] * 2f)) continue;
@@ -206,6 +207,68 @@ namespace SoulRelease.Presentation
                     r.SceneLights.Add(new SceneLight(at - r.View, l[2], new Vector3(l[3], l[4], l[5]) * k, always: true));
                 }
         }
+
+        // ------------------------------------------------------------------ breaking it up during a run
+
+        /// <summary>A prop taken off the map: its picture and where it stood, to let it fall or fly apart.</summary>
+        public sealed record Piece(Texture Tex, Vector2 At, bool Flip);
+
+        private Texture patch;
+        private Vector2 patchAt;
+        private System.Threading.Tasks.Task<Picture> painting;
+
+        /// <summary>A new run: everything stands again.</summary>
+        public void Restore()
+        {
+            foreach (var p in props) p.Gone = false;
+            patch = null;
+        }
+
+        /// <summary>Takes the prop with this picture nearest to a column (tiles) off the map.</summary>
+        public Piece Take(string image, float column)
+        {
+            Prop best = null;
+            foreach (var p in props)
+                if (p.Name == image && !p.Gone && (best == null || MathF.Abs(p.At.X - column * T) < MathF.Abs(best.At.X - column * T))) best = p;
+            if (best == null) return null;
+            best.Gone = true;
+            return new Piece(best.Tex, best.At, best.Flip);
+        }
+
+        /// <summary>
+        /// Starts painting how the ground looks with these tiles [left, top, right, bottom] filled with stone. It takes
+        /// a while, so it runs beside the game; ShowFilled puts it in place.
+        /// </summary>
+        public void PrepareFilled(TileMap map, int[] box)
+        {
+            if (painting != null) return;
+            var solid = new bool[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int tx = x / T, ty = y / T;
+                solid[y * w + x] = map.Get(tx, ty) == TileKind.Solid || tx >= box[0] && tx <= box[2] && ty >= box[1] && ty <= box[3];
+            }
+            var kinds = Kinds(map);
+            // a little wider than the hole: the stone round it is lit differently once it is closed
+            int x0 = (box[0] - 4) * T, y0 = box[1] * T, x1 = (box[2] + 5) * T, y1 = (box[3] + 1) * T;
+            patchAt = new Vector2(x0, y0);
+            painting = System.Threading.Tasks.Task.Run(() =>
+            {
+                var px = PaintGround(solid, kinds);
+                var part = new Picture { W = x1 - x0, H = y1 - y0, Px = new Color[(x1 - x0) * (y1 - y0)] };
+                for (int y = 0; y < part.H; y++) Array.Copy(px, (y0 + y) * w + x0, part.Px, y * part.W, part.W);
+                return part;
+            });
+        }
+
+        public void ShowFilled()
+        {
+            if (painting == null) return;
+            filled ??= Upload(painting.Result);
+            patch = filled;
+        }
+        private Texture filled;
 
         // ------------------------------------------------------------------ pictures
 
@@ -306,16 +369,22 @@ namespace SoulRelease.Presentation
             var solid = new bool[w * h];
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) solid[y * w + x] = map.Get(x / T, y / T) == TileKind.Solid;
-            var kinds = new char[map.Width, map.Height];
-            for (int y = 0; y < map.Height; y++)
-            for (int x = 0; x < map.Width; x++)
-                foreach (var z in data.Zones)
-                    if (x >= z.Box[0] && x < z.Box[2] && y >= z.Box[1] && y < z.Box[3]) kinds[x, y] = z.Kind[0]; // m(asonry), c(ave)
+            var kinds = Kinds(map);
 
             var px = PaintGround(solid, kinds);
             Grass(px, solid, kinds, map);
             ground = Upload(new Picture { W = w, H = h, Px = px });
             back = Upload(new Picture { W = w, H = h, Px = PaintWalls(solid) });
+        }
+
+        private char[,] Kinds(TileMap map)
+        {
+            var kinds = new char[map.Width, map.Height];
+            for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+                foreach (var z in data.Zones)
+                    if (x >= z.Box[0] && x < z.Box[2] && y >= z.Box[1] && y < z.Box[3]) kinds[x, y] = z.Kind[0]; // m(asonry), c(ave)
+            return kinds;
         }
 
         private Color[] PaintGround(bool[] solid, char[,] kinds)

@@ -197,6 +197,8 @@ namespace SoulRelease.Game
             runTime = 0f;
             map = WorldArtData.LoadMap(mapData);
             arenaArt = ArtFor(mapData);
+            arenaArt.World?.Restore();
+            ForgetSeraph();
 
             // --skin <name> tries another look without editing player.json
             int si = Array.IndexOf(args, "--skin");
@@ -225,7 +227,7 @@ namespace SoulRelease.Game
             }
             projectiles = new ProjectileSystem(GameData.Load<ProjectileDataFile>("data/projectiles.json"), library);
             waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
-                id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false);
+                id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
@@ -344,7 +346,7 @@ namespace SoulRelease.Game
             var heroBox = player.Hurtbox;
             foreach (var e in enemies)
             {
-                if (!e.CanBeHit || e.Data.ContactDamage <= 0) continue;
+                if (!e.CanBeHit || e.Data.ContactDamage <= 0 || !e.Touches) continue;
                 var box = e.Hurtbox;
                 // a little forgiving: shrink the enemy's box by 2 px on each side
                 var touch = new Aabb(box.X + 2f, box.Y + 2f, MathF.Max(1f, box.W - 4f), MathF.Max(1f, box.H - 4f));
@@ -364,8 +366,15 @@ namespace SoulRelease.Game
         {
             var enemy = new EnemyActor(data, library.LoadSet(data.Sprites), feet, healthMultiplier);
             if (player?.Soul != null && player.Soul.IsLuring) enemy.Lure(player.Soul.Data, player.Soul.LureLeft); // newcomers smell it too
+            if (data.Seraph != null)
+            {
+                if (arenaArt.World == null) return; // she belongs to the big abbey map
+                seraph = new SeraphFight(enemy, map, arenaArt.World, player, library);
+            }
             enemies.Add(enemy);
         }
+
+        private SeraphFight seraph; // the boss of the abbey, while she is part of this run
 
         protected override void Update(GameTime gameTime)
         {
@@ -411,6 +420,13 @@ namespace SoulRelease.Game
             soundDirector.Ear = camera.View.X + PixelRenderer.Width / 2f;
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
+            if (seraph != null)
+            {
+                seraph.Update(dt);
+                camera.Room = seraph.CameraRoom;
+                soundDirector.BossMusic = seraph.Music;
+                lighting.Blackout = seraph.Dark * seraph.Dark * (3f - 2f * seraph.Dark);
+            }
             glowFx.Update(player, dt);
             worldFx.Update(player, enemies, map, dt);
             if (player.Alive) runTime += dt;
@@ -424,7 +440,7 @@ namespace SoulRelease.Game
 
             if (player.Alive && moveTest == null && !args.Contains("--tour") && !args.Contains("--duel"))
             {
-                foreach (var s in waves.Update(dt, enemies.Count(e => e.Alive), player.Body.Feet))
+                foreach (var s in waves.Update(dt, enemies.Count(e => e.Alive || e.Data.Seraph != null), player.Body.Feet))
                 {
                     var data = enemyFile.Enemies.FirstOrDefault(e => e.Id == s.EnemyId);
                     if (data != null) SpawnEnemy(data, s.Feet, s.HealthMultiplier);
@@ -445,6 +461,7 @@ namespace SoulRelease.Game
             if (MapShotView() is { } spot) renderer.View = spot;
             renderer.FogFloor = inMenu ? 336f : map.FogFloor;
             lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, inMenu ? ArtFor(maps.Maps[mapIndex]) : arenaArt);
+            if (!inMenu) seraph?.ApplyWave(renderer);
             if (inMenu)
             {
                 renderer.ShowStep = PixelRenderer.Step.Finished;
@@ -456,6 +473,7 @@ namespace SoulRelease.Game
             }
             arenaArt.Draw(renderer, map);
             worldFx.DrawFloor(renderer);
+            seraph?.DrawBack(renderer);
             foreach (var e in enemies) e.Draw(renderer);
             if (player.Rig != null)
             {
@@ -470,10 +488,12 @@ namespace SoulRelease.Game
             projectiles.Draw(renderer);
             player.Soul?.Draw(renderer);
             worldFx.DrawWorld(renderer);
+            seraph?.DrawFront(renderer);
             arenaArt.DrawFront(renderer);
             renderer.BeginGlow(); // eyes and sparks: they shine by themselves in the dark
             glowFx.Draw(renderer, enemies, lighting);
             worldFx.DrawGlow(renderer);
+            seraph?.DrawGlow(renderer);
             if (debugDraw) DrawDebug();
             renderer.BeginHud(); // from here on nothing is darkened by the soul's light
             if (mapShot < 0) { DrawFarEnemies(); DrawHud(gameTime); }
@@ -520,7 +540,7 @@ namespace SoulRelease.Game
         {
             if (offer != null || paused || waves.RemainingToSpawn > 0 || !player.Alive) return;
             var alive = enemies.Where(e => e.Alive).ToList();
-            if (alive.Count is 0 or > 3) return;
+            if (alive.Count is 0 or > 3 || seraph is { Sleeping: false } && seraph.Boss.Alive) return;
             foreach (var e in alive)
             {
                 var box = e.Hurtbox;
@@ -643,9 +663,19 @@ namespace SoulRelease.Game
             return m;
         }
 
+        /// <summary>Whatever she did to the light, the music and the room ends with the run.</summary>
+        private void ForgetSeraph()
+        {
+            seraph = null;
+            lighting.Blackout = 0f;
+            if (soundDirector != null) soundDirector.BossMusic = null;
+            arenaArt?.World?.Restore();
+        }
+
         private void ToMapMenu()
         {
             SubmitRun();
+            ForgetSeraph();
             paused = false; inMenu = true; menuTime = 0f; menuChoice = 0; GameClock.Paused = false;
         }
 
@@ -964,7 +994,8 @@ namespace SoulRelease.Game
             renderer.Text(w, (PixelRenderer.Width - PixelRenderer.TextWidth(w, 2)) / 2, 8, gold, 2);
 
             // Boss health bar
-            var boss = enemies.FirstOrDefault(e => e.Data.Boss && e.Alive && e.CanBeHit);
+            var boss = enemies.FirstOrDefault(e => e.Data.Boss && e.Data.Seraph == null && e.Alive && e.CanBeHit);
+            seraph?.DrawHud(renderer);
             if (boss != null)
             {
                 float bw = 300, bx = (PixelRenderer.Width - bw) / 2, by = 26;
@@ -979,7 +1010,7 @@ namespace SoulRelease.Game
             {
                 case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel"):
                     big = $"WAVE {waves.Wave}";
-                    small = waves.IsBossWave ? "THE HUSK ELDER AWAKENS" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
+                    small = waves.Title != null ? waves.Title : waves.IsBossWave ? "THE HUSK ELDER AWAKENS" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
                     break;
                 case WaveDirector.Phase.Cleared:
                     big = "WAVE CLEARED";
@@ -1139,6 +1170,7 @@ namespace SoulRelease.Game
                 var file = GameData.Load<EnemyDataFile>("data/enemies.json");
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 if (game.args.Contains("--shield-test")) { game.ShieldTest(); game.Exit(); return; }
+                if (game.args.Contains("--seraph-test")) { game.SeraphTest(); game.Exit(); return; }
                 crawlTest = game.args.Contains("--crawl-test");
                 if (crawlTest)
                 {
@@ -1526,6 +1558,7 @@ namespace SoulRelease.Game
                 frame++;
                 if (game.args.Contains("--tour")) { Tour(input); return; }
                 if (game.args.Contains("--duel")) { Duel(input); return; }
+                if (game.args.Contains("--seraph")) { game.SeraphPlay(input); return; }
                 var p = game.player;
                 float move = 0f; bool jp = false, jh = false, light = false, heavy = false, dash = false;
                 bool god = game.args.Contains("--god");

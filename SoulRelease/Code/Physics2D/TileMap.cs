@@ -72,6 +72,23 @@ namespace SoulRelease.Physics2D
                 if (row >= 0 && row < Height && tiles[x, row] == TileKind.Empty) tiles[x, row] = TileKind.OneWay;
         }
 
+        /// <summary>Goes up whenever a tile changes during a run (a boss breaks the place up), so paths are worked out again.</summary>
+        public int Version { get; private set; }
+
+        /// <summary>Changes one tile while the game runs.</summary>
+        public void Set(int x, int y, TileKind kind)
+        {
+            if (x < 0 || y < 0 || x >= Width || y >= Height || tiles[x, y] == kind) return;
+            tiles[x, y] = kind;
+            Version++;
+        }
+
+        /// <summary>Takes away the one-way ledges on these columns of a row.</summary>
+        public void ClearLedge(int x0, int x1, int row)
+        {
+            for (int x = x0; x <= x1; x++) if (Get(x, row) == TileKind.OneWay) Set(x, row, TileKind.Empty);
+        }
+
         public Vector2 FindMarker(char id, Vector2 fallback)
         {
             foreach (var m in markers) if (m.Id == id) return m.Feet;

@@ -38,6 +38,9 @@ namespace SoulRelease.Game
         public static event Action<Vector2> ProjectileFired;
         public static event Action<Vector2> ProjectileLanded;
 
+        public static event Action<string, Vector2> BossSound; // a sound name from sounds.json, and where
+
+        public static void RaiseBossSound(string name, Vector2 at) => BossSound?.Invoke(name, at);
         public static void RaiseHit(in HitInfo hit) => Hit?.Invoke(hit);
         public static void RaiseBlocked(in HitInfo hit) => Blocked?.Invoke(hit);
         public static void RaisePlayerAttackStarted(string attackId) => PlayerAttackStarted?.Invoke(attackId);
@@ -56,6 +59,7 @@ namespace SoulRelease.Game
         /// <summary>Drops every listener, for restarting a run.</summary>
         public static void Clear()
         {
+            BossSound = null;
             Hit = null;
             Blocked = null;
             PlayerAttackStarted = null;

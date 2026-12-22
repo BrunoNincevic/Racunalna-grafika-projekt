@@ -39,6 +39,10 @@ namespace SoulRelease.Presentation
         public float WaveReach = 230f;
         public float WaveBend = 11f;
 
+        /// <summary>0..1: something else puts the lights out (the Seraph). Only the hero's own small light is left.</summary>
+        public float Blackout { get; set; }
+        public float BlackoutRadius = 66f;
+
         private float waveAge = 99f;
         private bool wasOut;
         private float darkness;
@@ -79,7 +83,7 @@ namespace SoulRelease.Presentation
             // The light sits on the orb while it is out, otherwise on the hero's chest (where the soul lives)
             var chest = player.Body.Feet + new Vector2(0, -32);
             var target = soul != null && soul.Current != SoulOrb.State.Held ? soul.Position : chest;
-            lightPos = darkness <= 0f ? target : Vector2.Lerp(lightPos, target, 1f - MathF.Exp(-25f * rawDt));
+            lightPos = darkness <= 0f && Blackout <= 0f ? target : Vector2.Lerp(lightPos, target, 1f - MathF.Exp(-25f * rawDt));
 
             float radius = BaseRadius;
             if (soul != null && soul.IsLuring) radius += Pulse * MathF.Sin(time * 8f); // same beat as the orb's glow
@@ -87,7 +91,9 @@ namespace SoulRelease.Presentation
             // Ease in/out so the fade starts and ends softly
             float d = darkness * darkness * (3f - 2f * darkness);
             Darkness = d;
+            if (Blackout > d) { d = Blackout; Darkness = d; if (!away) radius = BlackoutRadius + 2f * MathF.Sin(time * 5f); }
             Radius = radius;
+            r.SceneLightAmount = 1f - Blackout;
             r.Darkness = d;
             r.LightPos = lightPos;
             r.LightRadius = radius;

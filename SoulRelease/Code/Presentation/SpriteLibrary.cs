@@ -260,6 +260,15 @@ namespace SoulRelease.Presentation
             Finished = false;
         }
 
+        /// <summary>Holds one exact frame: for big moves that are timed by the move itself, not by frames per second.</summary>
+        public void Hold(SpriteAnim anim, int frame)
+        {
+            Current = anim;
+            Frame = Math.Clamp(frame, 0, anim.Frames.Length - 1);
+            Time = Frame / anim.Fps;
+            Finished = false;
+        }
+
         public void Update(float dt)
         {
             if (Current == null) return;

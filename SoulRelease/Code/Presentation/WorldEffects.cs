@@ -58,7 +58,7 @@ namespace SoulRelease.Presentation
             "wraith" => Spirit,
             "bone_caster" => Bone,
             "tomb_mite" => Beetle,
-            "husk_brute" or "husk_elder" => DeadFlesh,
+            "husk_brute" or "husk_elder" or "hollow_seraph" => DeadFlesh,
             _ => Flesh,
         };
 

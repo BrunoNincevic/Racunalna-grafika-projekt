@@ -26,6 +26,10 @@ namespace SoulRelease.Waves
         /// <summary>Most enemies alive at once; the rest wait their turn.</summary>
         public int MaxAlive { get; set; } = 6;
         public List<SpawnGroupData> Spawns { get; set; } = new();
+        /// <summary>The line under "WAVE n" (empty = the usual one).</summary>
+        public string Title { get; set; }
+        /// <summary>By map id: a different wave with this number on that map.</summary>
+        public Dictionary<string, WaveData> OnMap { get; set; }
     }
 
     public sealed class EndlessData
@@ -95,8 +99,14 @@ namespace SoulRelease.Waves
         private float healthMultiplier = 1f;
         private float fightTime;
 
-        public WaveDirector(WaveFileData data, TileMap map, Func<string, bool> isFlier)
+        private readonly string mapId;
+        public string Title => currentWave.Title;
+        /// <summary>Is this enemy part of the wave now running?</summary>
+        public bool Has(string enemyId) => currentWave.Spawns.Any(s => s.Enemy == enemyId);
+
+        public WaveDirector(WaveFileData data, TileMap map, Func<string, bool> isFlier, string mapId = null)
         {
+            this.mapId = mapId;
             this.data = data;
             this.map = map;
             this.isFlier = isFlier;
@@ -188,6 +198,7 @@ namespace SoulRelease.Waves
                 countMultiplier = 1f + data.Endless.CountPerWave * extra;
             }
 
+            if (mapId != null && currentWave.OnMap != null && currentWave.OnMap.TryGetValue(mapId, out var here)) currentWave = here;
             IsBossWave = currentWave.Boss;
             pickDone = false;
             pending.Clear();

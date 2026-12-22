@@ -75,6 +75,8 @@ namespace SoulRelease.Presentation
         public float Vignette { get; set; }
         /// <summary>Weaker lights of the scene (moon, windows, candles), seen only while it is dark. Filled each frame.</summary>
         public List<SceneLight> SceneLights { get; } = new();
+        /// <summary>0..1: how much of them is left (the Seraph puts them out).</summary>
+        public float SceneLightAmount = 1f;
         /// <summary>How much windows and candles brighten what is around them with the soul held (0 = as painted).</summary>
         public float SceneGlow { get; set; } = 0.6f;
         /// <summary>Fog over the floor: how thick (0 = none), its colour, and its clock (seconds).</summary>
@@ -334,10 +336,10 @@ namespace SoulRelease.Presentation
                 {
                     var l = i < n ? SceneLights[i] : default;
                     lightData[i] = new Vector4(l.Pos.X / Width, l.Pos.Y / Height, l.Radius / Height, l.Always ? 1f : 0f);
-                    lightColors[i] = new Vector4(l.Color, 0f);
+                    lightColors[i] = new Vector4(l.Color * SceneLightAmount, 0f);
                 }
                 p.Set(SceneGlowKey, lightOn ? SceneGlow : 0f);
-                p.Set(LightCountKey, n);
+                p.Set(LightCountKey, SceneLightAmount <= 0.03f ? 0 : n);
                 p.Set(LightsKey, lightData);
                 p.Set(LightColorsKey, lightColors);
                 p.Set(FogAmountKey, fogOn ? FogAmount : 0f);
@@ -477,6 +479,13 @@ namespace SoulRelease.Presentation
         {
             batch.Draw(tex, new RectangleF(Place(x) + Off.X, Place(y) + Off.Y, part.Width, part.Height), part, color, 0f, Vector2.Zero,
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        }
+
+        /// <summary>Draws part of a texture turned around its middle (a tumbling piece of rubble).</summary>
+        public void DrawChunk(Texture tex, in RectangleF part, Vector2 center, float angle, Color color, bool flip = false)
+        {
+            batch.Draw(tex, center + Off, part, color, angle, new Vector2(part.Width * 0.5f, part.Height * 0.5f), Vector2.One,
+                flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, ImageOrientation.AsIs, 0f);
         }
 
         /// <summary>Is any of this world rectangle on screen?</summary>
