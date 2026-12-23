@@ -20,7 +20,8 @@ namespace SoulRelease.Game
             var p = player;
             if (seraphFrame++ == 0)
             {
-                p.Body.Feet = new Vector2(47 * 16, 33 * 16);
+                var room = SeraphRoom.OnMap[runMap].Room;
+                p.Body.Feet = new Vector2(room[0] * 16, room[2] * 16);
                 string file = System.IO.Path.Combine(AppContext.BaseDirectory, "seraph_play.txt");
                 System.IO.File.WriteAllText(file, "");
                 GameEvents.Hit += h => { if (h.Target == p) System.IO.File.AppendAllText(file, $"{seraphFrame / 60f:0.0}s hero hit by {h.AttackId}, {p.Health} hearts left, her health {seraph?.Boss.Health}\n"); };
@@ -32,7 +33,7 @@ namespace SoulRelease.Game
             float x = p.Body.Feet.X, dx = her.Body.Feet.X - x, gap = MathF.Abs(dx), to = MathF.Sign(dx);
             if (seraph.Current != SeraphFight.Stage.Fighting)
             {
-                if (x < 985f && seraph.Sleeping) move = 0.6f;
+                if (x < seraph.Left + 233f && seraph.Sleeping) move = 0.6f;
                 Go(); return;
             }
             if (args.Contains("--half") && her.Health == her.MaxHealth) her.Health = her.MaxHealth / 2 + 3; // straight to the second half
@@ -81,12 +82,12 @@ namespace SoulRelease.Game
                     {
                         float eyes = 0.95f + d.LightsScrape;
                         if (her.Open && !seraph.Threat(x)) Strike();
-                        else if (t > eyes + 0.15f && t < eyes + d.LightsEyes + 0.2f) { move = x > 1024f ? -1f : 1f; dash = t > eyes + 0.3f && t < eyes + 0.35f; }
+                        else if (t > eyes + 0.15f && t < eyes + d.LightsEyes + 0.2f) { move = x > (seraph.Left + seraph.Right) / 2f ? -1f : 1f; dash = t > eyes + 0.3f && t < eyes + 0.35f; }
                         else jump = ground && seraph.WaveNear(x, 46f);
                     }
                     break;
                 case EnemyActor.SeraphMove.Scream:
-                    if (MathF.Abs(x - 998f) < 90f) move = x < 998f ? -1f : 1f; else if (t > 1.7f) Strike();
+                    if (MathF.Abs(x - seraph.ChandelierX) < 90f) move = x < seraph.ChandelierX ? -1f : 1f; else if (t > 1.7f) Strike();
                     break;
             }
             Go();

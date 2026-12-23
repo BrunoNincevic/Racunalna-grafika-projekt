@@ -196,8 +196,8 @@ namespace SoulRelease.Presentation
 
             Screenful(r, back);
             foreach (var p in props) if (p.Behind) DrawProp(r, p);
-            Screenful(r, ground);
-            if (patch != null) r.DrawPiece(patch, new RectangleF(0, 0, patch.Width, patch.Height), patchAt.X, patchAt.Y, Color.White);
+            Screenful(r, groundNow ?? ground);
+            DrawPatch(r);
             foreach (var p in props) if (!p.Behind) DrawProp(r, p);
         }
 
@@ -235,33 +235,40 @@ namespace SoulRelease.Presentation
 
         private Texture patch;
         private Vector2 patchAt;
-        private System.Threading.Tasks.Task<Picture> painting;
+        private float patchRise = -1f; // from this height (world pixels) down: the floor on its way up
+        private int[] risingBox;
+        private sealed class Repaint { public Picture Filled, Broken; public Picture[] Parts; public Vector2[] PartsAt; }
+        private System.Threading.Tasks.Task<Repaint> painting;
+        private Texture groundNow, broken; // the whole ground with stone knocked out of it
 
         /// <summary>A new run: everything stands again.</summary>
         public void Restore()
         {
             foreach (var p in props) p.Gone = false;
-            patch = null;
+            patch = groundNow = null;
+            patchRise = -1f;
         }
 
-        /// <summary>Takes the prop with this picture nearest to a column (tiles) off the map.</summary>
-        public Piece Take(string image, float column)
+        /// <summary>Takes the prop with this picture nearest to a column (tiles) off the map, if there is one that near (tiles).</summary>
+        public Piece Take(string image, float column, float within = 1000f)
         {
             Prop best = null;
             foreach (var p in props)
                 if (p.Name == image && !p.Gone && (best == null || MathF.Abs(p.At.X - column * T) < MathF.Abs(best.At.X - column * T))) best = p;
-            if (best == null) return null;
+            if (best == null || MathF.Abs(best.At.X - column * T) > within * T) return null;
             best.Gone = true;
             return new Piece(best.Tex, best.At, best.Flip);
         }
 
         /// <summary>
-        /// Starts painting how the ground looks with these tiles [left, top, right, bottom] filled with stone. It takes
-        /// a while, so it runs beside the game; ShowFilled puts it in place.
+        /// Starts painting how the ground looks with these tiles [left, top, right, bottom] filled with stone, and with
+        /// the boxes in "breaks" knocked out after that. It takes a while, so it runs beside the game; ShowFilled and
+        /// Break put it in place.
         /// </summary>
-        public void PrepareFilled(TileMap map, int[] box)
+        public void PrepareFilled(TileMap map, int[] box, int[][] breaks = null)
         {
             if (painting != null) return;
+            risingBox = box;
             var solid = new bool[w * h];
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
@@ -271,24 +278,65 @@ namespace SoulRelease.Presentation
             }
             var kinds = Kinds(map);
             // a little wider than the hole: the stone round it is lit differently once it is closed
-            int x0 = (box[0] - 4) * T, y0 = box[1] * T, x1 = (box[2] + 5) * T, y1 = (box[3] + 1) * T;
+            int x0 = (box[0] - 4) * T, y0 = box[1] * T, x1 = (box[2] + 5) * T, y1 = Math.Min(h, (box[3] + 5) * T); // and deeper: the old floor is inside the stone now
             patchAt = new Vector2(x0, y0);
             painting = System.Threading.Tasks.Task.Run(() =>
             {
                 var px = PaintGround(solid, kinds);
                 var part = new Picture { W = x1 - x0, H = y1 - y0, Px = new Color[(x1 - x0) * (y1 - y0)] };
                 for (int y = 0; y < part.H; y++) Array.Copy(px, (y0 + y) * w + x0, part.Px, y * part.W, part.W);
-                return part;
+                var result = new Repaint { Filled = part };
+                if (breaks == null || breaks.Length == 0) return result;
+                result.Parts = new Picture[breaks.Length]; result.PartsAt = new Vector2[breaks.Length];
+                for (int i = 0; i < breaks.Length; i++)
+                {
+                    var b = breaks[i];
+                    int left = b[0] * T, top = b[1] * T;
+                    var cut = new Picture { W = (b[2] + 1) * T - left, H = (b[3] + 1) * T - top };
+                    cut.Px = new Color[cut.W * cut.H];
+                    for (int y = 0; y < cut.H; y++)
+                    {
+                        Array.Copy(px, (top + y) * w + left, cut.Px, y * cut.W, cut.W);
+                        Array.Clear(solid, (top + y) * w + left, cut.W);
+                    }
+                    result.Parts[i] = cut; result.PartsAt[i] = new Vector2(left, top);
+                }
+                result.Broken = new Picture { W = w, H = h, Px = PaintGround(solid, kinds) };
+                return result;
             });
         }
 
-        public void ShowFilled()
+        /// <summary>The filled hole. from: only as high as this (world pixels), its stone still on the way up.</summary>
+        public void ShowFilled(float from = -1f)
         {
             if (painting == null) return;
-            filled ??= Upload(painting.Result);
+            filled ??= Upload(painting.Result.Filled);
             patch = filled;
+            patchRise = from;
         }
         private Texture filled;
+
+        /// <summary>Knocks the prepared "breaks" out of the ground: their pictures, to let them fly apart.</summary>
+        public List<Piece> Break()
+        {
+            var pieces = new List<Piece>();
+            if (painting?.Result.Broken == null) return pieces;
+            groundNow = broken ??= Upload(painting.Result.Broken);
+            patch = null; // the filled hole is in it too
+            partArt ??= Array.ConvertAll(painting.Result.Parts, Upload);
+            for (int i = 0; i < partArt.Length; i++) pieces.Add(new Piece(partArt[i], painting.Result.PartsAt[i], false));
+            return pieces;
+        }
+        private Texture[] partArt;
+
+        private void DrawPatch(PixelRenderer r)
+        {
+            if (patch == null) return;
+            if (patchRise < 0f) { r.DrawPiece(patch, new RectangleF(0, 0, patch.Width, patch.Height), patchAt.X, patchAt.Y, Color.White); return; }
+            // the stone of the hole itself, pushed up from below
+            float left = risingBox[0] * T, wide = (risingBox[2] - risingBox[0] + 1) * T, tall = patchAt.Y + patch.Height - patchRise;
+            if (tall > 0f) r.DrawPiece(patch, new RectangleF(left - patchAt.X, 0, wide, tall), left, patchRise, Color.White);
+        }
 
         // ------------------------------------------------------------------ pictures
 

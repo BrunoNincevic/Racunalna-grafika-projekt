@@ -46,8 +46,9 @@
     { "boss": true, "maxAlive": 5, "spawns": [ { "enemy": "husk_elder", "count": 1 },
                                  { "enemy": "bone_caster", "count": 2, "delay": 5, "interval": 6 },
                                  { "enemy": "wraith", "count": 2, "delay": 8, "interval": 6 } ],
-      // in the Fallen Abbey the statue in the nave wakes instead, and she fights alone
-      "onMap": { "abbey": { "boss": true, "title": "THE STATUE IN THE NAVE IS LISTENING", "spawns": [ { "enemy": "hollow_seraph" } ] } } },
+      // in the Fallen Abbey and the Broken Castle a statue wakes instead, and she fights alone
+      "onMap": { "abbey": { "boss": true, "title": "THE STATUE IN THE NAVE IS LISTENING", "spawns": [ { "enemy": "hollow_seraph" } ] },
+                 "castle": { "boss": true, "title": "THE STATUE IN THE GREAT HALL IS LISTENING", "spawns": [ { "enemy": "hollow_seraph" } ] } } },
 
     { "maxAlive": 7, "spawns": [ { "enemy": "ravager", "count": 2, "at": "ground", "delay": 3, "interval": 7 },
                                  { "enemy": "bone_priest", "count": 1, "at": "ground", "delay": 5 },

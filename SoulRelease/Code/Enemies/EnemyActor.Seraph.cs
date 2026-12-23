@@ -269,7 +269,7 @@ namespace SoulRelease.Enemies
                     {
                         scrapeX = Math.Clamp(target.Feet.X + (i % 2 == 0 ? 150f : -150f) * (1f - i * 0.25f), Fight.Left + 30f, Fight.Right - 30f);
                         Fight.Sound("seraph_scrape", scrapeX);
-                        for (int k = 0; k < 5; k++) Fight.Puff(new Vector2(scrapeX + k * 6f, Fight.Floor - 225f), 2, 12f, 150f);
+                        for (int k = 0; k < 5; k++) Fight.Puff(new Vector2(scrapeX + k * 6f, Fight.Floor - MathF.Min(225f, Fight.Room.Ceiling)), 2, 12f, 150f);
                     }
                     Body.Feet.X = scrapeX;
                     return;

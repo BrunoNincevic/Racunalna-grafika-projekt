@@ -35,6 +35,8 @@
     "pier": { "file": "maps/castle/pier.png", "line": 0, "tint": [0.36, 0.36, 0.47], "saturation": 0.35 },
     "pillar": { "file": "maps/castle/pillar.png", "line": 182, "tint": [0.34, 0.34, 0.42], "saturation": 0.3 },
     "statue": { "file": "maps/castle/statue.png", "line": 168, "tint": [0.80, 0.80, 0.94], "saturation": 0.4 },
+    // the same angel as in the Fallen Abbey: the Hollow Seraph wakes out of her on wave 10 (SeraphRoom in SeraphFight.cs)
+    "angel": { "file": "maps/abbey/angel.png", "line": 166, "tint": [0.90, 0.87, 1.06], "saturation": 0.4 },
     "spire": { "file": "maps/castle/spire.png", "line": 254, "tint": [0.62, 0.62, 0.74], "saturation": 0.4 },
     "buttress": { "file": "maps/abbey/buttress.png", "line": 256, "tint": [0.46, 0.45, 0.55], "saturation": 0.7 },
     "chain": { "file": "maps/abbey/chain.png", "tint": [0.70, 0.68, 0.76], "saturation": 0.5 },
@@ -52,6 +54,7 @@
     { "image": "pillar", "x": 117.8, "y": 56, "behind": true },
     { "image": "buttress", "x": 66, "y": 36, "flip": false, "behind": true },
     { "image": "statue", "x": 71, "y": 36, "behind": true },
+    { "image": "angel", "x": 94, "y": 40, "behind": true },
     { "image": "spire", "x": 86, "y": 20, "behind": true },
     { "image": "chains", "x": 97, "y": 20.4 },
     { "image": "chain", "x": 90.2, "y": 22, "down": 10 },

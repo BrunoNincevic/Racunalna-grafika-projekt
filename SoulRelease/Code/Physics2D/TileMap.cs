@@ -32,6 +32,16 @@ namespace SoulRelease.Physics2D
 
         public IReadOnlyList<(char Id, Vector2 Feet)> Markers => markers;
 
+        /// <summary>The floor under these columns came up to this height (pixels): the spawn places on it come along.</summary>
+        public void RaiseMarkers(int x0, int x1, float bottom, float surface)
+        {
+            for (int i = 0; i < markers.Count; i++)
+            {
+                var (id, feet) = markers[i];
+                if (feet.X >= x0 * TileSize && feet.X < (x1 + 1) * TileSize && feet.Y > surface && feet.Y <= bottom) markers[i] = (id, new Vector2(feet.X, surface));
+            }
+        }
+
         private TileMap(string[] rows)
         {
             Height = rows.Length;

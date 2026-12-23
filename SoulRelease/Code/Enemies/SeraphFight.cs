@@ -11,23 +11,55 @@ using Stride.Graphics;
 
 namespace SoulRelease.Enemies
 {
-    /// <summary>enemies.json "seraph": her room on the map (tiles) and the numbers of her moves (seconds, pixels).</summary>
-    public sealed class SeraphData
+    /// <summary>One place where she sleeps: the room she closes and what she breaks in it (tiles; the numbers fit the Fallen Abbey).</summary>
+    public sealed class SeraphRoom
     {
-        // ---- the room
         /// <summary>First and last open column of the nave, and the row of its floor.</summary>
         public int[] Room { get; set; } = { 47, 80, 33 };
         /// <summary>Where the statue's feet stand (world pixels).</summary>
         public float StatueX { get; set; } = 1176f;
+        /// <summary>Row of the floor the statue kneels on, if that is lower than the room's: the floor lifts her up when she wakes.</summary>
+        public int StatueRow { get; set; }
+        /// <summary>How far the ceiling is above the floor (pixels).</summary>
+        public float Ceiling { get; set; } = 330f;
         /// <summary>[left, top, right, bottom] tiles that fill with rubble.</summary>
         public int[] Pit { get; set; } = { 60, 33, 66, 37 };
         /// <summary>First and last column of the two walls with the doors in them.</summary>
         public int[][] Walls { get; set; } = { new[] { 45, 46 }, new[] { 81, 82 } };
-        /// <summary>Platforms she breaks: [first column, last column, row]. The scaffold at the start, the chandelier later.</summary>
+        /// <summary>Other ways out that close with the doors: [left, top, right, bottom].</summary>
+        public int[][] Holes { get; set; } = Array.Empty<int[]>();
+        /// <summary>Platforms her scream breaks: [first column, last column, row] if they belong to a prop ...</summary>
         public int[][] ScaffoldLedges { get; set; } = { new[] { 48, 57, 23 }, new[] { 48, 57, 29 } };
+        /// <summary>... or [left, top, right, bottom] if they are stone of the level itself.</summary>
+        public int[][] StoneLedges { get; set; } = Array.Empty<int[]>();
+        /// <summary>Props that fly apart with them: picture, column, size of the pieces (pixels).</summary>
+        public (string Image, float Column, int Size)[] Smashed { get; set; } = { ("scaffold", 47f, 24), ("candles", 67.2f, 12) };
+        /// <summary>The chandelier that falls at half her health: its column, the chains over it (picture, column), its platform [first column, last column, row].</summary>
+        public float Chandelier { get; set; } = 57.8f;
+        public (string Image, float Column)[] ChandelierChains { get; set; } = Array.Empty<(string, float)>();
         public int[][] ChandelierLedges { get; set; } = { new[] { 58, 66, 24 } };
 
-        // ---- the fight
+        /// <summary>Her rooms by map id.</summary>
+        public static readonly Dictionary<string, SeraphRoom> OnMap = new()
+        {
+            ["abbey"] = new SeraphRoom(),
+            // the great hall: she kneels on the sunken floor under the chandelier, and the floor comes up with her
+            ["castle"] = new SeraphRoom
+            {
+                Room = new[] { 83, 116, 36 }, StatueX = 1600f, StatueRow = 40, Ceiling = 222f,
+                Pit = new[] { 88, 36, 111, 39 },
+                Walls = new[] { new[] { 80, 82 }, new[] { 117, 119 } }, Holes = new[] { new[] { 97, 20, 102, 21 } },
+                ScaffoldLedges = Array.Empty<int[]>(),
+                StoneLedges = new[] { new[] { 90, 32, 94, 32 }, new[] { 105, 32, 109, 32 } },
+                Smashed = new[] { ("chain", 90.2f, 9), ("chain", 94f, 9), ("chain", 105.2f, 9), ("chain", 109f, 9) },
+                Chandelier = 95.6f, ChandelierChains = new[] { ("chains", 97f) }, ChandelierLedges = new[] { new[] { 96, 103, 28 } },
+            },
+        };
+    }
+
+    /// <summary>enemies.json "seraph": the numbers of her moves (seconds, pixels).</summary>
+    public sealed class SeraphData
+    {
         public float WalkSpeed { get; set; } = 62f;
         /// <summary>Seconds between two moves [least, most], and how much of that is left in the second half.</summary>
         public float[] Rest { get; set; } = { 0.7f, 1.2f };
@@ -81,6 +113,7 @@ namespace SoulRelease.Enemies
 
         public Stage Current { get; private set; } = Stage.Sleeping;
         public readonly SeraphData Data;
+        public readonly SeraphRoom Room;
         public readonly EnemyActor Boss;
         public readonly float Left, Right, Floor;
         /// <summary>0..1: how dark she has made it.</summary>
@@ -108,11 +141,13 @@ namespace SoulRelease.Enemies
         private readonly List<Chunk> chunks = new();
         private Fall falling;
 
-        public SeraphFight(EnemyActor boss, TileMap map, WorldArt art, PlayerController hero, SpriteLibrary library)
+        public SeraphFight(EnemyActor boss, SeraphRoom room, TileMap map, WorldArt art, PlayerController hero, SpriteLibrary library)
         {
             Boss = boss; this.map = map; this.art = art; this.hero = hero;
             Data = boss.Data.Seraph;
-            Left = Data.Room[0] * T; Right = (Data.Room[1] + 1) * T; Floor = Data.Room[2] * T;
+            Room = room;
+            Left = Room.Room[0] * T; Right = (Room.Room[1] + 1) * T; Floor = Room.Room[2] * T;
+            surface = MathF.Max(Floor, Room.StatueRow * T);
             var props = library.LoadSet(new SpriteSetData
             {
                 Folder = boss.Data.Sprites.Folder, Facing = 1, Pivot = new[] { 32f, 57f },
@@ -124,11 +159,13 @@ namespace SoulRelease.Enemies
                 },
             });
             handArt = props.Get("hand"); featherArt = props.Get("feather"); rubbleArt = props.Get("rubble");
-            boss.Body.Feet = new Vector2(Data.StatueX, Floor);
+            boss.Body.Feet = new Vector2(Room.StatueX, surface);
             boss.Facing = -1;
             boss.Fight = this;
-            art.PrepareFilled(map, Data.Pit); // ready long before he gets there
+            art.PrepareFilled(map, Room.Pit, Room.StoneLedges); // ready long before he gets there
         }
+
+        private float surface; // where the floor under her is now
 
         /// <summary>The view stays on the nave from the moment it is closed until she is dead.</summary>
         public Vector2? CameraRoom => Current is Stage.Waking or Stage.Fighting or Stage.Dying
@@ -137,6 +174,7 @@ namespace SoulRelease.Enemies
         /// <summary>Silence until she screams, then her own music; it stops when she falls.</summary>
         public string Music => Current == Stage.Fighting || Current == Stage.Waking && time > ScreamAt ? "seraph" : Current == Stage.Over ? null : "";
 
+        public float ChandelierX => Room.Chandelier * T + 70f;
         public bool Sleeping => Current == Stage.Sleeping;
         public bool InReach(float y) => y > Floor - 90f;
         public PlayerController Hero => hero;
@@ -157,7 +195,7 @@ namespace SoulRelease.Enemies
             {
                 case Stage.Sleeping:
                     var feet = hero.Body.Feet;
-                    if (hero.Alive && hero.Body.Grounded && feet.X > Left + 24f && feet.X < Right - 24f && feet.Y <= Floor + 1f && feet.Y > Floor - 260f) { Enter(Stage.Waking); Close(); }
+                    if (hero.Alive && hero.Body.Grounded && feet.X > Left + 24f && feet.X < Right - 24f && feet.Y <= surface + 1f && feet.Y > Floor - MathF.Min(260f, Room.Ceiling)) { Enter(Stage.Waking); Close(); }
                     break;
 
                 case Stage.Waking:
@@ -190,47 +228,79 @@ namespace SoulRelease.Enemies
         /// <summary>He is inside: both doors come down, the hole in the floor fills up.</summary>
         private void Close()
         {
-            foreach (var wall in Data.Walls)
-            for (int x = wall[0]; x <= wall[1]; x++)
-            for (int y = 0; y < Data.Room[2]; y++)
-                if (map.Get(x, y) != TileKind.Solid) { opened.Add((x, y, map.Get(x, y))); map.Set(x, y, TileKind.Solid); }
-            for (int x = Data.Pit[0]; x <= Data.Pit[2]; x++)
-            for (int y = Data.Pit[1]; y <= Data.Pit[3]; y++) map.Set(x, y, TileKind.Solid);
-            art.ShowFilled();
-            for (int x = Data.Pit[0]; x <= Data.Pit[2]; x++) Puff(new Vector2(x * T + 8f, Floor), 5, 60f);
+            void Shut(int left, int top, int right, int bottom)
+            {
+                for (int x = left; x <= right; x++)
+                for (int y = top; y <= bottom; y++)
+                    if (map.Get(x, y) != TileKind.Solid) { opened.Add((x, y, map.Get(x, y))); map.Set(x, y, TileKind.Solid); }
+            }
+            foreach (var wall in Room.Walls) Shut(wall[0], 0, wall[1], Room.Room[2] - 1);
+            foreach (var hole in Room.Holes) Shut(hole[0], hole[1], hole[2], hole[3]);
+            if (surface <= Floor) // else it comes up bit by bit: Heave
+            {
+                for (int x = Room.Pit[0]; x <= Room.Pit[2]; x++)
+                for (int y = Room.Pit[1]; y <= Room.Pit[3]; y++) map.Set(x, y, TileKind.Solid);
+                art.ShowFilled();
+                for (int x = Room.Pit[0]; x <= Room.Pit[2]; x++) Puff(new Vector2(x * T + 8f, Floor), 5, 60f);
+            }
             foreach (float x in new[] { Left - 8f, Right + 8f }) for (int i = 0; i < 5; i++) Puff(new Vector2(x, Floor - i * 16f), 4, 50f);
             Sound("seraph_collapse", (Left + Right) / 2f);
             ScreenShake.Add(6f);
         }
 
+        /// <summary>The sunken floor jolts up one row, with her and whoever stands on it.</summary>
+        private void Heave()
+        {
+            int row = (int)(surface / T) - 1;
+            for (int x = Room.Pit[0]; x <= Room.Pit[2]; x++) map.Set(x, row, TileKind.Solid);
+            map.RaiseMarkers(Room.Pit[0], Room.Pit[2], surface, row * T);
+            surface = row * T;
+            Boss.Body.Feet.Y = surface;
+            float x0 = Room.Pit[0] * T, x1 = (Room.Pit[2] + 1) * T;
+            if (hero.Body.Feet.Y > surface && hero.Body.Feet.X > x0 - 10f && hero.Body.Feet.X < x1 + 10f)
+            {
+                hero.Body.Feet.Y = surface;
+                hero.Body.Velocity.Y = MathF.Min(0f, hero.Body.Velocity.Y);
+            }
+            art.ShowFilled(surface > Floor ? surface : -1f);
+            for (float x = x0 + 8f; x < x1; x += T) { Puff(new Vector2(x, surface), 2, 40f); if (dust.Range(0f, 1f) < 0.4f) Debris(new Vector2(x, surface - 4f), 2); }
+            ScreenShake.Add(5f);
+            Sound(surface > Floor ? "seraph_burst" : "seraph_slam", Room.StatueX);
+        }
+
         private void Wake(Func<float, bool> at)
         {
-            if (at(0.05f)) art.Take("angel", Data.StatueX / T);
+            if (at(0.05f)) art.Take("angel", Room.StatueX / T);
+            if (surface > Floor && time > 0.1f + ((Room.StatueRow - surface / T) * 0.2f)) Heave();
             // the stone holds its breath, cracks, splits, and what was inside stands up
             int frame = time < 0.9f ? 0 : time < 2.5f ? 1 + (int)((time - 0.9f) / 1.6f * 14f) : time < ScreamAt ? 15 + (int)((time - 2.5f) / (ScreamAt - 2.5f) * 10f) : 24;
             if (time < ScreamAt) Boss.Hold("wake", Math.Min(frame, 24));
             else Boss.Hold("scream", Math.Min(12, 1 + (int)((time - ScreamAt) * 11f)));
             Boss.StoneTint = MathUtil.Clamp((time - 1.2f) / 1.6f, 0f, 1f);
 
-            if (at(0.5f)) Sound("seraph_crack", Data.StatueX);
+            if (at(0.5f)) Sound("seraph_crack", Room.StatueX);
             if (time > 0.4f && time < 2.7f && dust.Range(0f, 1f) < 0.35f)
-                Puff(new Vector2(Data.StatueX + dust.Range(-70f, 70f), Floor - dust.Range(20f, 150f)), 1, 14f, 90f);
-            if (at(0.9f) || at(1.5f) || at(2.1f)) { ScreenShake.Add(3f); Debris(new Vector2(Data.StatueX, Floor - 80f), 6); }
+                Puff(new Vector2(Room.StatueX + dust.Range(-70f, 70f), Floor - dust.Range(20f, 150f)), 1, 14f, 90f);
+            if (at(0.9f) || at(1.5f) || at(2.1f)) { ScreenShake.Add(3f); Debris(new Vector2(Room.StatueX, Floor - 80f), 6); }
             if (at(2.75f))
             {
-                ScreenShake.Add(5f); Sound("seraph_slam", Data.StatueX);
-                Debris(new Vector2(Data.StatueX, Floor - 70f), 26);
-                Shine(new Vector2(Data.StatueX, Floor - 80f), 30, 190f);
+                ScreenShake.Add(5f); Sound("seraph_slam", Room.StatueX);
+                Debris(new Vector2(Room.StatueX, Floor - 70f), 26);
+                Shine(new Vector2(Room.StatueX, Floor - 80f), 30, 190f);
             }
-            if (at(ScreamAt)) { Sound("seraph_scream", Data.StatueX); ScreenShake.Add(6f); titleTime = 0f; Ring(); }
+            if (at(ScreamAt)) { Sound("seraph_scream", Room.StatueX); ScreenShake.Add(6f); titleTime = 0f; Ring(); }
             if (time > ScreamAt && time < ScreamAt + 1.1f) ScreenShake.Add(2.5f);
             if (at(ScreamAt + 0.25f))
             {
                 // the scream reaches the scaffold
-                foreach (var l in Data.ScaffoldLedges) map.ClearLedge(l[0], l[1], l[2]);
-                if (art.Take("scaffold", Data.Room[0]) is { } s) Shatter(s, new Vector2(-60f, -120f), 24);
+                foreach (var l in Room.ScaffoldLedges) map.ClearLedge(l[0], l[1], l[2]);
+                foreach (var b in Room.StoneLedges)
+                    for (int x = b[0]; x <= b[2]; x++)
+                    for (int y = b[1]; y <= b[3]; y++) map.Set(x, y, TileKind.Empty);
+                if (Room.StoneLedges.Length > 0) foreach (var p in art.Break()) Shatter(p, new Vector2(0f, -70f), 16);
+                foreach (var (image, column, size) in Room.Smashed)
+                    while (art.Take(image, column, 1f) is { } p) Shatter(p, new Vector2(-55f, -100f), size);
                 Sound("seraph_collapse", Left + 80f);
-                if (art.Take("candles", 67.2f) is { } lights) Shatter(lights, new Vector2(-50f, -90f), 12);
                 ScreenShake.Add(6f);
             }
         }
@@ -244,8 +314,10 @@ namespace SoulRelease.Enemies
         {
             if (chandelierDown) return;
             chandelierDown = true;
-            if (art.Take("chandelier", 57.8f) is not { } c) return;
-            foreach (var l in Data.ChandelierLedges) map.ClearLedge(l[0], l[1], l[2]);
+            if (art.Take("chandelier", Room.Chandelier) is not { } c) return;
+            foreach (var l in Room.ChandelierLedges) for (int x = l[0]; x <= l[1]; x++) map.Set(x, l[2], TileKind.Empty);
+            foreach (var (image, column) in Room.ChandelierChains)
+                while (art.Take(image, column, 1f) is { } p) Shatter(p, Vector2.Zero, 9);
             falling = new Fall { Piece = c, Y = c.At.Y, Wait = 1.2f };
             Sound("seraph_chain", c.At.X + 72f);
         }
@@ -299,7 +371,7 @@ namespace SoulRelease.Enemies
         {
             float gap = Data.FeatherGap, first = Left + 10f + (hero.Body.Feet.X - Left - 10f) % gap;
             for (float x = first; x < Right - 6f; x += gap)
-                feathers.Add(new Feather { X = x, Delay = Data.FeatherWarning + dust.Range(0f, 0.12f), Y = Floor - 330f, Frame = dust.Random.Next(featherArt.Frames.Length) });
+                feathers.Add(new Feather { X = x, Delay = Data.FeatherWarning + dust.Range(0f, 0.12f), Y = Floor - Room.Ceiling, Frame = dust.Random.Next(featherArt.Frames.Length) });
         }
 
         /// <summary>Hands from below. last: a whole row, to be jumped.</summary>

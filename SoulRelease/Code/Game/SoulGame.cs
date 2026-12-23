@@ -392,8 +392,8 @@ namespace SoulRelease.Game
             if (player?.Soul != null && player.Soul.IsLuring) enemy.Lure(player.Soul.Data, player.Soul.LureLeft); // newcomers smell it too
             if (data.Seraph != null)
             {
-                if (arenaArt.World == null) return; // she belongs to the big abbey map
-                seraph = new SeraphFight(enemy, map, arenaArt.World, player, library);
+                if (arenaArt.World == null || !SeraphRoom.OnMap.TryGetValue(runMap, out var room)) return; // no statue of her here
+                seraph = new SeraphFight(enemy, room, map, arenaArt.World, player, library);
             }
             enemy.Effects = effects;
             enemies.Add(enemy);
@@ -416,7 +416,7 @@ namespace SoulRelease.Game
 
         private AcidPools acid; // null on a map without any
 
-        private SeraphFight seraph; // the boss of the abbey, while she is part of this run
+        private SeraphFight seraph; // the boss of the abbey and the castle, while she is part of this run
 
         protected override void Update(GameTime gameTime)
         {
