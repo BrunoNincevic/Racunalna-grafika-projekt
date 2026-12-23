@@ -241,6 +241,7 @@ namespace SoulRelease.Game
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
             waves.CanReach = CanWalkTo;
             waves.IsBoss = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Boss ?? false;
+            waves.IsGhost = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.ThroughStone ?? false;
             waves.HeroCanReach = (from, to) =>
             {
                 var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width);

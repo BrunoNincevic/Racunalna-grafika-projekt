@@ -65,8 +65,10 @@ namespace SoulRelease.Waves
         public bool UpgradePicks { get; set; }
         private bool pickDone;
 
-        /// <summary>Can the hero get from the first spot to the second? Walkers never appear where he can't go (closed rooms).</summary>
+        /// <summary>Can the hero get from the first spot to the second? Nobody appears where he can't go (closed rooms), except ghosts.</summary>
         public Func<Vector2, Vector2, bool> HeroCanReach { get; set; }
+        /// <summary>Does this enemy go through stone? Then it gets to the hero from anywhere.</summary>
+        public Func<string, bool> IsGhost { get; set; }
 
         /// <summary>The game calls this once the player picked an upgrade.</summary>
         public void PickDone()
@@ -254,7 +256,7 @@ namespace SoulRelease.Waves
             if (marker == 'F') points.RemoveAll(pt => map.Get(TileMap.ToTile(pt.X), TileMap.ToTile(pt.Y - 1f)) == TileKind.Solid || map.Get(TileMap.ToTile(pt.X), TileMap.ToTile(pt.Y - 20f)) == TileKind.Solid);
             if (points.Count == 0) points = map.Markers.Where(m => m.Id == 'S').Select(m => m.Feet).ToList();
             if (points.Count == 0) return new Vector2(map.PixelWidth / 2, TileMap.TileSize * 3);
-            if (!isFlier(p.Enemy)) points = Reachable(points, playerFeet);
+            if (IsGhost?.Invoke(p.Enemy) != true) points = Reachable(points, playerFeet); // also fliers that stone stops (Spitting Skull)
 
             // Never spawn right on top of the player
             var far = points.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
