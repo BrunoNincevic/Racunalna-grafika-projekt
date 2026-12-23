@@ -11,13 +11,15 @@ namespace SoulRelease.Game
 {
     /// <summary>
     /// `--moves --stone-test --map crypt`: the hero's sword must not reach through stone (but does through wooden
-    /// ledges), while the Bone Caster's bolts and the Wraith go through it. Writes stone_test.txt and quits.
+    /// ledges), the Bone Caster only fires at a hero he can see, while his bolts and the Wraith go through stone.
+    /// Writes stone_test.txt and quits.
     /// </summary>
     public sealed partial class SoulGame
     {
         private sealed class StoneTest
         {
-            private sealed record Case(string Name, Vector2 Hero, string Enemy, Vector2 At, bool Dummy, char Button, bool Expect);
+            /// <param name="Bolt">The test fires one bone bolt itself, from beside the (still) enemy towards the hero.</param>
+            private sealed record Case(string Name, Vector2 Hero, string Enemy, Vector2 At, bool Dummy, char Button, bool Expect, bool Bolt = false);
 
             // The crypt's left pillar is x 160-192, its left shelf y 96-112 (x 16-112), a wooden ledge at y 272 (x 48-112)
             private static readonly Case[] Cases =
@@ -28,14 +30,15 @@ namespace SoulRelease.Game
                 new("up slash through a stone shelf", new(70, 158), "ghoul", new(70, 96), true, 'w', false),
                 new("up slash through a wooden ledge", new(80, 330), "ghoul", new(80, 272), true, 'w', true),
                 new("up slash at a pillar's edge", new(149, 336), "ghoul", new(166, 272), true, 'w', true),
-                new("Bone Caster through a pillar", new(125, 336), "bone_caster", new(300, 336), false, ' ', true),
+                new("Bone Caster doesn't fire behind a pillar", new(125, 336), "bone_caster", new(300, 336), false, ' ', false),
+                new("bone bolt through a pillar", new(125, 336), "bone_caster", new(300, 336), true, ' ', true, Bolt: true),
                 new("Wraith through a pillar", new(125, 336), "wraith", new(260, 300), false, ' ', true),
                 new("Wraith from above a stone shelf", new(70, 160), "wraith", new(80, 60), false, ' ', true),
             };
 
             private readonly SoulGame game;
             private readonly StringBuilder log = new();
-            private int index = -1, hits, inStone, outside, failed;
+            private int index = -1, hits, fired, inStone, outside, failed;
             private float t;
             private bool press, done;
 
@@ -53,6 +56,12 @@ namespace SoulRelease.Game
                 var c = Cases[index];
                 press = !press;
                 game.player.Heal(99);
+                if (c.Bolt && t >= 0.3f && t - dt < 0.3f)
+                {
+                    var from = c.At + new Vector2(-18f, -30f); // where his muzzle would be, facing left
+                    game.projectiles.Fire("bone_bolt", from, game.player.Body.Box.Center - from, game.enemies.FirstOrDefault());
+                }
+                else if (!c.Bolt && game.projectiles.Active.Count > 0) fired++;
                 game.player.Body.Feet = c.Hero; game.player.Body.Velocity = Vector2.Zero;
                 foreach (var e in game.enemies)
                 {
@@ -68,14 +77,14 @@ namespace SoulRelease.Game
             {
                 if (index < 0) return;
                 var c = Cases[index];
-                bool ok = hits > 0 == c.Expect && outside == 0;
+                bool ok = hits > 0 == c.Expect && outside == 0 && (c.Expect || fired == 0);
                 if (!ok) failed++;
-                log.AppendLine($"{(ok ? "ok  " : "FAIL")} {c.Name}: {hits} hits ({(c.Expect ? "should hit" : "should not")}){(c.Dummy ? "" : $", {inStone} frames in stone, {outside} outside the walls")}");
+                log.AppendLine($"{(ok ? "ok  " : "FAIL")} {c.Name}: {hits} hits ({(c.Expect ? "should hit" : "should not")}){(fired > 0 ? $", {fired} frames with a bolt flying" : "")}{(c.Dummy ? "" : $", {inStone} frames in stone, {outside} outside the walls")}");
             }
 
             private bool Next()
             {
-                index++; t = 0f; hits = inStone = outside = 0;
+                index++; t = 0f; hits = fired = inStone = outside = 0;
                 game.enemies.Clear(); game.projectiles.Clear();
                 if (index == Cases.Length)
                 {
