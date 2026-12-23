@@ -210,6 +210,7 @@ namespace SoulRelease.Player
 
             UpdateAnimation(input);
             Animator.Update(Attack != null ? dt * Attack.Data.Speed : dt);
+            artNudge = ArtNudge(map);
             Rig?.Follow(Animator.Current?.Name, MathF.Abs(Body.Velocity.X), dt);
             bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
@@ -688,9 +689,39 @@ namespace SoulRelease.Player
                 Animator.Play(sprites.Get("idle"));
         }
 
+        /// <summary>Where the feet are drawn: his body, moved a little so that sword and coat stay out of a wall next to him.</summary>
+        public Vector2 ArtFeet => Body.Feet + new Vector2(artNudge, 0f);
+        private float artNudge;
+        private const float MaxArtNudge = 20f;
+
+        private float ArtNudge(TileMap map)
+        {
+            var anim = Animator.Current;
+            if (Body.Grounded && Current != State.Dash || anim == null || Current is not (State.Normal or State.Dash)) return 0f;
+            var (front, back) = anim.ReachOf(Animator.Frame);
+            float right = Facing > 0 ? front : back, left = Facing > 0 ? back : front;
+            float inRight = right - Free(1, right), inLeft = left - Free(-1, left);
+            if (inRight > 0f == inLeft > 0f) return 0f; // free, or squeezed from both sides
+            return inRight > 0f ? -MathF.Min(inRight, MaxArtNudge) : MathF.Min(inLeft, MaxArtNudge);
+
+            // free pixels between the feet and the nearest stone at body height
+            float Free(int side, float reach)
+            {
+                float free = reach;
+                for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 0.1f); ty <= TileMap.ToTile(Body.Feet.Y - 0.1f); ty++)
+                    for (int tx = TileMap.ToTile(Body.Feet.X), n = 0; n < 6; n++, tx += side)
+                        if (map.Get(tx, ty) == TileKind.Solid)
+                        {
+                            free = MathF.Min(free, side > 0 ? tx * TileMap.TileSize - Body.Feet.X : Body.Feet.X - (tx + 1) * TileMap.TileSize);
+                            break;
+                        }
+                return free;
+            }
+        }
+
         public void Draw(PixelRenderer r)
         {
-            if (Look(out int facing, out var tint)) r.DrawSprite(Animator, Body.Feet, facing, tint);
+            if (Look(out int facing, out var tint)) r.DrawSprite(Animator, ArtFeet, facing, tint);
         }
 
         /// <summary>Draws the painted rig, smooth, at window resolution (call between FlushCanvas and EndPainted).</summary>

@@ -13,7 +13,7 @@ namespace SoulRelease.Presentation
     /// - sparks when a blow lands on an enemy (glow layer), and what flies out of whoever was hit (see StuffOf);
     /// - dust under anyone who runs, jumps or lands, wisps and blue flakes around the floating Wraith;
     /// - blue light gathers in the Wraith before it swoops, and trails behind it while it does;
-    /// - a red trail behind a dash that cuts (Reaping Step);
+    /// - a red trail behind a dash that cuts (Reaping Step), and a gold one when his soul drives it (skin "soulDash");
     /// - enemies burst into ash when they die, and the corpse crumbles away while it fades: flakes come off
     ///   the painted pixels of its art, so they fit its shape and there are more of them the bigger it looks;
     /// - whoever really bleeds leaves stains on the floor, which dry up quickly (BloodSplatter).
@@ -25,6 +25,7 @@ namespace SoulRelease.Presentation
         private static readonly Color Blood = new(176, 30, 36), BloodDark = new(84, 14, 26);
         private static readonly Color Dust = new(178, 166, 156), DustDark = new(86, 78, 82), WallDust = new(214, 204, 192);
         private static readonly Color CutHot = new(255, 92, 70), CutCool = new(120, 10, 24);
+        private static readonly Color SoulHot = new(255, 240, 170), SoulGold = new(255, 176, 40), SoulCool = new(130, 56, 8);
         private static readonly Color Ash = new(172, 164, 156), AshDark = new(54, 48, 58);
 
         /// <summary>Flakes of ash per second from a crumbling corpse the size of a ghoul.</summary>
@@ -94,6 +95,8 @@ namespace SoulRelease.Presentation
             bones.Clear();
             blood.Clear();
             collapsed.Clear();
+            ghosts.Clear();
+            soulDashing = false;
             GameEvents.Hit += hit =>
             {
                 if (hit.Target is EnemyActor e)
@@ -138,6 +141,7 @@ namespace SoulRelease.Presentation
                         Dry(SpotOn(e), new Vector2(solid.Range(-14f, 14f), solid.Range(-50f, -14f)), solid.Range(0.4f, 1f), stuff, -12f, FlakeSize(mass));
                 }
             }
+            for (int i = ghosts.Count - 1; i >= 0; i--) if ((ghosts[i] = ghosts[i] with { Age = ghosts[i].Age + dt }).Age >= GhostLife) ghosts.RemoveAt(i);
             blood.Update(map, dt);
             sparks.Update(dt);
             solid.Update(dt);
@@ -236,6 +240,7 @@ namespace SoulRelease.Presentation
                 s.Wall = 0;
                 s.WallCarry = 0f;
             }
+            if (hero.Data.SoulDash) SoulDash(hero, moved);
             if (hero.DashCuts)
             {
                 // the blade's red trail, along the whole way he came this frame
@@ -245,6 +250,55 @@ namespace SoulRelease.Presentation
                     sparks.Emit(at, new Vector2(-hero.Facing * sparks.Range(0f, 30f), sparks.Range(-8f, 8f)), sparks.Range(0.12f, 0.34f), CutHot, CutCool, 0f, sparks.Range(1f, 2.2f), Look.Streak);
                 }
             }
+        }
+
+        // ---- the soul dash
+        private const float GhostLife = 0.26f, GhostGap = 26f; // after-images: seconds they last, pixels between them
+        private readonly record struct Ghost(SpriteAnim Anim, int Frame, Vector2 Feet, int Facing, float Age);
+        private readonly List<Ghost> ghosts = new();
+        private bool soulDashing;
+        private float ghostCarry;
+
+        /// <summary>His soul throws him forward: a burst from the chest, gold off his whole body, after-images, and at the end it rushes back in.</summary>
+        private void SoulDash(PlayerController hero, Vector2 moved)
+        {
+            var body = hero.Body;
+            bool now = hero.Current == PlayerController.State.Dash;
+            var chest = body.Feet + new Vector2(0f, -body.Height * 0.62f);
+            float back = -hero.Facing;
+            if (now && !soulDashing)
+            {
+                ghostCarry = GhostGap;
+                for (int i = 0; i < 30; i++)
+                {
+                    float a = sparks.Range(-1.1f, 1.1f), v = sparks.Range(50f, 230f);
+                    sparks.Emit(chest, new Vector2(MathF.Cos(a) * back, MathF.Sin(a)) * v, sparks.Range(0.18f, 0.42f), SoulHot, SoulCool, 0f, sparks.Range(1.2f, 2.4f), Look.Streak);
+                }
+            }
+            if (now)
+            {
+                var anim = hero.Animator.Current;
+                int frame = hero.Animator.Frame, painted = anim?.Painted == null ? 0 : anim.Painted[frame].Length;
+                var shift = anim?.OffsetOf(frame) ?? Vector2.Zero;
+                var artFeet = hero.ArtFeet + new Vector2(anim != null && hero.Facing != anim.Facing ? -shift.X : shift.X, shift.Y);
+                for (int i = 0; i < 13; i++)
+                {
+                    var at = painted > 0 ? anim.PaintedPoint(frame, sparks.Random.Next(painted), artFeet, hero.Facing) : chest;
+                    bool ember = i % 4 == 0; // a few float up and glow on for longer
+                    sparks.Emit(at - moved * sparks.Range(0f, 1f), new Vector2(back * sparks.Range(5f, ember ? 35f : 90f), ember ? sparks.Range(-45f, -10f) : sparks.Range(-14f, 14f)),
+                        ember ? sparks.Range(0.4f, 0.75f) : sparks.Range(0.16f, 0.4f), i % 3 == 0 ? SoulHot : SoulGold, SoulCool, 0f, sparks.Range(1f, 2f), ember ? Look.Speck : Look.Streak);
+                }
+                ghostCarry += moved.Length();
+                if (ghostCarry >= GhostGap && anim != null) { ghostCarry = 0f; ghosts.Add(new Ghost(anim, frame, hero.ArtFeet, hero.Facing, 0f)); }
+            }
+            else if (soulDashing && hero.Current != PlayerController.State.Hurt)
+                for (int i = 0; i < 16; i++)
+                {
+                    float life = sparks.Range(0.12f, 0.24f);
+                    var from = new Vector2(back * sparks.Range(14f, 42f), sparks.Range(-18f, 18f));
+                    sparks.Emit(chest + from, -from / life * 1.25f + body.Velocity * 0.7f, life, SoulGold, SoulHot, 0f, sparks.Range(1f, 1.9f), Look.Streak);
+                }
+            soulDashing = now;
         }
 
         /// <summary>Somewhere along his side that touches the wall, from the feet to the hip.</summary>
@@ -317,7 +371,15 @@ namespace SoulRelease.Presentation
         }
 
         /// <summary>Blood on the floor: in the world layer, under the fighters.</summary>
-        public void DrawFloor(PixelRenderer r) => blood.DrawStains(r);
+        public void DrawFloor(PixelRenderer r)
+        {
+            blood.DrawStains(r);
+            foreach (var g in ghosts)
+            {
+                float left = 1f - g.Age / GhostLife, k = left * left * 0.6f;
+                r.DrawSilhouette(g.Anim, g.Frame, g.Feet, g.Facing, new Color((byte)(SoulGold.R * k), (byte)(SoulGold.G * k), (byte)(SoulGold.B * k), (byte)0));
+            }
+        }
 
         /// <summary>Dust, blood and ash: in the world layer, over the fighters.</summary>
         public void DrawWorld(PixelRenderer r) { solid.Draw(r, shines: false); blood.DrawDrops(r); bones.Draw(r); }

@@ -1,0 +1,59 @@
+// SKIN: the Hollow (PixelLab Creator, 2026-12-23, 128x128 frames, facing right). Same moves and rules as the
+// Ashen Duelist, own art. Try it with: SoulRelease.exe --skin hollow, or "skin": "hollow" in player.json.
+// Frame 0 of every folder is the plain standing (or falling) pose the clip was made from.
+{
+  "name": "The Hollow",
+  "wallSlideFacesWall": false,
+  "soulDash": true, // gold light bursts from his cracks when he dashes (WorldEffects.SoulDash)
+
+  "sprites": {
+    "folder": "hollow",
+    "facing": 1,
+    "pivot": [60, 104],
+    "animations": {
+      "idle":      { "folder": "idle",       "fps": 8,  "loop": true },
+      "run":       { "folder": "run",        "fps": 14, "loop": true,  "frames": [5, 10], "offset": [-8, 0] },
+      "runStart":  { "folder": "run",        "fps": 18, "loop": false, "frames": [2, 4], "offset": [-6, 0] },
+      "runStop":   { "folder": "skid",       "fps": 11, "loop": false, "frames": [5, 8], "offset": [-10, -3] },
+      "turn":      { "folder": "turn",       "fps": 24, "loop": false, "frames": [2, 5] },
+      "jump":      { "folder": "leap",       "fps": 16, "loop": false, "frames": [3, 8], "offsets": [[-6, 2], [-6, 24], [-6, 32], [-6, 36], [-6, 37], [-6, 37]] },
+      "jumpRun":   { "folder": "leap",       "fps": 16, "loop": false, "frames": [4, 8], "offsets": [[-6, 24], [-6, 32], [-6, 36], [-6, 37], [-6, 37]] },
+      "fall":      { "folder": "leap",       "fps": 8,  "loop": true,  "frames": [11, 12], "offsets": [[-6, 23], [-6, 15]] },
+      "land":      { "folder": "land",       "fps": 20, "loop": false, "frames": [1, 5] },
+      "landHard":  { "folder": "land_hard",  "fps": 20, "loop": false, "frames": [1, 8] },
+      // offset: his back just touches the wall
+      "wallSlide": { "folder": "wall_cling", "fps": 8,  "loop": true,  "frames": [2, 8], "offset": [16, 4] },
+      "wallJump":  { "folder": "wall_jump",  "fps": 16, "loop": false, "frames": [4, 8], "alignFeet": true },
+      "mantle":    { "folder": "mantle",     "fps": 26, "loop": false, "frames": [4, 7], "offsets": [[-6, 30], [-6, 32], [-4, 34], [0, 34]] },
+
+      // attack_1 and attack_3 stand 28 px further left in their frames, so the long blade fits
+      "light":     { "folder": "attack_1",     "fps": 20, "loop": false, "offset": [28, 0] },
+      "light2":    { "folder": "attack_2",     "fps": 20, "loop": false, "frames": [2, 8] },
+      "light3":    { "folder": "attack_3",     "fps": 18, "loop": false, "offset": [28, 0] },
+      "up":        { "folder": "attack_up",    "fps": 20, "loop": false },
+      "air":       { "folder": "attack_air",   "fps": 20, "loop": false, "offset": [0, 32] },
+      "downAir":   { "folder": "attack_down",  "fps": 20, "loop": false, "offset": [0, 32] },
+      "heavy":     { "folder": "attack_heavy", "fps": 15, "loop": false, "frames": [1, 10] },
+
+      "dash":  { "folder": "dash",  "fps": 36, "loop": false, "frames": [2, 8], "offsets": [[-12, 3], [-20, 8], [-20, 8], [-20, 8], [-20, 8], [-20, 8], [-8, 0]] },
+      "hurt":  { "folder": "hurt",  "fps": 12, "loop": false, "frames": [5, 8] },
+      "death": { "folder": "death", "fps": 12, "loop": false, "frames": [1, 12] },
+      "soul":  { "folder": "soul",  "fps": 18, "loop": false, "frames": [2, 12] }
+    }
+  },
+
+  "body": { "w": 18, "h": 42 },
+
+  "soul": { "castAnim": "soul", "releaseFrame": 5, "spawnOffset": [4, -64] },
+
+  // Same timing as the Duelist; the boxes follow his longer blade.
+  "attacks": {
+    "light":   { "anim": "light",   "activeFrames": [4, 5], "hitbox": { "x": 2,   "y": -62, "w": 68, "h": 60 } },
+    "light2":  { "anim": "light2",  "activeFrames": [3, 4], "hitbox": { "x": -10, "y": -78, "w": 60, "h": 78 } },
+    "light3":  { "anim": "light3",  "activeFrames": [3, 5], "hitbox": { "x": 4,   "y": -42, "w": 72, "h": 26 } },
+    "up":      { "anim": "up",      "activeFrames": [2, 3], "hitbox": { "x": -30, "y": -84, "w": 74, "h": 52 } },
+    "air":     { "anim": "air",     "activeFrames": [3, 4], "hitbox": { "x": 0,   "y": -56, "w": 54, "h": 58 } },
+    "downAir": { "anim": "downAir", "activeFrames": [1, 4], "hitbox": { "x": -16, "y": -30, "w": 44, "h": 54 } },
+    "heavy":   { "anim": "heavy",   "activeFrames": [6, 7], "hitbox": { "x": -10, "y": -80, "w": 68, "h": 80 } }
+  }
+}

@@ -46,6 +46,20 @@ namespace SoulRelease.Presentation
             return feet + new Vector2(dx, y + 0.5f - PivotYOf(frame)) * Scale;
         }
 
+        private (float Front, float Back)[] reach;
+        /// <summary>How far a frame is painted in front of and behind the feet, in world pixels, offsets included.</summary>
+        public (float Front, float Back) ReachOf(int frame)
+        {
+            if (Painted == null) return (0f, 0f);
+            reach ??= Enumerable.Range(0, Painted.Length).Select(f =>
+            {
+                if (Painted[f].Length == 0) return (0f, 0f);
+                float shift = OffsetOf(f).X - Pivot.X;
+                return ((Painted[f].Max(p => p.X) + 1 + shift) * Scale, -(Painted[f].Min(p => p.X) + shift) * Scale);
+            }).ToArray();
+            return reach[frame];
+        }
+
         public float PivotYOf(int frame) => FramePivotY != null ? FramePivotY[frame] : Pivot.Y;
 
         public float Duration => Frames.Length / Fps;

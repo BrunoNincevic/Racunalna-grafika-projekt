@@ -309,6 +309,9 @@ namespace SoulRelease.Data
         /// <summary>No new wall slide starts with a floor closer than this under the feet, in pixels.</summary>
         public float WallSlideMinHeight { get; set; } = 40f;
 
+        /// <summary>Skin: his soul drives the dash, so it streams gold (WorldEffects).</summary>
+        public bool SoulDash { get; set; }
+
         /// <summary>Getting onto a ledge he only just missed.</summary>
         public Player.MantleData Mantle { get; set; } = new();
 

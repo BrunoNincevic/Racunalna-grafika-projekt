@@ -452,6 +452,20 @@ namespace SoulRelease.Presentation
                 batch.Draw(w, dest, src, WhiteTint(white, tint.A), 0f, Vector2.Zero, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
         }
 
+        /// <summary>The shape of a frame filled with one colour (premultiplied; alpha 0 = added as light). For after-images.</summary>
+        public void DrawSilhouette(SpriteAnim anim, int frame, Vector2 feet, int facing, Color color)
+        {
+            if (anim.Whites?[frame] is not { } w) return;
+            var src = anim.SourceOf(frame);
+            bool flip = facing != anim.Facing;
+            float s = anim.Scale;
+            var shift = anim.OffsetOf(frame);
+            feet += new Vector2(flip ? -shift.X : shift.X, shift.Y) * s;
+            var dest = new RectangleF(Place(feet.X - (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s) + Off.X, Place(feet.Y - anim.PivotYOf(frame) * s) + Off.Y,
+                MathF.Round(src.Width * s), MathF.Round(src.Height * s));
+            batch.Draw(w, dest, src, color, 0f, Vector2.Zero, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        }
+
         /// <summary>Premultiplied white at this strength (0-1), for the hit flash overlay.</summary>
         private static Color WhiteTint(float amount, byte alpha)
         {

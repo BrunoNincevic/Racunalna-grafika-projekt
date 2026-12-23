@@ -1540,6 +1540,19 @@ namespace SoulRelease.Game
                     return;
                 }
 
+                if (game.args.Contains("--showcase"))
+                {
+                    // every move once, for comparing skins (--record 15.5 --follow)
+                    if (In(0.6f, 1.3f) || In(2.1f, 2.5f)) move = 1f;
+                    if (In(2.5f, 2.9f) || In(9.4f, 10.75f) || In(10.75f, 11.7f) || In(12.6f, 13.2f)) move = -1f;
+                    if (In(3.15f, 3.2f) || In(8.6f, 8.65f)) move = 1f;
+                    bool Slash(float a) => At(a);
+                    bool hop = At(5.9f) || At(6.9f) || At(10.75f) || At(11.7f);
+                    input.Override(move, hop, In(5.9f, 6.25f) || In(6.9f, 7.25f) || In(10.75f, 11.1f) || In(11.7f, 12.0f), In(7.2f, 7.3f),
+                        Slash(3.3f) || Slash(3.55f) || Slash(3.85f) || Slash(6.15f) || Slash(7.25f) || Slash(4.75f), At(8.7f), At(1.3f) || At(2.0f) || At(12.15f), At(13.4f), In(4.75f, 4.85f));
+                    if (t > 16f) game.Exit();
+                    return;
+                }
                 if (In(0.6f, 1.2f)) move = 1f;                       // run start, run
                 if (In(1.6f, 1.75f)) move = 1f;                      // run again...
                 if (In(1.75f, 2.0f)) move = -1f;                     // ...then reverse: turn

@@ -41,6 +41,8 @@ namespace SoulRelease.Game
             // every 2nd frame: a 30 fps video
             if (recordFrame % 2 == 0)
                 renderer.SaveTexture(GraphicsDevice.Presenter.BackBuffer, Path.Combine(dir, $"frame_{recordFrame / 2:D4}.png"));
+            if (recordFrame % 2 == 0 && args.Contains("--follow")) // where the hero is in each picture, to cut the video around him
+                File.AppendAllText(Path.Combine(dir, "hero.txt"), $"{player.Body.Feet.X - renderer.View.X:0} {player.Body.Feet.Y - renderer.View.Y:0} {player.Animator.Current?.Name}\n");
             recordFrame++;
             if (recordFrame >= RecordSeconds * 60f)
             {

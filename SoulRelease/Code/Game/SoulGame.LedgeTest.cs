@@ -60,7 +60,7 @@ namespace SoulRelease.Game
                 var a = player.Animator.Current; int f = player.Animator.Frame; float deep = 0f;
                 float shift = a.OffsetOf(f).X * (player.Facing != a.Facing ? -1f : 1f);
                 for (int i = 0; i < a.Painted[f].Length; i++)
-                    deep = MathF.Max(deep, (a.PaintedPoint(f, i, player.Body.Feet, player.Facing).X + shift - X(wall)) * side);
+                    deep = MathF.Max(deep, (a.PaintedPoint(f, i, player.ArtFeet, player.Facing).X + shift - X(wall)) * side);
                 return deep;
             }
 
