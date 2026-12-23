@@ -1097,7 +1097,7 @@ namespace SoulRelease.Game
             string big = null, small = null;
             switch (waves.Current)
             {
-                case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel") && !args.Contains("--showcase") && !args.Contains("--ledge-show"):
+                case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel") && !args.Contains("--showcase") && !args.Contains("--ledge-show") && !args.Contains("--wing-show"):
                     big = $"WAVE {waves.Wave}";
                     small = waves.Title != null ? waves.Title : waves.IsBossWave ? "SOMETHING OLD IS WAKING" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
                     break;
