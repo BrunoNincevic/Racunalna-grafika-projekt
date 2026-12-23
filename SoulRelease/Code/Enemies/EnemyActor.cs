@@ -19,6 +19,8 @@ namespace SoulRelease.Enemies
         public SoulOrb Soul;
         /// <summary>Everyone alive, so climbers can spread out instead of queueing at one spot (null in some tests).</summary>
         public List<EnemyActor> Enemies;
+        /// <summary>Can the hero get to where someone here stands or would land? (null: everywhere)</summary>
+        public Func<Vector2, bool> HeroCanGo;
         /// <summary>Called up this frame, by whom: the game puts them in the fight once everybody has moved.</summary>
         public readonly List<(string Id, Vector2 Feet, EnemyActor Master)> Summoned = new();
 
@@ -246,7 +248,7 @@ namespace SoulRelease.Enemies
             }
 
             spotMark -= dt; lostMark -= dt;
-            if (Data.Brain != "wallcrawler" || Current == State.Dead) Move(ctx.Map, moveX, dt);
+            if (Data.Brain != "wallcrawler" || Current == State.Dead) Move(ctx, moveX, dt);
             Animator.Update(dt);
         }
 
@@ -858,8 +860,27 @@ namespace SoulRelease.Enemies
         /// <summary>Alive and able to pass through stone.</summary>
         private bool Ghost => Data.ThroughStone && Body.Flying;
 
-        private void Move(TileMap map, float moveX, float dt)
+        /// <summary>Puts it somewhere else, where it fades in like a newcomer (it had got into a place the hero can't reach).</summary>
+        public void Relocate(Vector2 feet)
         {
+            Body.Feet = feet;
+            Body.Velocity = Vector2.Zero;
+            navMove = null; Attack = null; Aggro = false; homeSet = false;
+            Current = State.Spawning;
+            timer = Data.SpawnTime;
+        }
+
+        /// <summary>Would the next step that way take it over an edge and down to where the hero can't follow (a crack too narrow for him)?</summary>
+        private bool LeavesHim(EnemyContext ctx, int dir)
+        {
+            if (ctx.HeroCanGo == null || !EdgeAhead(ctx.Map, dir, 3f)) return false;
+            float x = (TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + 3f)) + 0.5f) * TileMap.TileSize;
+            return !ctx.HeroCanGo(new Vector2(x, Body.Feet.Y + 4f));
+        }
+
+        private void Move(EnemyContext ctx, float moveX, float dt)
+        {
+            var map = ctx.Map;
             if (Body.Flying)
             {
                 bobTime += dt;
@@ -868,7 +889,7 @@ namespace SoulRelease.Enemies
             else
             {
                 // Never walks into acid by itself (a planned leap across it is something else)
-                if (navMove == null && moveX != 0f && Body.Grounded && AcidAhead(map, MathF.Sign(moveX)))
+                if (navMove == null && moveX != 0f && Body.Grounded && (AcidAhead(map, MathF.Sign(moveX)) || LeavesHim(ctx, MathF.Sign(moveX))))
                 {
                     moveX = 0f;
                     if (Current == State.Chase) Body.Velocity.X = 0f;

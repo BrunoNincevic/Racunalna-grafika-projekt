@@ -221,6 +221,9 @@ namespace SoulRelease.Waves
             pending.Sort((a, b) => a.Time.CompareTo(b.Time));
         }
 
+        /// <summary>A place for someone who has to come back into the fight.</summary>
+        public Vector2 PlaceFor(string enemy, bool wideFloor, Vector2 playerFeet) => PickPoint(new Pending { Enemy = enemy, At = wideFloor ? "ground" : null }, playerFeet);
+
         private Vector2 PickPoint(Pending p, Vector2 playerFeet)
         {
             if (string.IsNullOrEmpty(p.At) && IsBoss?.Invoke(p.Enemy) == true && map.Markers.Any(m => m.Id == 'E'))
