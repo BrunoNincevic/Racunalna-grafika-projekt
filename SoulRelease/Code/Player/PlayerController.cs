@@ -24,13 +24,26 @@ namespace SoulRelease.Player
     }
 
     /// <summary>
+    /// A ledge he only just missed (player.json "mantle"): feet up to Pop pixels under its top are simply put on it,
+    /// up to Reach pixels he pulls himself up, any lower is a miss.
+    /// </summary>
+    public sealed class MantleData
+    {
+        public float Pop { get; set; } = 4f;
+        public float Reach { get; set; } = 12f;
+        /// <summary>Seconds the pull takes, and how far onto the ledge it carries him, in pixels.</summary>
+        public float Time { get; set; } = 0.15f;
+        public float Forward { get; set; } = 12f;
+    }
+
+    /// <summary>
     /// The hero. All numbers come from Content/data/player.json (+ the skin file) and all animation choices
     /// use logical names (idle, run, runStart, jump, apex, fall, land, light, light2 ...) that the skin maps to
     /// sprite folders. An animation the skin doesn't have is simply skipped (falls back to the basic one).
     /// </summary>
     public sealed class PlayerController : IHittable
     {
-        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast, WallSlide }
+        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast, WallSlide, Mantle }
 
         public readonly PlayerData Data;
         public readonly Body2D Body;
@@ -74,6 +87,9 @@ namespace SoulRelease.Player
         private float comboTimer;
         private float wallJumpLockTimer;
         private float landStunTimer;
+        private int wallJumpAway;    // looking away from the wall he jumped off, until he moves back towards it (0 = no)
+        private float mantleTimer;
+        private Vector2 mantleFrom, mantleTo;
         private Vector2 safeGround;  // where he last stood well away from any edge: acid throws him back there
         private float fallStartY, lastAirY; // where the current fall began, for hard landings
 
@@ -150,8 +166,9 @@ namespace SoulRelease.Player
 
             switch (Current)
             {
-                case State.Normal: UpdateNormal(input, dt); break;
+                case State.Normal: UpdateNormal(input, map, dt); break;
                 case State.WallSlide: UpdateWallSlide(input, dt); break;
+                case State.Mantle: UpdateMantle(dt); break;
                 case State.Attack: UpdateAttack(input, targets, map, dt); break;
                 case State.Dash: UpdateDash(targets, map, dt); break;
                 case State.SoulCast: UpdateSoulCast(dt); break;
@@ -166,15 +183,17 @@ namespace SoulRelease.Player
             }
 
             // Gravity (heavier when falling, so jumps feel snappy)
-            if (Current != State.Dash)
+            if (Current is not (State.Dash or State.Mantle))
             {
                 float g = Data.Gravity * (Body.Velocity.Y > 0f ? Data.FallGravityMultiplier : 1f);
                 Body.Velocity.Y = MathF.Min(Body.Velocity.Y + g * dt, Data.MaxFallSpeed);
                 if (Current == State.WallSlide) Body.Velocity.Y = MathF.Min(Body.Velocity.Y, Data.WallSlideSpeed);
             }
 
-            Physics.Move(Body, map, dt);
-            if (Body.Grounded || Current == State.WallSlide || Body.Velocity.Y < 0f) fallStartY = Body.Feet.Y;
+            var before = Body.Velocity;
+            if (Current != State.Mantle) Physics.Move(Body, map, dt); // a mantle moves him itself, along a way it knows is free
+            TryMantle(input, map, before);
+            if (Body.Grounded || Current == State.Mantle || Current == State.WallSlide || Body.Velocity.Y < 0f) fallStartY = Body.Feet.Y;
 
             if (!wasGrounded && Body.Grounded)
             {
@@ -243,8 +262,9 @@ namespace SoulRelease.Player
 
         // ------------------------------------------------------------------ states
 
-        private void UpdateNormal(GameInput input, float dt)
+        private void UpdateNormal(GameInput input, TileMap map, float dt)
         {
+            if (wallJumpAway != 0 && (Body.Grounded || Body.Velocity.X * wallJumpAway <= 0f)) wallJumpAway = 0;
             float move = landStunTimer > 0f ? 0f : input.MoveX;
             int oldFacing = Facing;
             Run(move, 1f, dt);
@@ -286,7 +306,8 @@ namespace SoulRelease.Player
 
             // Wall slide: in the air, falling, pushing into a wall
             if (Data.WallSlideSpeed > 0f && !Body.Grounded && Body.Velocity.Y > 0f && Body.WallContact != 0
-                && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact && sprites.Has("wallSlide"))
+                && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact && sprites.Has("wallSlide")
+                && !FloorWithin(map, Data.WallSlideMinHeight))
             {
                 Current = State.WallSlide;
                 Facing = Data.WallSlideFacesWall ? Body.WallContact : -Body.WallContact; // which way the skin's slide art looks
@@ -295,7 +316,88 @@ namespace SoulRelease.Player
                 return;
             }
 
+            // he may still strike back at the wall side while he flies away from it
+            if (bufferedAttack != null && wallJumpAway != 0 && wallJumpLockTimer <= 0f && input.MoveX != 0f)
+            {
+                Facing = input.MoveX > 0f ? 1 : -1;
+                wallJumpAway = 0;
+            }
             TryStartBufferedAttack();
+        }
+
+        /// <summary>Is there something to land on less than this far under his feet? (Acid is not.)</summary>
+        private bool FloorWithin(TileMap map, float distance)
+        {
+            var box = Body.Box;
+            for (int x = TileMap.ToTile(box.Left + 0.1f); x <= TileMap.ToTile(box.Right - 0.1f); x++)
+            for (int y = TileMap.ToTile(box.Bottom + 0.1f); y * TileMap.TileSize - box.Bottom < distance; y++)
+            {
+                var kind = map.Get(x, y);
+                if (kind == TileKind.Acid) break;
+                if (kind is TileKind.Solid or TileKind.OneWay) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// After moving: did he just miss the top of a ledge he is heading for? Then he gets onto it. Works out of a dash
+        /// and when pushing towards the ledge in the air; not while Down is held, and not if his jump still carries him over.
+        /// </summary>
+        private void TryMantle(GameInput input, TileMap map, Vector2 velocity)
+        {
+            if (Current is not (State.Normal or State.Dash) || Body.Grounded || input.DownHeld || Body.DropThroughTimer > 0f) return;
+            int dir = Current == State.Dash ? Facing : MathF.Sign(input.MoveX);
+            if (dir == 0 || wallJumpLockTimer > 0f) return;
+
+            float half = Body.Width * 0.5f, front = Body.Feet.X + dir * (half + (Body.WallContact == dir ? 1f : 0f));
+            int tx = TileMap.ToTile(front), ty = TileMap.ToTile(Body.Feet.Y - 0.1f);
+            float top = ty * TileMap.TileSize, below = Body.Feet.Y - top;
+            if (below > Data.Mantle.Reach) return;
+            var kind = map.Get(tx, ty);
+            // stone has to have stopped him; a wooden ledge he has to be entering from its end
+            bool ledge = kind == TileKind.Solid && Body.WallContact == dir
+                || kind == TileKind.OneWay && map.Get(TileMap.ToTile(Body.Feet.X - dir * half), ty) == TileKind.Empty;
+            if (!ledge) return;
+            if (velocity.Y < 0f && velocity.Y * velocity.Y / (2f * Data.Gravity) >= below) return; // still rising past it by himself
+
+            var up = new Vector2(Body.Feet.X, top);
+            float edge = dir > 0 ? tx * TileMap.TileSize : (tx + 1) * TileMap.TileSize;
+            var on = new Vector2(edge + dir * (Data.Mantle.Forward - half), top);
+            if ((on.X - up.X) * dir < 0f) on = up;
+            if (Physics.InStone(Body, map, up - Body.Feet) || Physics.InStone(Body, map, on - Body.Feet)) return; // no room up there
+
+            wallJumpAway = 0;
+            if (below <= Data.Mantle.Pop)
+            {
+                Body.Feet = up;
+                Body.Velocity = new Vector2(velocity.X, 0f);
+                return;
+            }
+            if (Current == State.Dash) invulnTimer = MathF.Max(invulnTimer, Data.DashAfterInvulnerability);
+            Current = State.Mantle;
+            Facing = dir;
+            moveAnim = null;
+            bufferedAttack = null;
+            Body.Velocity = Vector2.Zero;
+            mantleTimer = 0f;
+            mantleFrom = Body.Feet;
+            mantleTo = on;
+            Animator.Play(sprites.Get(sprites.Has("mantle") ? "mantle" : "land"), restart: true);
+        }
+
+        /// <summary>Up beside the ledge first, then over it, so he never passes through its corner.</summary>
+        private void UpdateMantle(float dt)
+        {
+            mantleTimer += dt;
+            float k = Data.Mantle.Time > 0f ? Math.Clamp(mantleTimer / Data.Mantle.Time, 0f, 1f) : 1f;
+            float rise = Math.Clamp(k / 0.5f, 0f, 1f), over = Math.Clamp((k - 0.5f) / 0.5f, 0f, 1f);
+            rise = 1f - (1f - rise) * (1f - rise);
+            Body.Feet = new Vector2(MathUtil.Lerp(mantleFrom.X, mantleTo.X, over), MathUtil.Lerp(mantleFrom.Y, mantleTo.Y, rise));
+            Body.Velocity = Vector2.Zero;
+            if (k < 1f) return;
+            Current = State.Normal;
+            Body.Velocity.X = Facing * Data.RunSpeed * 0.5f;
+            Body.Velocity.Y = 1f; // the next move sets him down
         }
 
         private void UpdateWallSlide(GameInput input, float dt)
@@ -313,6 +415,7 @@ namespace SoulRelease.Player
                 Body.Velocity.X = away * Data.WallJumpVelocity[0];
                 Jump(-Data.WallJumpVelocity[1]);
                 wallJumpLockTimer = Data.WallJumpLock;
+                wallJumpAway = away;
                 if (sprites.Has("wallJump")) PlayMove("wallJump");
                 return;
             }
@@ -361,7 +464,7 @@ namespace SoulRelease.Player
             float accel = Body.Grounded ? (moveX != 0f ? Data.GroundAccel : Data.GroundDecel) : Data.AirAccel;
             if (Body.Grounded && moveX == 0f && moveAnim == "runStop" && Data.SkidDecel > 0f) accel = Data.SkidDecel; // slide a little while skidding
             Body.Velocity.X = Approach(Body.Velocity.X, target, accel * dt);
-            if (moveX != 0f && (Current == State.Normal)) Facing = MathF.Sign(moveX) > 0 ? 1 : -1;
+            if (moveX != 0f && Current == State.Normal && wallJumpAway == 0) Facing = MathF.Sign(moveX) > 0 ? 1 : -1;
         }
 
         /// <summary>Which attack a buffered press means right now (combo step, up-slash, air or down-air).</summary>
@@ -465,6 +568,7 @@ namespace SoulRelease.Player
             dashBufferTimer = 0f;
             bufferedAttack = null; // a swing queued before the dodge is dropped
             if (moveX != 0f) Facing = moveX > 0 ? 1 : -1;
+            wallJumpAway = 0;
             if (!Body.Grounded) airDashesLeft--;
             Current = State.Dash;
             moveAnim = null;

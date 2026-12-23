@@ -27,6 +27,9 @@ namespace SoulRelease.Presentation
         public float[] FramePivotY;
         /// <summary>Drawing offset in pixels (x as if facing the art direction).</summary>
         public Vector2 Offset;
+        /// <summary>Optional extra offset per frame, for art that drifts inside its frames.</summary>
+        public Vector2[] Offsets;
+        public Vector2 OffsetOf(int frame) => Offsets == null ? Offset : Offset + Offsets[Math.Min(frame, Offsets.Length - 1)];
         public int Facing;
 
         /// <summary>The painted (not see-through) pixels of each frame; null for sprite sheets.</summary>
@@ -207,8 +210,10 @@ namespace SoulRelease.Presentation
                 if (anim.Frames is { Length: >= 1 })
                 {
                     int first = Math.Clamp(anim.Frames[0], 0, files.Count - 1);
-                    int last = Math.Clamp(anim.Frames.Length > 1 ? anim.Frames[1] : first, first, files.Count - 1);
-                    files = files.GetRange(first, last - first + 1);
+                    int last = Math.Clamp(anim.Frames.Length > 1 ? anim.Frames[1] : first, 0, files.Count - 1);
+                    bool backwards = last < first; // "frames": [4, 1] plays them in reverse
+                    files = files.GetRange(Math.Min(first, last), Math.Abs(last - first) + 1);
+                    if (backwards) files.Reverse();
                 }
                 else if (anim.HoldFrame is int hold) files = new List<string> { files[Math.Clamp(hold, 0, files.Count - 1)] };
                 else if (anim.SkipFirst && files.Count > 1) files.RemoveAt(0);
@@ -223,6 +228,7 @@ namespace SoulRelease.Presentation
                     FramePivotY = anim.AlignFeet
                         ? files.Select(f => bottoms.TryGetValue(f, out var b) && b >= 0 ? b + 1f : pivot[1]).ToArray()
                         : null,
+                    Offsets = anim.Offsets is { Length: > 0 } ? anim.Offsets.Select(o => new Vector2(o[0], o[1])).ToArray() : null,
                     Fps = anim.Fps,
                     Loop = anim.Loop,
                     Pivot = new Vector2(pivot[0], pivot[1]),

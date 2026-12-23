@@ -166,6 +166,8 @@ namespace SoulRelease.Data
         public bool AlignFeet { get; set; }
         /// <summary>Moves the drawing by [x, y] pixels (x as if facing right), e.g. so a wall slide touches the wall.</summary>
         public float[] Offset { get; set; }
+        /// <summary>The same per frame, for art that drifts inside its frames: [[x, y], ...] (added to offset).</summary>
+        public float[][] Offsets { get; set; }
     }
 
     public sealed class AttackData
@@ -304,6 +306,11 @@ namespace SoulRelease.Data
         public float[] WallJumpVelocity { get; set; } = { 200f, 400f };
         /// <summary>Seconds after a wall jump during which steering is ignored, so the jump carries away from the wall.</summary>
         public float WallJumpLock { get; set; } = 0.15f;
+        /// <summary>No new wall slide starts with a floor closer than this under the feet, in pixels.</summary>
+        public float WallSlideMinHeight { get; set; } = 40f;
+
+        /// <summary>Getting onto a ledge he only just missed.</summary>
+        public Player.MantleData Mantle { get; set; } = new();
 
         /// <summary>Soul Release settings (see Player/SoulOrb.cs).</summary>
         public Player.SoulData Soul { get; set; }

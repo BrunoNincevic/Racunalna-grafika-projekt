@@ -43,7 +43,7 @@ namespace SoulRelease.Game
                 player.Body.Feet = new Vector2(x, s.FeetY);
                 Step(0f, false, false, false); Step(0f, false, false, false);
                 if (!player.Body.Grounded || nav.SegmentAt(player.Body.Feet, false) != s) continue;
-                int dir = rng.Next(2) * 2 - 1, run = rng.Next(20), turn = rng.Next(60), stop = rng.Next(20, 90), dashAt = dashes ? rng.Next(5, 45) : -1, hp = player.Health;
+                int dir = rng.Next(2) * 2 - 1, run = rng.Next(20), turn = rng.Next(60), stop = rng.Next(20, 90), dashAt = dashes ? rng.Next(5, 45) : -999, hp = player.Health;
                 int mid = rng.Next(3) - 1;
                 for (int i = 0; i < 150; i++)
                 {

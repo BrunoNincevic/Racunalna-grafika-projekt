@@ -442,7 +442,8 @@ namespace SoulRelease.Presentation
             bool flip = facing != anim.Facing;
             float s = anim.Scale;
             float px = (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s;
-            feet += new Vector2(flip ? -anim.Offset.X : anim.Offset.X, anim.Offset.Y) * s;
+            var shift = anim.OffsetOf(frame);
+            feet += new Vector2(flip ? -shift.X : shift.X, shift.Y) * s;
             var dest = new RectangleF(Place(feet.X - px) + Off.X, Place(feet.Y - anim.PivotYOf(frame) * s) + Off.Y,
                 MathF.Round(src.Width * s), MathF.Round(src.Height * s));
             batch.Draw(tex, dest, src, Multiply(tint, anim.Tint), 0f, Vector2.Zero,

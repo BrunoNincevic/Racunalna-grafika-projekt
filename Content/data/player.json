@@ -65,6 +65,15 @@
   "wallSlideSpeed": 70,
   "wallJumpVelocity": [200, 400],
   "wallJumpLock": 0.15,
+  "wallSlideMinHeight": 40,  // closer than this to the floor no new slide starts (one that started higher goes on)
+
+  // LEDGES he only just misses, in a dash or pushing towards them in the air (hold Down to fall past).
+  "mantle": {
+    "pop": 4,        // feet at most this many pixels under the top: he is simply on it
+    "reach": 12,     // at most this many: he pulls himself up. Any lower is a miss
+    "time": 0.15,    // seconds the pull takes
+    "forward": 12    // pixels it carries him onto the ledge
+  },
   // Landing after a fall of at least this many pixels (a full jump is ~88) plays the hard landing
   // and roots the hero for hardLandingStun seconds.
   "hardLandingHeight": 120,

@@ -1209,6 +1209,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 if (game.args.Contains("--acid-test")) { game.AcidTest(); game.Exit(); return; }
                 if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
+                if (game.args.Contains("--ledge-test")) { game.LedgeTest(); game.Exit(); return; }
                 if (game.args.Contains("--wave-test")) { game.WaveTest(); game.Exit(); return; }
                 if (game.args.Contains("--shield-test")) { game.ShieldTest(); game.Exit(); return; }
                 if (game.args.Contains("--seraph-test")) { game.SeraphTest(); game.Exit(); return; }
