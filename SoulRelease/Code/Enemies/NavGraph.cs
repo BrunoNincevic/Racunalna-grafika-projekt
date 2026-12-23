@@ -221,7 +221,12 @@ namespace SoulRelease.Enemies
                         {
                             if (used.Exists(u => MathF.Abs(u - take) < 18f) || !ClearPath(s, to, take, land)) continue;
                             used.Add(take);
-                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = side < 0 ? take - 6f : take, FromMax = side < 0 ? take : take + 6f, LandX = land, Cost = cost });
+                            // It takes off a few pixels early or late: if its head would touch stone then, jump flatter
+                            float lift = 1f, early = take + side * 7f;
+                            if (!ClearPath(s, to, early, land))
+                                foreach (float l in new[] { 0.94f, 0.88f, 0.82f })
+                                    if (ClearPath(s, to, take, land, 0f, l) && ClearPath(s, to, early, land, 0f, l)) { lift = l; break; }
+                            Add(s, new Link { Kind = Move.Jump, To = to, FromMin = side < 0 ? take - 6f : take, FromMax = side < 0 ? take : take + 6f, LandX = land, Lift = lift, Cost = cost });
                             if (used.Count == 3) break;
                         }
                     }

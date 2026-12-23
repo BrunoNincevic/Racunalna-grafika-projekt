@@ -258,14 +258,14 @@ namespace SoulRelease.Enemies
                 {
                     // a leap: carry straight to the landing spot, slowing as it gets close. Onto a solid top it stays
                     // beside it until its feet are above it, or it would bang its head on the underside
-                    var to = navMove.To;
+                    var to = navMove.To; float brake = 6f; // slows down near where it lands, but gets beside a solid top at full speed
                     if (!to.OneWay && Body.Feet.Y > to.FeetY - 2f)
                     {
                         float half = Body.Width * 0.5f + 1f, x = Body.Feet.X;
-                        if (x <= to.Left - half + 2f && navMove.LandX > x) airX = MathF.Min(navMove.LandX, to.Left - half) - x;
-                        else if (x >= to.Right + half - 2f && navMove.LandX < x) airX = MathF.Max(navMove.LandX, to.Right + half) - x;
+                        if (x <= to.Left - half + 2f && navMove.LandX > x) { airX = MathF.Min(navMove.LandX, to.Left - half) - x; brake = 30f; }
+                        else if (x >= to.Right + half - 2f && navMove.LandX < x) { airX = MathF.Max(navMove.LandX, to.Right + half) - x; brake = 30f; }
                     }
-                    Body.Velocity.X = MathF.Sign(airX) * MathF.Min(navMove.Speed > 0f ? navMove.Speed : LeapSpeed, MathF.Abs(airX) * 6f);
+                    Body.Velocity.X = MathF.Sign(airX) * MathF.Min(navMove.Speed > 0f ? navMove.Speed : LeapSpeed, MathF.Abs(airX) * brake);
                     if (m != 0f) Facing = (int)m;
                     Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
                     return 0f;
