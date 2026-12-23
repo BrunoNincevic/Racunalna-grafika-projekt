@@ -384,15 +384,21 @@ namespace SoulRelease.Enemies
                 bool past = (x > navMove.FromMax + 2f && navMove.LandX > navMove.FromMax) || (x < navMove.FromMin - 2f && navMove.LandX < navMove.FromMin);
                 // under a solid top it can't jump onto: that is not "past", it has to go back out to the take-off spot
                 if (navMove.Kind == NavGraph.Move.Jump && !navMove.To.OneWay && x > navMove.To.Left - Body.Width * 0.5f && x < navMove.To.Right + Body.Width * 0.5f) past = false;
+                // too far past the take-off spot of a leap onto a solid top to still jump: go back for it, or it walks off
+                // the edge, climbs up again and so on forever
+                bool nearTakeOff = MathF.Abs(x - (navMove.FromMin + navMove.FromMax) / 2f) < 40f;
+                if (navMove.Kind == NavGraph.Move.Jump && !navMove.To.OneWay && !nearTakeOff && Body.WallContact != MathF.Sign(navMove.LandX - x)) past = false;
                 if (past && navMove.Kind != NavGraph.Move.DropThrough)
                 {
                     moveX = MathF.Sign(navMove.LandX - x);
-                    if (navMove.Kind == NavGraph.Move.Jump && jumpCooldown <= 0f && (MathF.Abs(x - (navMove.FromMin + navMove.FromMax) / 2f) < 40f || Body.WallContact == MathF.Sign(navMove.LandX - x))) // or it ran into the step itself
+                    if (navMove.Kind == NavGraph.Move.Jump && jumpCooldown <= 0f && (nearTakeOff || Body.WallContact == MathF.Sign(navMove.LandX - x))) // or it ran into the step itself
                     {
                         Body.Velocity.Y = -Data.JumpVelocity * navMove.Lift;
                         jumpCooldown = 0.5f;
                         if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
                     }
+                    // only just landed and can't jump yet: wait here, don't run on under the solid top or off the edge
+                    else if (navMove.Kind == NavGraph.Move.Jump && !navMove.To.OneWay && jumpCooldown > 0f) moveX = 0f;
                 }
                 else if (x < navMove.FromMin - 2f) moveX = 1f;
                 else if (x > navMove.FromMax + 2f) moveX = -1f;

@@ -241,6 +241,12 @@ namespace SoulRelease.Game
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
             waves.CanReach = CanWalkTo;
             waves.IsBoss = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Boss ?? false;
+            waves.HeroCanReach = (from, to) =>
+            {
+                var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width);
+                NavGraph.Segment a = nav.SegmentAt(from, false), b = nav.SegmentAt(to, false);
+                return a != null && (a == b || nav.NextMove(a, b) != null);
+            };
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             if (arenaArt.World != null && SeraphRoom.OnMap.TryGetValue(runMap, out var keeps) && keeps.Keeps)
             {
