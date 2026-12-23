@@ -39,6 +39,8 @@ namespace SoulRelease.Upgrades
     public sealed class UpgradeFileData
     {
         public int Choices { get; set; } = 3;
+        /// <summary>Boons a run already has when it starts at this wave from the main menu.</summary>
+        public Dictionary<string, string[]> StartBoons { get; set; } = new();
         public List<UpgradeData> Upgrades { get; set; } = new();
     }
 
@@ -73,6 +75,8 @@ namespace SoulRelease.Upgrades
             }
             return offer;
         }
+
+        public string[] StartBoons(int wave) => data.StartBoons.GetValueOrDefault(wave.ToString()) ?? Array.Empty<string>();
 
         public UpgradeData Find(string id) => data.Upgrades.FirstOrDefault(u => u.Id == id);
 

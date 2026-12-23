@@ -251,6 +251,9 @@ namespace SoulRelease.Game
             }
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
+            // a later start from the menu may come with boons; test runs (--wave, --moves) keep the plain hero
+            if (!args.Contains("--wave") && !args.Contains("--moves"))
+                foreach (var id in upgrades.StartBoons(startWave)) if (upgrades.Find(id) is { } gift) upgrades.Apply(gift, player);
             // --boon reaping_step,second_wind: start every run with these boons (testing)
             int bi = Array.IndexOf(args, "--boon");
             if (bi >= 0 && bi + 1 < args.Length)

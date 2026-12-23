@@ -5,6 +5,8 @@
 // againEffects (optional) = what it does from the second time on. The card always shows the same description.
 {
   "choices": 3,
+  // what a run already has when it starts at that wave from the main menu (for testing the bosses)
+  "startBoons": { "10": ["whetted_edge", "whetted_edge", "executioner"] },
   "upgrades": [
     { "id": "whetted_edge", "name": "Whetted Edge", "rarity": "common", "weight": 1.0, "maxStacks": 3,
       "description": "Your slashes cut deeper. Every light swing +1 damage.",

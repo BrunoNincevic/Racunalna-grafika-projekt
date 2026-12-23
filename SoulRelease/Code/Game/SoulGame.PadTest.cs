@@ -95,6 +95,17 @@ namespace SoulRelease.Game
                 Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
                 for (int i = 0; i < 2; i++) { Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap; }
                 Check("menu: back on FIGHT, shake as it was", game.menuChoice == 0 && game.ShakeOn == shakeWas);
+                int Light() => game.player.Data.Attacks["light"].Damage; int Heavy() => game.player.Data.Attacks["heavy"].Damage;
+                int light = Light(), heavy = Heavy();
+                for (int i = 0; i < 2; i++) { Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap; }
+                Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return 0.3f;
+                Check($"wave 10 from the menu: two light boons and a heavy one (light {light} to {Light()}, heavy {heavy} to {Heavy()})",
+                    !game.inMenu && game.waves.Wave == 10 && Light() == light + 2 && Heavy() == heavy + 2 && game.upgrades.Taken.Count == 3);
+                yield return 1f;
+                Shot("pad_wave10.png");
+                game.startWave = 1; game.inMenu = true; game.StartRun(); yield return 0.3f;
+                Check("wave 1 has none of them", Light() == light && Heavy() == heavy && game.upgrades.Taken.Count == 0);
+
                 Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return 0.3f;
                 Check("menu: confirm starts the fight", !game.inMenu);
 
