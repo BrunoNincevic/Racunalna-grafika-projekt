@@ -22,6 +22,8 @@ namespace SoulRelease.Audio
             public int Effects { get; set; } = 10;
             /// <summary>Pause screen switch; null = use feel.json's "screenShake.enabled".</summary>
             public bool? ScreenShake { get; set; }
+            /// <summary>The hero (skin) picked on the main menu; null = the "skin" of player.json.</summary>
+            public string Hero { get; set; }
         }
 
         public void SaveUser()

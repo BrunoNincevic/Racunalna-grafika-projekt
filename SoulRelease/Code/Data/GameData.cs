@@ -242,6 +242,9 @@ namespace SoulRelease.Data
     public sealed class PlayerData
     {
         public string Name { get; set; }
+        /// <summary>The skin worn, and the skins the main menu offers.</summary>
+        public string Skin { get; set; }
+        public string[] Heroes { get; set; } = Array.Empty<string>();
         /// <summary>Optional painted bone rig (data/rigs/<name>.json) drawn instead of the sprites; the sprites still time the moves.</summary>
         public string Rig { get; set; }
         public SpriteSetData Sprites { get; set; }

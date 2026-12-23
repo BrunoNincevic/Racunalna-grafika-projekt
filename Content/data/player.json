@@ -4,6 +4,7 @@
   // LOOK. Which skin (data/skins/<name>.json) to wear: it holds the sprites, the body box that fits
   // them and the attack frames/hitboxes. Try another with: SoulRelease.exe --skin <name>
   "skin": "duelist",
+  "heroes": ["duelist", "hollow"], // the skins to choose from on the main menu; the choice is kept in settings.json
 
   "maxHealth": 5,
 

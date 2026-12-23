@@ -146,6 +146,7 @@ namespace SoulRelease.Game
             if (args.Contains("--pad-test")) padTest = new PadTest(this);
             int wi = Array.IndexOf(args, "--wave");
             if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int sw)) startWave = Math.Max(1, sw);
+            FindHeroes(testRun);
             StartRun();
             if (args.Contains("--moves")) moveTest = new MoveTest(this);
 
@@ -200,10 +201,7 @@ namespace SoulRelease.Game
             arenaArt.World?.Restore();
             ForgetSeraph();
 
-            // --skin <name> tries another look without editing player.json
-            int si = Array.IndexOf(args, "--skin");
-            var skin = si >= 0 && si + 1 < args.Length ? args[si + 1] : null;
-            var playerData = GameData.LoadWithSkin<PlayerData>("data/player.json", skin);
+            var playerData = GameData.LoadWithSkin<PlayerData>("data/player.json", heroes[heroIndex].Skin);
             var spawn = map.FindMarker('P', new Vector2(map.PixelWidth / 2, map.PixelHeight - 32));
             player = new PlayerController(playerData, library.LoadSet(playerData.Sprites), spawn,
                 playerData.Soul?.Sprites != null ? library.LoadSet(playerData.Soul.Sprites) : null,
@@ -891,8 +889,39 @@ namespace SoulRelease.Game
         private void Centered(string text, float y, Color color, int size) =>
             renderer.Text(text, (PixelRenderer.Width - PixelRenderer.TextWidth(text, size)) / 2, y, color, size);
 
-        private static readonly string[] MenuItems = { "FIGHT", "MAP", "MUSIC", "SOUND EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
+        private static readonly string[] MenuItems = { "FIGHT", "MAP", "HERO", "MUSIC", "SOUND EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
         private int menuChoice;
+
+        // ---- the heroes to choose from, with their idle animation for the menu
+        private readonly List<(string Skin, string Name, SpriteAnim Idle)> heroes = new();
+        private int heroIndex;
+
+        /// <summary>
+        /// Lists the heroes of player.json and picks one: --skin, else the one chosen last time
+        /// (settings.json; test runs ignore it), else the skin of player.json.
+        /// </summary>
+        private void FindHeroes(bool testRun)
+        {
+            var usual = GameData.LoadWithSkin<PlayerData>("data/player.json");
+            int si = Array.IndexOf(args, "--skin");
+            string asked = si >= 0 && si + 1 < args.Length ? args[si + 1] : null, saved = testRun ? null : sound.User.Hero;
+            string worn = asked ?? (usual.Heroes.Contains(saved) ? saved : usual.Skin);
+            foreach (var skin in usual.Heroes.Append(worn).Distinct())
+            {
+                var data = GameData.LoadWithSkin<PlayerData>("data/player.json", skin);
+                data.Sprites.Animations = data.Sprites.Animations.Where(a => a.Key == "idle").ToDictionary(a => a.Key, a => a.Value);
+                data.Sprites.Scale *= 2f;
+                heroes.Add((skin, (data.Name ?? skin).ToUpperInvariant(), library.LoadSet(data.Sprites).Anims.GetValueOrDefault("idle")));
+            }
+            heroIndex = heroes.FindIndex(h => h.Skin == worn);
+        }
+
+        private void ChangeHero(int side)
+        {
+            heroIndex = (heroIndex + side + heroes.Count) % heroes.Count;
+            sound.User.Hero = heroes[heroIndex].Skin;
+            sound.SaveUser();
+        }
 
         private void UpdateMenu(float dt)
         {
@@ -903,13 +932,14 @@ namespace SoulRelease.Game
             if (input.MenuDownPressed) menuChoice = (menuChoice + 1) % items;
             if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
             int side = input.MenuRightPressed ? 1 : input.MenuLeftPressed ? -1 : 0;
-            if (side != 0 && menuChoice is >= 1 and <= 3)
+            if (side != 0 && menuChoice is >= 1 and <= 4)
             {
                 if (menuChoice == 1) mapIndex = (mapIndex + side + n) % n;
-                else sound.ChangeVolume(musicOne: menuChoice == 2, side);
+                else if (menuChoice == 2) ChangeHero(side);
+                else sound.ChangeVolume(musicOne: menuChoice == 3, side);
                 sound.Play("ui_move");
             }
-            if (side != 0 && menuChoice == 4) ToggleShake();
+            if (side != 0 && menuChoice == 5) ToggleShake();
             if (input.QuitPressed) { Exit(); return; }
             bool number = input.NumberPressed >= 1 && input.NumberPressed <= n; // 1, 2: straight into that map
             if (number) mapIndex = input.NumberPressed - 1;
@@ -919,7 +949,7 @@ namespace SoulRelease.Game
                 sound.Play("ui_pick");
                 StartRun();
             }
-            else if (input.ConfirmPressed && menuChoice == 5) { Exit(); return; }
+            else if (input.ConfirmPressed && menuChoice == 6) { Exit(); return; }
             // --menu-shot: flip through the maps for screenshots, then quit
             if (args.Contains("--menu-shot") && menuTime > 1.2f)
             {
@@ -937,8 +967,11 @@ namespace SoulRelease.Game
             renderer.FillRect(renderer.View.X, renderer.View.Y, PixelRenderer.Width, PixelRenderer.Height, new Color(0, 0, 0, 150));
             renderer.BeginHud(); // the title and the list sit above the map's light and bloom
 
-            Centered("SOUL RELEASE", 36, MenuGold, 6);
-            DrawMenuItems(new[] { MenuItems[0], menuChoice == 1 ? $"< {data.Name.ToUpperInvariant()} >" : data.Name.ToUpperInvariant(), Volume(MenuItems[2], sound.User.Music), Volume(MenuItems[3], sound.User.Effects), $"{MenuItems[4]}   {(ShakeOn ? "ON" : "OFF")}", MenuItems[5] }, menuChoice, 90, 21f);
+            Centered("SOUL RELEASE", 28, MenuGold, 6);
+            var hero = heroes[heroIndex];
+            string Pick(int item, string name) => menuChoice == item ? $"< {name} >" : name;
+            DrawMenuItems(new[] { MenuItems[0], Pick(1, data.Name.ToUpperInvariant()), Pick(2, hero.Name), Volume(MenuItems[3], sound.User.Music), Volume(MenuItems[4], sound.User.Effects), $"{MenuItems[5]}   {(ShakeOn ? "ON" : "OFF")}", MenuItems[6] }, menuChoice, 72, 21f);
+            if (hero.Idle != null) renderer.DrawSprite(hero.Idle, (int)(menuTime * hero.Idle.Fps) % hero.Idle.Frames.Length, new Vector2(84, 236), 1, Color.White); // the chosen hero, twice his size
             Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
 
             // the best run on the chosen map
@@ -948,7 +981,7 @@ namespace SoulRelease.Game
             Centered(bestRuns.For(data.Id)?.ToString() ?? "NONE YET", 263, MenuPale, 2);
 
             string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   LEFT/RIGHT CHANGE   -   {input.Pad.Label(input.Pad.Map.Confirm)} PICK"
-                : "W/S CHOOSE   -   A/D CHANGE MAP, VOLUME OR SHAKE   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
+                : "W/S CHOOSE   -   A/D CHANGE MAP, HERO, VOLUME OR SHAKE   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
             Centered(hint, PixelRenderer.Height - 30, MenuDim, 1);
             Centered("MUSIC: NORTH FANTASY MUSIC, TORONE, CONGUSBONGUS (CC BY 4.0, CC0)", PixelRenderer.Height - 16, new Color(105, 95, 88), 1);
         }

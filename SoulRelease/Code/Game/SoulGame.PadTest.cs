@@ -70,6 +70,14 @@ namespace SoulRelease.Game
                 Check("menu: d-pad left changes it back", game.mapIndex == 0);
                 Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
                 Check("menu: confirm on MAP does nothing", game.mapIndex == 0 && game.inMenu);
+                Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap;
+                Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
+                Check("menu: d-pad right on HERO picks the next hero", game.menuChoice == 2 && game.heroIndex == 1 && game.sound.User.Hero == game.heroes[1].Skin);
+                Shot("pad_hero.png");
+                Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
+                Check("menu: d-pad left picks the first one again", game.heroIndex == 0);
+                Shot("pad_hero_0.png");
+                Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap;
                 Stick(0, 1); yield return 0.4f;
                 Check("menu: stick up moves once, not every frame", game.menuChoice == 0);
                 Stick(0, 0); yield return Tap;
@@ -77,7 +85,7 @@ namespace SoulRelease.Game
                 for (int i = 0; i < 2; i++) { Set(GamePadButton.PadUp, true); yield return Tap; Set(GamePadButton.PadUp, false); yield return Tap; }
                 bool shakeWas = game.ShakeOn;
                 Set(GamePadButton.A, true); yield return Tap; Set(GamePadButton.A, false); yield return Tap;
-                Check("menu: confirm on SCREEN SHAKE changes nothing", game.menuChoice == 4 && game.ShakeOn == shakeWas && game.inMenu);
+                Check("menu: confirm on SCREEN SHAKE changes nothing", game.menuChoice == 5 && game.ShakeOn == shakeWas && game.inMenu);
                 Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
                 Check("menu: left / right switches the screen shake", game.ShakeOn != shakeWas);
                 Shot("pad_menu.png");
