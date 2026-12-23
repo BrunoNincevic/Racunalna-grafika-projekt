@@ -29,8 +29,9 @@ namespace SoulRelease.Game
             {
                 var at = new Vector2((spot.Left + spot.Right) / 2f, spot.FeetY);
                 log.AppendLine($"hero waits on floor {spot.Floor} [{spot.X0}-{spot.X1}]");
-                for (int wave = 1; wave <= 10; wave++)
+                for (int wave = args.Contains("--late") ? 11 : 1; wave <= (args.Contains("--late") ? 20 : 10); wave++)
                 {
+                    startWave = wave; // places the bosses change are as they are by then
                     StartRun();
                     while (waves.Wave < wave) waves.SkipWave();
                     int died = 0; void Died(object e) => died++;

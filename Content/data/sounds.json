@@ -71,6 +71,8 @@
     "seraph_slam":     { "files": ["audio/sfx/seraph_slam.wav"], "volume": 0.85, "pitch": [0.94, 1.05] },
     "seraph_crack":    { "files": ["audio/sfx/seraph_crack.wav"], "volume": 0.9 },
     "seraph_collapse": { "files": ["audio/sfx/seraph_collapse.wav"], "volume": 0.8, "pitch": [0.92, 1.06] },
+    "gormaul_knock":   { "files": ["audio/sfx/seraph_slam.wav"], "volume": 0.9, "pitch": [0.68, 0.76] },
+    "gormaul_roar":    { "files": ["audio/sfx/growl_16.ogg", "audio/sfx/growl_17.ogg"], "volume": 0.95, "pitch": [0.54, 0.6] },
     "seraph_chain":    { "files": ["audio/sfx/seraph_chain.wav"], "volume": 0.8 },
     "seraph_scrape":   { "files": ["audio/sfx/seraph_scrape.wav"], "volume": 0.8, "pitch": [0.8, 1.05] },
     "seraph_burst":    { "files": ["audio/sfx/seraph_burst.wav"], "volume": 0.7, "pitch": [0.9, 1.1] },
@@ -105,6 +107,7 @@
     "censer_nun":    { "spot": "whisper", "hurt": "whisper", "death": "whisper", "vanish": "dust", "pitch": 1.2 },
     "bone_priest":   { "spot": "whisper", "attack": "whisper", "hurt": "bones", "death": "bones", "vanish": "dust_bones", "pitch": 0.62 },
     "husk_elder":    { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "vanish": "dust_elder", "pitch": 0.6 },
+    "husk_elder_chained": { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "vanish": "dust_elder", "pitch": 0.6 },
     "hollow_seraph": { "hurt": "seraph_hurt", "vanish": "dust_elder" }
   },
 

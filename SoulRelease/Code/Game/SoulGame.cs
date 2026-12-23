@@ -242,6 +242,13 @@ namespace SoulRelease.Game
             waves.CanReach = CanWalkTo;
             waves.IsBoss = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Boss ?? false;
             for (int w = 1; w < startWave; w++) waves.SkipWave();
+            if (arenaArt.World != null && SeraphRoom.OnMap.TryGetValue(runMap, out var keeps) && keeps.Keeps)
+            {
+                // the great hall as the bosses of the waves before left it
+                hall = new HallRuins(keeps, map, arenaArt.World, library);
+                hall.Settle(gormaul: startWave > 5, seraph: startWave > 10);
+                if (startWave > 10) player.DoubleJump = true;
+            }
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
             // --boon reaping_step,second_wind: start every run with these boons (testing)
@@ -394,7 +401,14 @@ namespace SoulRelease.Game
             if (data.Seraph != null)
             {
                 if (arenaArt.World == null || !SeraphRoom.OnMap.TryGetValue(runMap, out var room)) return; // no statue of her here
-                seraph = new SeraphFight(enemy, room, map, arenaArt.World, player, library);
+                seraph = new SeraphFight(enemy, room, map, arenaArt.World, player, library, hall, enemies);
+            }
+            else if (data.Boss && hall != null)
+            {
+                data.CanJump = true; data.JumpVelocity = 420f; // the hall's floor is sunken: he has to get out of it again
+                data.AttackAbove = 105f;                          // and to the low ledges from below
+                if (data.Attack.Hitbox is { } box && box.H < 112f) { box.Y -= 112f - box.H; box.H = 112f; }
+                if (!hall.Ruined(0)) gormaul = new GormaulFight(enemy, hall, player, enemies); // the first time he comes through the door
             }
             enemy.Effects = effects;
             enemies.Add(enemy);
@@ -418,6 +432,8 @@ namespace SoulRelease.Game
         private AcidPools acid; // null on a map without any
 
         private SeraphFight seraph; // the boss of the abbey and the castle, while she is part of this run
+        private GormaulFight gormaul; // how the first boss comes into the castle's great hall
+        private HallRuins hall; // what they do to it for good; null on other maps
 
         protected override void Update(GameTime gameTime)
         {
@@ -473,6 +489,12 @@ namespace SoulRelease.Game
                 soundDirector.BossMusic = seraph.Music;
                 lighting.Blackout = seraph.Dark * seraph.Dark * (3f - 2f * seraph.Dark);
             }
+            if (gormaul != null)
+            {
+                gormaul.Update(dt);
+                if (seraph == null) { camera.Room = gormaul.CameraRoom; soundDirector.BossMusic = gormaul.Music; }
+            }
+            hall?.Update(dt);
             acid?.Update(dt);
             glowFx.Update(player, dt);
             worldFx.Update(player, enemies, map, dt);
@@ -508,7 +530,9 @@ namespace SoulRelease.Game
             if (MapShotView() is { } spot) renderer.View = spot;
             renderer.FogFloor = inMenu ? 336f : map.FogFloor;
             lighting.Update(renderer, inMenu ? null : player, GameClock.RawDelta, inMenu ? ArtFor(maps.Maps[mapIndex]) : arenaArt);
-            if (!inMenu) { seraph?.ApplyWave(renderer); acid?.CollectLights(renderer); }
+            renderer.Zoom = inMenu || paused || mapShot >= 0 ? 1f : gormaul?.Zoom ?? 1f;
+            renderer.ZoomAt = player == null ? Vector2.Zero : player.Body.Box.Center - new Vector2(0f, 8f);
+            if (!inMenu) { seraph?.ApplyWave(renderer); gormaul?.ApplyWave(renderer); acid?.CollectLights(renderer); }
             if (inMenu)
             {
                 renderer.ShowStep = PixelRenderer.Step.Finished;
@@ -520,6 +544,7 @@ namespace SoulRelease.Game
             }
             arenaArt.Draw(renderer, map);
             worldFx.DrawFloor(renderer);
+            hall?.DrawBack(renderer);
             seraph?.DrawBack(renderer);
             foreach (var e in enemies) e.Draw(renderer);
             if (player.Rig != null)
@@ -536,6 +561,7 @@ namespace SoulRelease.Game
             player.Soul?.Draw(renderer);
             acid?.Draw(renderer); // over the fighters: whoever falls in sinks into it
             worldFx.DrawWorld(renderer);
+            hall?.DrawFront(renderer);
             seraph?.DrawFront(renderer);
             arenaArt.DrawFront(renderer);
             renderer.BeginGlow(); // eyes and sparks: they shine by themselves in the dark
@@ -724,7 +750,7 @@ namespace SoulRelease.Game
         /// <summary>Whatever she did to the light, the music and the room ends with the run.</summary>
         private void ForgetSeraph()
         {
-            seraph = null;
+            seraph = null; gormaul = null; hall = null;
             lighting.Blackout = 0f;
             if (soundDirector != null) soundDirector.BossMusic = null;
             arenaArt?.World?.Restore();
@@ -1272,6 +1298,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--wave-test")) { game.WaveTest(); game.Exit(); return; }
                 if (game.args.Contains("--shield-test")) { game.ShieldTest(); game.Exit(); return; }
                 if (game.args.Contains("--seraph-test")) { game.SeraphTest(); game.Exit(); return; }
+                if (game.args.Contains("--hall-test")) { game.HallTest(); game.Exit(); return; }
                 crawlTest = game.args.Contains("--crawl-test");
                 if (crawlTest)
                 {
@@ -1730,6 +1757,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--tour")) { Tour(input); return; }
                 if (game.args.Contains("--duel")) { Duel(input); return; }
                 if (game.args.Contains("--seraph")) { game.SeraphPlay(input); return; }
+                if (game.args.Contains("--hall")) { game.HallPlay(input); return; }
                 var p = game.player;
                 float move = 0f; bool jp = false, jh = false, light = false, heavy = false, dash = false;
                 bool god = game.args.Contains("--god");

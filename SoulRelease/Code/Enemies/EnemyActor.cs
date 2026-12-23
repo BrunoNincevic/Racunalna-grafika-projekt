@@ -139,7 +139,7 @@ namespace SoulRelease.Enemies
         }
 
         public Aabb Hurtbox => Data.Seraph != null ? SeraphBox : Data.Hurtbox != null ? Aabb.FromFeet(Body.Feet, Data.Hurtbox, Facing) : Body.Box;
-        public bool CanBeHit => Current != State.Dead && Current != State.Spawning && !hidden;
+        public bool CanBeHit => Current != State.Dead && Current != State.Spawning && !hidden && !Staged;
         public bool Alive => Current != State.Dead;
         /// <summary>The corpse is fading away (it turns to ash, see WorldEffects).</summary>
         public bool Crumbling => Current == State.Dead && Animator.Finished && timer > Data.CorpseTime - FadeTime;
@@ -180,7 +180,7 @@ namespace SoulRelease.Enemies
 
         public void Update(EnemyContext ctx, float dt)
         {
-            if (dt <= 0f) return;
+            if (dt <= 0f || Staged) return;
             flashTimer -= dt;
             attackCooldown -= dt;
             jumpCooldown -= dt;
@@ -311,6 +311,14 @@ namespace SoulRelease.Enemies
                 return 0f;
             }
 
+            // On a ledge over its head: the blow goes up there, through the ledge if need be
+            if (Data.AttackAbove > 0f && dy <= -24f && dy > -Data.AttackAbove && MathF.Abs(dx) <= Data.AttackRange * 0.8f && attackCooldown <= 0f && Data.Attack != null)
+            {
+                Facing = dx < 0 ? -1 : 1;
+                StartAttack();
+                return 0f;
+            }
+
             // Find the way: which platform are we on, which is the target on, what's the next move?
             var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
             var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
@@ -322,6 +330,13 @@ namespace SoulRelease.Enemies
             {
                 navMove = nav.NextMove(mine, theirs, Body.Feet.X, target.Feet.X, Data.MoveSpeed, (l, first) => RouteExtra(ctx, l, first));
                 repathTimer = 0.3f;
+                // Can't get up there, but its blow can: go and stand underneath
+                for (float down = TileMap.TileSize * 2; navMove == null && theirs != mine && down < Data.AttackAbove; down += TileMap.TileSize)
+                    if (nav.SegmentAt(new Vector2(target.Feet.X, (MathF.Round(target.Feet.Y / TileMap.TileSize) * TileMap.TileSize) + down), true, 9f) is { } under)
+                    {
+                        if (under != mine) navMove = nav.NextMove(mine, under, Body.Feet.X, target.Feet.X, Data.MoveSpeed, (l, first) => RouteExtra(ctx, l, first));
+                        break;
+                    }
             }
 
             float moveX;
@@ -946,6 +961,7 @@ namespace SoulRelease.Enemies
 
         public void Draw(PixelRenderer r)
         {
+            if (Offstage) return;
             if (Data.Seraph != null && Current != State.Dead) { DrawSeraph(r); return; }
             DrawRise(r, "back");
             DrawHealing(r, "back");
@@ -970,6 +986,7 @@ namespace SoulRelease.Enemies
                 float angle = MathF.Atan2(normal.X, -normal.Y);
                 r.DrawRotated(Animator.Current, Animator.Frame, cling, angle, tint, flip: Facing != Animator.Current.Facing, white: FlashAmount);
             }
+            else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, Body.Feet, Facing, tint, edge);
             else r.DrawSprite(Animator, Body.Feet, Facing, tint, FlashAmount);
             DrawHealing(r, "front");
             DrawRise(r, "front");

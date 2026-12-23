@@ -70,7 +70,7 @@
                                  { "enemy": "spitting_skull", "count": 2, "delay": 5, "interval": 3 },
                                  { "enemy": "bone_caster", "count": 2, "delay": 2, "interval": 3 } ] },
     { "boss": true, "maxAlive": 6, "spawns": [ { "enemy": "shieldbearer", "count": 1, "at": "ground", "delay": 12 },
-                                 { "enemy": "husk_elder", "count": 1 },
+                                 { "enemy": "husk_elder_chained", "count": 1 },
                                  { "enemy": "husk_brute", "count": 1, "delay": 8 },
                                  { "enemy": "ghoul", "count": 4, "delay": 4, "interval": 3 } ] },
 
@@ -100,7 +100,8 @@
                                  { "enemy": "bone_caster", "count": 2, "delay": 2, "interval": 2.5 },
                                  { "enemy": "husk_brute", "count": 1, "delay": 5 },
                                  { "enemy": "ghoul", "count": 5, "delay": 3, "interval": 1.2 } ] },
-    { "boss": true, "maxAlive": 7, "spawns": [ { "enemy": "husk_elder", "count": 2, "interval": 10 },
+    { "boss": true, "maxAlive": 7, "spawns": [ { "enemy": "husk_elder_chained", "count": 1 },
+                                 { "enemy": "husk_elder", "count": 1, "delay": 10 },
                                  { "enemy": "bone_caster", "count": 2, "delay": 4, "interval": 6 },
                                  { "enemy": "wraith", "count": 2, "delay": 6, "interval": 6 } ] }
   ]

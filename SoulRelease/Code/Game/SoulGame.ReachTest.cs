@@ -45,10 +45,11 @@ namespace SoulRelease.Game
                 if (!player.Body.Grounded || nav.SegmentAt(player.Body.Feet, false) != s) continue;
                 int dir = rng.Next(2) * 2 - 1, run = rng.Next(20), turn = rng.Next(60), stop = rng.Next(20, 90), dashAt = dashes ? rng.Next(5, 45) : -999, hp = player.Health;
                 int mid = rng.Next(3) - 1;
+                int again = player.DoubleJump && n % 4 != 1 ? run + rng.Next(8, 36) : -1; // the second jump, once he has it (key up for a moment before)
                 for (int i = 0; i < 150; i++)
                 {
                     float move = i < run ? dir : i < run + turn ? (n % 3 == 0 ? dir : mid) : i < run + turn + stop ? (n % 3 == 0 ? mid : dir) : 0f;
-                    Step(move, i == run, i >= run, i == run + dashAt);
+                    Step(move, i == run || i == again, i >= run && i != again - 1, i == run + dashAt);
                     if (player.Health < hp) break;
                     if (i > run + 3 && player.Body.Grounded)
                     {

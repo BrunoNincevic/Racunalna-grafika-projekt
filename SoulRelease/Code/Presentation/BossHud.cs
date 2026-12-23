@@ -23,7 +23,7 @@ namespace SoulRelease.Presentation
         {
             titleTime += dt;
             foreach (var e in enemies)
-                if (e.Data.Boss && e.Data.Seraph == null && e.Alive && bars.All(b => b.Boss != e))
+                if (e.Data.Boss && e.Data.Seraph == null && e.Alive && (!e.Staged || e.Announced) && bars.All(b => b.Boss != e))
                 {
                     if (bars.Count == 0) { titled = e; titleTime = 0f; } // a second one of his kind needs no introduction
                     bars.Add(new Bar { Boss = e });

@@ -392,19 +392,30 @@ namespace SoulRelease.Presentation
             batch.End();
         }
 
+        /// <summary>1 = the whole view, 2 = twice as close on ZoomAt (world pixels). The HUD stays as it is.</summary>
+        public float Zoom { get; set; } = 1f;
+        public Vector2 ZoomAt { get; set; }
+
+        /// <summary>Draws a picture of the whole view, or the part of it the zoom shows.</summary>
+        private void DrawView(Texture tex, RectangleF dest, Color color)
+        {
+            if (Zoom <= 1.001f) { batch.Draw(tex, dest, color); return; }
+            float w = 1f / Zoom, x = Math.Clamp((ZoomAt.X - view.X) / Width - w / 2f, 0f, 1f - w), y = Math.Clamp((ZoomAt.Y - view.Y) / Height - w / 2f, 0f, 1f - w);
+            batch.Draw(tex, dest, new RectangleF(x * tex.Width, y * tex.Height, w * tex.Width, w * tex.Height), color, 0f, Vector2.Zero);
+        }
+
         /// <summary>The lit world, its bloom, then the HUD, into the current render target (batch.VirtualResolution set by the caller).</summary>
         private void Compose(RectangleF dest)
         {
-            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, device.SamplerStates.PointClamp);
-            if (ShowStep is Step.Bright or Step.Bloom) batch.Draw(bloomA, dest, Color.White);
-            else batch.Draw(lit, dest, Color.White);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, Zoom > 1.001f ? device.SamplerStates.LinearClamp : device.SamplerStates.PointClamp);
+            DrawView(ShowStep is Step.Bright or Step.Bloom ? bloomA : lit, dest, Color.White);
             batch.End();
 
             if (BloomOn && ShowStep == Step.Finished)
             {
                 float k = Math.Clamp(BloomStrength, 0f, 1f); // vertex colour tops out at 1
                 batch.Begin(context, SpriteSortMode.Deferred, AddBlend, device.SamplerStates.LinearClamp);
-                batch.Draw(bloomA, dest, new Color(new Vector4(k, k, k, 1f)));
+                DrawView(bloomA, dest, new Color(new Vector4(k, k, k, 1f)));
                 batch.End();
             }
 
@@ -450,6 +461,23 @@ namespace SoulRelease.Presentation
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
             if (white > 0f && anim.Whites?[frame] is { } w)
                 batch.Draw(w, dest, src, WhiteTint(white, tint.A), 0f, Vector2.Zero, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        }
+
+        /// <summary>A sprite standing in a doorway: whatever is left of edge.X and above edge.Y is behind the wall and not drawn.</summary>
+        public void DrawSpriteBehind(SpriteAnim anim, int frame, Vector2 feet, int facing, Color tint, Vector2 edge)
+        {
+            var src = anim.SourceOf(frame);
+            bool flip = facing != anim.Facing;
+            float x = Place(feet.X - (flip ? src.Width - anim.Pivot.X : anim.Pivot.X)), y = Place(feet.Y - anim.PivotYOf(frame));
+            float cutX = Math.Clamp(MathF.Round(edge.X - x), 0f, src.Width), cutY = Math.Clamp(MathF.Round(edge.Y - y), 0f, src.Height);
+            void Part(float px, float py, float w, float h)
+            {
+                if (w <= 0f || h <= 0f) return;
+                batch.Draw(anim.Frames[frame], new RectangleF(x + px + Off.X, y + py + Off.Y, w, h), new RectangleF(src.X + (flip ? src.Width - px - w : px), src.Y + py, w, h),
+                    Multiply(tint, anim.Tint), 0f, Vector2.Zero, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+            }
+            Part(cutX, 0f, src.Width - cutX, cutY);
+            Part(0f, cutY, src.Width, src.Height - cutY);
         }
 
         /// <summary>The shape of a frame filled with one colour (premultiplied; alpha 0 = added as light). For after-images.</summary>

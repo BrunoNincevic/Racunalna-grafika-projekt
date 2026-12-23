@@ -219,27 +219,59 @@
       }
     },
     {
-      // Mini boss every 5 waves: the Husk Brute's art, bigger and tougher.
+      // The boss of wave 5. In the Broken Castle he comes through the door (GormaulFight in HallRuins.cs).
+      // "body" is what has to fit between ledges, "hurtbox" is what you can hit.
       "id": "husk_elder", "name": "GORMAUL, THE HUSK ELDER", "boss": true,
       "bossLine": "THE FIRST TO LOSE HIS SOUL, THE LAST TO FALL",
       "sprites": {
-        "folder": "husk_brute", "facing": -1, "pivot": [35, 64], "scale": 1.5, "tint": [255, 200, 170],
+        "folder": "gormaul", "facing": -1, "pivot": [108, 168],
         "animations": {
           "idle":   { "folder": "idle",   "fps": 7,  "loop": true },
+          "walk":   { "folder": "walk",   "fps": 11, "loop": true },
           "attack": { "folder": "attack", "fps": 11, "loop": false },
-          "hurt":   { "folder": "hurt",   "fps": 14, "loop": false },
-          "death":  { "folder": "death",  "fps": 8,  "loop": false }
+          "burst":  { "folder": "break_in", "fps": 11, "loop": false },
+          "roar":   { "folder": "roar",   "fps": 11, "loop": false },
+          "death":  { "folder": "death",  "fps": 9,  "loop": false }
         }
       },
-      "body": { "w": 40, "h": 70 },
+      "body": { "w": 52, "h": 76 },
+      "hurtbox": { "x": -32, "y": -108, "w": 64, "h": 108 },
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
-    "contactDamage": 1, "contactKnockback": 260, // bumping it: 1 heart; its slam: 3
+      "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
-      "attackRange": 56, "attackCooldown": 1.2,
+      "attackRange": 60, "attackCooldown": 1.2,
       "attack": {
         "id": "elder_slam", "anim": "attack",
         "activeFrames": [7, 8],
-        "hitbox": { "x": 0, "y": -70, "w": 64, "h": 70 },
+        "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
+        "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
+      }
+    },
+    {
+      // He comes back on waves 15 and 20, in iron and broken shackles. Same moves.
+      "id": "husk_elder_chained", "name": "GORMAUL, THE UNCHAINED", "boss": true,
+      "bossLine": "DEATH DID NOT HOLD HIM EITHER",
+      "sprites": {
+        "folder": "gormaul_chained", "facing": -1, "pivot": [108, 168],
+        "animations": {
+          "idle":   { "folder": "idle",   "fps": 7,  "loop": true },
+          "walk":   { "folder": "walk",   "fps": 11, "loop": true },
+          "attack": { "folder": "attack", "fps": 11, "loop": false },
+          "burst":  { "folder": "break_in", "fps": 11, "loop": false },
+          "roar":   { "folder": "roar",   "fps": 11, "loop": false },
+          "death":  { "folder": "death",  "fps": 9,  "loop": false }
+        }
+      },
+      "body": { "w": 52, "h": 76 },
+      "hurtbox": { "x": -32, "y": -108, "w": 64, "h": 108 },
+      "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
+      "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
+      "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
+      "attackRange": 60, "attackCooldown": 1.2,
+      "attack": {
+        "id": "elder_slam", "anim": "attack",
+        "activeFrames": [7, 8],
+        "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
         "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
       }
     },

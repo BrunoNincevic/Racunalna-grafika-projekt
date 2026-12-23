@@ -29,7 +29,7 @@ namespace SoulRelease.Game
             // one tile of each thing she closes or breaks
             TileKind Tile(int[] at) => map.Get(at[0], at[1]);
             int[] pit = { room.Pit[0] + 3, room.Pit[1] }, doorL = { room.Walls[0][0], room.Room[2] - 3 }, doorR = { room.Walls[1][1], room.Room[2] - 3 };
-            int[] chandelier = { room.ChandelierLedges[0][0] + 2, room.ChandelierLedges[0][2] };
+            int[] chandelier = room.ChandelierLedges.Length > 0 ? new[] { room.ChandelierLedges[0][0] + 2, room.ChandelierLedges[0][2] } : null; // null: nobody can stand on it
             var ledges = room.ScaffoldLedges.Select(l => new[] { l[0] + 2, l[2] }).Concat(room.StoneLedges.Select(b => new[] { b[0] + 2, b[1] })).ToArray();
             var holes = room.Holes.Select(b => new[] { b[0], b[1] }).ToArray();
 
@@ -49,6 +49,7 @@ namespace SoulRelease.Game
             }
             void Meet(float heroX)
             {
+                startWave = room.Keeps ? 10 : 1; // the hall as she finds it: the left door is gone already
                 StartRun();
                 enemies.Clear();
                 player.Body.Feet = new Vector2(left + heroX, room.Room[2] * 16);
@@ -127,18 +128,18 @@ namespace SoulRelease.Game
             Meet(-152f);
             for (int i = 0; i < 120; i++) Step();
             Say(seraph.Sleeping && !her.CanBeHit, "she sleeps while he is outside");
-            Say(ledges.All(l => Tile(l) != TileKind.Empty) && Tile(pit) == TileKind.Empty && Tile(doorL) == TileKind.Empty && Tile(doorR) == TileKind.Empty, "ledges, pit and doors as built");
+            Say(ledges.All(l => Tile(l) != TileKind.Empty) && Tile(pit) == TileKind.Empty && Tile(doorL) == TileKind.Empty == !room.Keeps && Tile(doorR) == TileKind.Empty, "ledges, pit and doors as built");
             // next to her if she kneels on a sunken floor: it has to bring him up too
             bool sunken = room.StatueRow > room.Room[2];
             player.Body.Feet = sunken ? new Vector2(room.StatueX - 80f, room.StatueRow * 16f) : new Vector2(left + 148f, seraph.Floor);
             Step(); Step();
             Say(seraph.Current == SeraphFight.Stage.Waking && !her.CanBeHit, "she wakes when he comes in");
             for (int i = 0; i < 70; i++) Step();
-            Say(Tile(pit) == TileKind.Solid && Tile(doorL) == TileKind.Solid && Tile(doorR) == TileKind.Solid && map.Get(doorL[0], 5) == TileKind.Solid && holes.All(o => Tile(o) == TileKind.Solid), "pit filled, doors shut, no other way out");
+            Say(Tile(pit) == TileKind.Solid && Tile(doorL) == TileKind.Solid && Tile(doorR) == TileKind.Solid && (room.Keeps || map.Get(doorL[0], 5) == TileKind.Solid) && holes.All(o => Tile(o) == TileKind.Solid), "pit filled, doors shut, no other way out");
             Say(player.Body.Grounded && player.Body.Feet.Y == seraph.Floor && her.Body.Feet.Y == seraph.Floor, "he and she stand on the level floor");
             Awake();
             Say(her.CanBeHit && ledges.All(l => Tile(l) == TileKind.Empty), "awake: the ledges are gone");
-            Say(Tile(chandelier) != TileKind.Empty, "the chandelier still hangs");
+            if (chandelier != null) Say(Tile(chandelier) != TileKind.Empty, "the chandelier still hangs");
             her.Forced = null;
             var seen = new System.Collections.Generic.Dictionary<string, int>();
             var was = EnemyActor.SeraphMove.None; float began2 = t, fellAt = 0f, darkest = 0f; bool twice = false; string before2 = "";
@@ -146,7 +147,7 @@ namespace SoulRelease.Game
             {
                 player.Heal(99);
                 if (her.Act != was) { was = her.Act; if (was != EnemyActor.SeraphMove.None) { twice |= was.ToString() == before2; before2 = was.ToString(); seen[before2] = seen.GetValueOrDefault(before2) + 1; } }
-                if (fellAt == 0f && Tile(chandelier) == TileKind.Empty) fellAt = her.Health / (float)her.MaxHealth;
+                if (fellAt == 0f && (chandelier != null ? Tile(chandelier) == TileKind.Empty : her.Act == EnemyActor.SeraphMove.Scream)) fellAt = her.Health / (float)her.MaxHealth;
                 darkest = MathF.Max(darkest, seraph.Dark);
                 float to = MathF.Sign(gapTo());
                 Step(her.Alive && (MathF.Abs(gapTo()) > 50f || player.Facing != to) ? to : 0f, light: press && her.Alive && MathF.Abs(gapTo()) < 62f);
@@ -155,11 +156,13 @@ namespace SoulRelease.Game
             Say(fellAt is > 0.3f and <= 0.5f, $"the chandelier fell at {fellAt:0%} of her health");
             Say(darkest > 0.99f, "the lights went out");
             Say(!twice, "never the same move twice in a row");
-            Say(Tile(doorL) == TileKind.Empty && Tile(doorR) == TileKind.Empty && map.Get(doorL[0], 5) == TileKind.Empty && holes.All(o => Tile(o) == TileKind.Empty) && Tile(pit) == TileKind.Solid, "doors open again, floor stays closed");
+            Say(Tile(doorL) == TileKind.Empty == !room.Keeps && Tile(doorR) == TileKind.Empty == !room.Keeps && map.Get(doorL[0], 5) == TileKind.Empty && holes.All(o => Tile(o) == TileKind.Empty) && Tile(pit) == TileKind.Solid, room.Keeps ? "both doors stay blocked, the roof is open, the floor stays closed" : "doors open again, floor stays closed");
+            Say(player.DoubleJump == room.Keeps, room.Keeps ? "he has the double jump" : "no double jump from her here");
             var buried = map.Markers.Where(m => m.Id is 'S' or 'E' && map.Get((int)(m.Feet.X / 16f), (int)((m.Feet.Y - 8f) / 16f)) == TileKind.Solid).Select(m => $"{m.Id} at {m.Feet.X / 16f:0},{m.Feet.Y / 16f:0}").ToList();
             Say(buried.Count == 0, $"nobody of the next waves would rise inside the new floor {string.Join("; ", buried)}");
+            startWave = 1;
             StartRun();
-            Say(ledges.All(l => Tile(l) != TileKind.Empty) && Tile(chandelier) != TileKind.Empty && Tile(pit) == TileKind.Empty && seraph == null && soundDirector.BossMusic == null && lighting.Blackout == 0f, "a new run: everything stands again");
+            Say(ledges.All(l => Tile(l) != TileKind.Empty) && (chandelier == null || Tile(chandelier) != TileKind.Empty) && !player.DoubleJump && Tile(doorL) == TileKind.Empty && Tile(pit) == TileKind.Empty && seraph == null && soundDirector.BossMusic == null && lighting.Blackout == 0f, "a new run: everything stands again");
             log.AppendLine(wrong == 0 ? "ALL OK" : $"{wrong} WRONG");
             System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "seraph_test.txt"), log.ToString());
         }

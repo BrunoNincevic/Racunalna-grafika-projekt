@@ -28,6 +28,7 @@ namespace SoulRelease.Game
             }
             float move = 0f; bool jump = false, light = false, dash = false;
             void Go() => input.Override(move, jump, true, false, light, false, dash, false);
+            if (hall != null && p.Alive && seraph is { Boss.Alive: false }) { FlyOut(input); return; }
             if (seraph == null || !p.Alive || !seraph.Boss.Alive) { Go(); return; }
             var her = seraph.Boss;
             float x = p.Body.Feet.X, dx = her.Body.Feet.X - x, gap = MathF.Abs(dx), to = MathF.Sign(dx);

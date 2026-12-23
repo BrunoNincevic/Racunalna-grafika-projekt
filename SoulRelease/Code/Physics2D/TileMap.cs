@@ -132,6 +132,12 @@ namespace SoulRelease.Physics2D
                 if (row >= 0 && row < Height && tiles[x, row] == TileKind.Empty) { tiles[x, row] = solid ? TileKind.Solid : TileKind.OneWay; ledges.Add((x, row)); }
         }
 
+        private readonly HashSet<(int, int)> noGrip = new();
+
+        /// <summary>This stone is loose: the hero can't slide down it or kick off from it.</summary>
+        public void SetNoGrip(int x, int y) => noGrip.Add((x, y));
+        public bool NoGrip(int x, int y) => noGrip.Contains((x, y));
+
         /// <summary>Goes up whenever a tile changes during a run (a boss breaks the place up), so paths are worked out again.</summary>
         public int Version { get; private set; }
 

@@ -39,20 +39,25 @@ namespace SoulRelease.Enemies
         public (string Image, float Column)[] ChandelierChains { get; set; } = Array.Empty<(string, float)>();
         public int[][] ChandelierLedges { get; set; } = { new[] { 58, 66, 24 } };
 
+        /// <summary>The bosses change this room for good (HallRuins): the doors stay blocked, its walls can't be clung to any
+        /// more, and whoever beats her gets her wings, the double jump, to leave by the roof.</summary>
+        public bool Keeps { get; set; }
+
         /// <summary>Her rooms by map id.</summary>
         public static readonly Dictionary<string, SeraphRoom> OnMap = new()
         {
             ["abbey"] = new SeraphRoom(),
-            // the great hall: she kneels on the sunken floor under the chandelier, and the floor comes up with her
+            // the great hall: she kneels on the sunken floor by the chandelier, and the floor comes up with her
             ["castle"] = new SeraphRoom
             {
+                Keeps = true,
                 Room = new[] { 83, 116, 36 }, StatueX = 1600f, StatueRow = 40, Ceiling = 222f,
                 Pit = new[] { 88, 36, 111, 39 },
                 Walls = new[] { new[] { 80, 82 }, new[] { 117, 119 } }, Holes = new[] { new[] { 97, 20, 102, 21 } },
                 ScaffoldLedges = Array.Empty<int[]>(),
-                StoneLedges = new[] { new[] { 90, 32, 94, 32 }, new[] { 105, 32, 109, 32 } },
-                Smashed = new[] { ("chain", 90.2f, 9), ("chain", 94f, 9), ("chain", 105.2f, 9), ("chain", 109f, 9) },
-                Chandelier = 95.6f, ChandelierChains = new[] { ("chains", 97f) }, ChandelierLedges = new[] { new[] { 96, 103, 28 } },
+                StoneLedges = new[] { new[] { 92, 34, 94, 34 }, new[] { 105, 34, 107, 34 } },
+                Smashed = new[] { ("chain", 92.3f, 9), ("chain", 107.2f, 9) },
+                Chandelier = 92.6f, ChandelierLedges = Array.Empty<int[]>(),
             },
         };
     }
@@ -108,8 +113,7 @@ namespace SoulRelease.Enemies
         public enum Stage { Sleeping, Waking, Fighting, Dying, Over }
 
         private const int T = TileMap.TileSize;
-        private static readonly Color Cyan = new(70, 230, 220), Stone = new(126, 124, 134), StoneDark = new(52, 50, 60);
-        private static readonly Color DustPale = new(150, 144, 146), DustDim = new(70, 66, 74);
+        private static readonly Color Cyan = new(70, 230, 220), DustPale = Wreckage.DustPale, DustDim = Wreckage.DustDim;
 
         public Stage Current { get; private set; } = Stage.Sleeping;
         public readonly SeraphData Data;
@@ -124,7 +128,8 @@ namespace SoulRelease.Enemies
         private readonly WorldArt art;
         private readonly PlayerController hero;
         private readonly SpriteAnim handArt, featherArt, rubbleArt;
-        private readonly Particles dust = new() { Max = 900 }, glow = new() { Max = 400 };
+        private readonly Wreckage wreck = new();
+        private readonly Particles dust, glow = new() { Max = 400 };
         private readonly List<(int X, int Y, TileKind Kind)> opened = new(); // the walls as they were
         private float time;      // since this stage began
         private float titleTime = 99f, barFill, barLag = 1f;
@@ -133,21 +138,24 @@ namespace SoulRelease.Enemies
         private sealed class Wave { public float X, Dir, Age; }
         private sealed class Feather { public float X, Delay, Y, Stuck = -1f; public int Frame; }
         private sealed class Hand { public float X, Age, Lock, Rise; public bool Follows, Burst; public float Offset; public int Frame; public float Height; }
-        private sealed class Chunk { public Texture Tex; public RectangleF Part; public Vector2 Pos, Vel; public float Angle, Spin, Life, Age; public bool Flip; }
         private sealed class Fall { public WorldArt.Piece Piece; public float Y, Speed, Wait; }
         private readonly List<Wave> waves = new();
         private readonly List<Feather> feathers = new();
         private readonly List<Hand> hands = new();
-        private readonly List<Chunk> chunks = new();
         private Fall falling;
 
-        public SeraphFight(EnemyActor boss, SeraphRoom room, TileMap map, WorldArt art, PlayerController hero, SpriteLibrary library)
+        private readonly HallRuins hall; // null: the room is as it was once she is dead
+        private readonly IEnumerable<EnemyActor> enemies;
+
+        public SeraphFight(EnemyActor boss, SeraphRoom room, TileMap map, WorldArt art, PlayerController hero, SpriteLibrary library, HallRuins hall = null, IEnumerable<EnemyActor> enemies = null)
         {
+            this.hall = hall; this.enemies = enemies ?? Array.Empty<EnemyActor>();
             Boss = boss; this.map = map; this.art = art; this.hero = hero;
             Data = boss.Data.Seraph;
             Room = room;
             Left = Room.Room[0] * T; Right = (Room.Room[1] + 1) * T; Floor = Room.Room[2] * T;
             surface = MathF.Max(Floor, Room.StatueRow * T);
+            dust = wreck.Dust; wreck.Floor = Floor;
             var props = library.LoadSet(new SpriteSetData
             {
                 Folder = boss.Data.Sprites.Folder, Facing = 1, Pivot = new[] { 32f, 57f },
@@ -209,19 +217,21 @@ namespace SoulRelease.Enemies
                     break;
 
                 case Stage.Dying:
+                    if (hall != null && At(1.1f)) { hero.DoubleJump = true; giftTime = 0f; Sound("seraph_eyes", hero.Body.Feet.X); }
+                    if (hall != null && time > 0.5f && time < 1.5f) Gift();
                     if (time % 0.16f < dt) Debris(new Vector2(Boss.Body.Feet.X + dust.Range(-60f, 60f), Floor - dust.Range(10f, 110f)), 2);
                     if (time > 3.2f) { Enter(Stage.Over); Open(); }
                     break;
             }
 
-            titleTime += dt;
+            titleTime += dt; giftTime += dt;
             if (Current == Stage.Fighting || Current == Stage.Waking && time > ScreamAt) barFill = MathF.Min(1f, barFill + dt / 1.1f);
             float health = MathF.Max(0f, Boss.Health) / Boss.MaxHealth;
             barLag = MathF.Max(health, barLag - dt * (barLag - health > 0.001f ? 0.22f : 0f));
             Dark = MathUtil.Clamp(Dark + (WantsDark ? dt / 0.7f : -dt / 0.4f), 0f, 1f);
 
             UpdateHazards(dt);
-            dust.Update(dt);
+            wreck.Update(dt);
             glow.Update(dt);
         }
 
@@ -234,7 +244,8 @@ namespace SoulRelease.Enemies
                 for (int y = top; y <= bottom; y++)
                     if (map.Get(x, y) != TileKind.Solid) { opened.Add((x, y, map.Get(x, y))); map.Set(x, y, TileKind.Solid); }
             }
-            foreach (var wall in Room.Walls) Shut(wall[0], 0, wall[1], Room.Room[2] - 1);
+            if (hall != null) for (int side = 0; side < 2; side++) hall.CaveIn(side, enemies);
+            else foreach (var wall in Room.Walls) Shut(wall[0], 0, wall[1], Room.Room[2] - 1);
             foreach (var hole in Room.Holes) Shut(hole[0], hole[1], hole[2], hole[3]);
             if (surface <= Floor) // else it comes up bit by bit: Heave
             {
@@ -299,7 +310,8 @@ namespace SoulRelease.Enemies
                     for (int y = b[1]; y <= b[3]; y++) map.Set(x, y, TileKind.Empty);
                 if (Room.StoneLedges.Length > 0) foreach (var p in art.Break()) Shatter(p, new Vector2(0f, -70f), 16);
                 foreach (var (image, column, size) in Room.Smashed)
-                    while (art.Take(image, column, 1f) is { } p) Shatter(p, new Vector2(-55f, -100f), size);
+                    while (art.Take(image, column, 0.3f) is { } p) Shatter(p, new Vector2(-55f, -100f), size);
+                hall?.LooseWalls();
                 Sound("seraph_collapse", Left + 80f);
                 ScreenShake.Add(6f);
             }
@@ -332,12 +344,22 @@ namespace SoulRelease.Enemies
             Debris(Boss.Body.Feet - new Vector2(0f, 80f), 24);
         }
 
-        /// <summary>She is gone: the doors give way. The floor stays closed and what she broke stays broken.</summary>
+        /// <summary>What was hers goes over to him: light from her wings to his back.</summary>
+        private void Gift()
+        {
+            var from = Boss.Body.Feet + new Vector2(glow.Range(-70f, 70f), -glow.Range(20f, 110f));
+            var to = hero.Body.Box.Center;
+            for (int i = 0; i < 2; i++) glow.Emit(from, (to - from) * glow.Range(2.4f, 3.4f), glow.Range(0.5f, 0.8f), new Color(210, 255, 248), new Color(20, 140, 150), 0f, glow.Range(1.4f, 2.8f), Look.Streak);
+            if (time > 1.05f) Shine(to, 3, 90f);
+        }
+        private float giftTime = 99f;
+
+        /// <summary>She is gone: the doors give way (in a room she changed for good, only the roof opens again). The floor stays closed and what she broke stays broken.</summary>
         private void Open()
         {
             foreach (var (x, y, kind) in opened) map.Set(x, y, kind);
             opened.Clear();
-            for (int side = 0; side < 2; side++)
+            for (int side = 0; side < 2 && hall == null; side++)
             {
                 var at = RubbleAt(side);
                 Shatter(new WorldArt.Piece(rubbleArt.Frames[0], at - rubbleArt.Pivot, side == 1), new Vector2(side == 0 ? -50f : 50f, -60f), 20);
@@ -371,7 +393,14 @@ namespace SoulRelease.Enemies
         {
             float gap = Data.FeatherGap, first = Left + 10f + (hero.Body.Feet.X - Left - 10f) % gap;
             for (float x = first; x < Right - 6f; x += gap)
-                feathers.Add(new Feather { X = x, Delay = Data.FeatherWarning + dust.Range(0f, 0.12f), Y = Floor - Room.Ceiling, Frame = dust.Random.Next(featherArt.Frames.Length) });
+                feathers.Add(new Feather { X = x, Delay = Data.FeatherWarning + dust.Range(0f, 0.12f), Y = Overhead(x), Frame = dust.Random.Next(featherArt.Frames.Length) });
+        }
+
+        /// <summary>Where something falling onto this spot comes from: the ceiling, or the ledge over it.</summary>
+        private float Overhead(float x)
+        {
+            for (int y = (int)(Floor / T) - 2; y > (Floor - Room.Ceiling) / T; y--) if (map.Get((int)(x / T), y) == TileKind.Solid) return (y + 1) * T + 48f;
+            return Floor - Room.Ceiling;
         }
 
         /// <summary>Hands from below. last: a whole row, to be jumped.</summary>
@@ -455,20 +484,6 @@ namespace SoulRelease.Enemies
                 }
             }
 
-            for (int i = chunks.Count - 1; i >= 0; i--)
-            {
-                var k = chunks[i];
-                k.Age += dt;
-                if (k.Age > k.Life) { chunks.RemoveAt(i); continue; }
-                k.Vel.Y += 700f * dt; k.Pos += k.Vel * dt; k.Angle += k.Spin * dt;
-                float lie = Floor - 5f;
-                if (k.Pos.Y > lie && k.Vel.Y > 0f && k.Pos.Y < lie + 24f)
-                {
-                    k.Pos.Y = lie;
-                    if (k.Vel.Y > 120f) Puff(k.Pos, 1, 25f);
-                    k.Vel = new Vector2(k.Vel.X * 0.45f, -k.Vel.Y * 0.22f); k.Spin *= 0.4f;
-                }
-            }
         }
 
         // ------------------------------------------------------------------ for tests
@@ -489,17 +504,8 @@ namespace SoulRelease.Enemies
 
         public void Sound(string name, float x) => GameEvents.RaiseBossSound(name, new Vector2(x, Floor));
 
-        public void Puff(Vector2 at, int count, float speed, float gravity = -12f)
-        {
-            for (int i = 0; i < count; i++)
-                dust.Emit(at + new Vector2(dust.Range(-6f, 6f), dust.Range(-4f, 2f)), new Vector2(dust.Range(-speed, speed), -dust.Range(0f, speed * 0.7f)), dust.Range(0.4f, 1f), DustPale, DustDim, gravity, dust.Range(5f, 13f), Look.Puff);
-        }
-
-        public void Debris(Vector2 at, int count)
-        {
-            for (int i = 0; i < count; i++)
-                dust.Emit(at + new Vector2(dust.Range(-10f, 10f), dust.Range(-8f, 8f)), new Vector2(dust.Range(-150f, 150f), -dust.Range(20f, 210f)), dust.Range(0.4f, 0.9f), Stone, StoneDark, 620f, dust.Range(1.4f, 4.2f));
-        }
+        public void Puff(Vector2 at, int count, float speed, float gravity = -12f) => wreck.Puff(at, count, speed, gravity);
+        public void Debris(Vector2 at, int count) => wreck.Debris(at, count);
 
         public void Shine(Vector2 at, int count, float speed)
         {
@@ -510,23 +516,7 @@ namespace SoulRelease.Enemies
             }
         }
 
-        /// <summary>Cuts a prop into pieces and sends them flying.</summary>
-        private void Shatter(WorldArt.Piece p, Vector2 push, int size)
-        {
-            for (int y = 0; y < p.Tex.Height; y += size)
-            for (int x = 0; x < p.Tex.Width; x += size)
-            {
-                float pw = Math.Min(size, p.Tex.Width - x), ph = Math.Min(size, p.Tex.Height - y);
-                float sx = p.Flip ? p.Tex.Width - x - pw : x;
-                chunks.Add(new Chunk
-                {
-                    Tex = p.Tex, Part = new RectangleF(sx, y, pw, ph), Flip = p.Flip,
-                    Pos = p.At + new Vector2(x + pw / 2f, y + ph / 2f), Vel = push + new Vector2(dust.Range(-110f, 110f), dust.Range(-130f, 60f)),
-                    Spin = dust.Range(-7f, 7f), Life = dust.Range(1.1f, 2.2f),
-                });
-            }
-            for (int i = 0; i < 26; i++) Puff(p.At + new Vector2(dust.Range(0f, p.Tex.Width), dust.Range(0f, p.Tex.Height)), 1, 40f);
-        }
+        private void Shatter(WorldArt.Piece p, Vector2 push, int size) => wreck.Shatter(p, push, size);
 
         private Vector2 RubbleAt(int side) => new(side == 0 ? Left - 18f : Right + 18f, Floor);
 
@@ -535,17 +525,13 @@ namespace SoulRelease.Enemies
         /// <summary>Behind her and the hero: the blocked doors, cracks in the floor, things lying about.</summary>
         public void DrawBack(PixelRenderer r)
         {
-            if (Current is Stage.Waking or Stage.Fighting or Stage.Dying)
+            if (hall == null && Current is (Stage.Waking or Stage.Fighting or Stage.Dying))
                 for (int side = 0; side < 2; side++)
                 {
                     float drop = Current == Stage.Waking ? MathF.Max(0f, 1f - time / 0.22f) : 0f;
                     r.DrawSprite(rubbleArt, 0, RubbleAt(side) - new Vector2(0f, drop * drop * 130f), side == 0 ? 1 : -1, new Color(205, 200, 215));
                 }
-            foreach (var k in chunks)
-            {
-                byte a = (byte)(255 * MathUtil.Clamp((k.Life - k.Age) / 0.35f, 0f, 1f));
-                r.DrawChunk(k.Tex, k.Part, k.Pos, k.Angle, new Color(a, a, a, a), k.Flip);
-            }
+            wreck.DrawChunks(r);
             if (falling is { } c)
             {
                 float shiver = c.Wait > 0f ? MathF.Sin(time * 60f) * 1.4f : 0f;
@@ -579,7 +565,7 @@ namespace SoulRelease.Enemies
                     r.FillRect(x, Floor - tall, 3, tall, i % 2 == 0 ? new Color(92, 90, 104) : new Color(66, 64, 76));
                     r.FillRect(x, Floor - tall, 3, 3, new Color(176, 214, 214));
                 }
-            dust.Draw(r, shines: false);
+            wreck.DrawDust(r);
         }
 
         /// <summary>What shines: warnings on the floor, her eyes in the dark.</summary>
@@ -650,6 +636,7 @@ namespace SoulRelease.Enemies
         {
             DrawBar(r);
             BossHud.DrawTitle(r, "THE HOLLOW SERAPH", "SHE KNELT UNTIL NOTHING WAS LEFT INSIDE", titleTime); // once, when she screams
+            if (giftTime < 9f) BossHud.DrawTitle(r, "HER WINGS ARE YOURS", "JUMP AGAIN IN THE AIR", giftTime);
         }
 
         private void DrawBar(PixelRenderer r)

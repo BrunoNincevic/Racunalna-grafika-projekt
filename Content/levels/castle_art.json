@@ -10,12 +10,11 @@
   "sceneryHaze": 0.24,
   "solidLedges": true,
   "acid": {},
-  // "hidden": stone that isn't painted, because a prop is drawn in its place (the chandelier). Later boxes win.
+
   "zones": [
     { "kind": "masonry", "box": [0, 0, 144, 60] },
     { "kind": "cave", "box": [0, 40, 18, 60] },
-    { "kind": "cave", "box": [18, 47, 66, 60] },
-    { "kind": "hidden", "box": [96, 28, 104, 29] }
+    { "kind": "cave", "box": [18, 47, 66, 60] }
   ],
   "walls": [
     { "box": [4, 36, 18, 47], "image": "maps/abbey/rock.png", "shade": 0.28, "ragged": [30, 0, 0] },
@@ -40,9 +39,8 @@
     "spire": { "file": "maps/castle/spire.png", "line": 254, "tint": [0.62, 0.62, 0.74], "saturation": 0.4 },
     "buttress": { "file": "maps/abbey/buttress.png", "line": 256, "tint": [0.46, 0.45, 0.55], "saturation": 0.7 },
     "chain": { "file": "maps/abbey/chain.png", "tint": [0.70, 0.68, 0.76], "saturation": 0.5 },
-    "chains": { "file": "maps/castle/chains.png" },
-    // its iron ring is the platform hanging in the great hall
-    "chandelier": { "file": "maps/castle/chandelier.png", "line": 82, "walk": [[6, 134]], "tint": [0.90, 0.88, 0.92], "lights": [[70, 74, 100, 0.85, 0.56, 0.30, 0.12]] },
+    // hangs over the great hall until the Hollow Seraph screams it down
+    "chandelier": { "file": "maps/castle/chandelier.png", "line": 82, "tint": [0.90, 0.88, 0.92], "lights": [[70, 74, 100, 0.85, 0.56, 0.30, 0.12]] },
     "tomb": { "file": "maps/abbey/tomb.png", "line": 47, "tint": [0.60, 0.58, 0.70], "saturation": 0.6 },
     "candles": { "file": "maps/abbey/candles.png", "line": 42, "tint": [0.58, 0.55, 0.60], "lights": [[27, 16, 62, 0.82, 0.52, 0.28, 0.15]] }
   },
@@ -56,14 +54,15 @@
     { "image": "statue", "x": 71, "y": 36, "behind": true },
     { "image": "angel", "x": 94, "y": 40, "behind": true },
     { "image": "spire", "x": 86, "y": 20, "behind": true },
-    { "image": "chains", "x": 97, "y": 20.4 },
-    { "image": "chain", "x": 90.2, "y": 22, "down": 10 },
-    { "image": "chain", "x": 94, "y": 22, "down": 10 },
-    { "image": "chain", "x": 105.2, "y": 22, "down": 10 },
-    { "image": "chain", "x": 109, "y": 22, "down": 10 },
+    // the high ledge of the great hall: only the double jump gets there
+    { "image": "chain", "x": 102.3, "y": 22, "down": 5 },
+    { "image": "chain", "x": 106, "y": 22, "down": 5 },
+    // the two low ones, which the Hollow Seraph breaks
+    { "image": "chain", "x": 92.3, "y": 22, "down": 12 },
+    { "image": "chain", "x": 107.2, "y": 22, "down": 12 },
     { "image": "chain", "x": 98.2, "y": 46, "down": 5 },
     { "image": "chain", "x": 101, "y": 46, "down": 5 },
-    { "image": "chandelier", "x": 95.6, "y": 28 },
+    { "image": "chandelier", "x": 92.6, "y": 27.1 },
     { "image": "candles", "x": 21, "y": 56 },
     { "image": "candles", "x": 74, "y": 56 },
     { "image": "candles", "x": 121, "y": 56 }

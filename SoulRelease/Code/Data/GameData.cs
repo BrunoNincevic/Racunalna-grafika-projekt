@@ -418,6 +418,8 @@ namespace SoulRelease.Data
         /// <summary>Range the caster tries to keep from the player [min, max].</summary>
         public float[] KeepDistance { get; set; } = { 110, 200 };
         public bool CanJump { get; set; } = true;
+        /// <summary>Its blow goes this high over its head (pixels): it strikes at a hero standing on a ledge above it. 0 = only on its own level.</summary>
+        public float AttackAbove { get; set; }
         /// <summary>Bosses get a big health bar at the top of the screen.</summary>
         public bool Boss { get; set; }
         /// <summary>Overrides how long this enemy chases a released soul (null = the soul's default).</summary>

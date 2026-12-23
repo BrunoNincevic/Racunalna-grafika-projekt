@@ -339,7 +339,8 @@ namespace SoulRelease.Player
             // Wall slide: in the air, falling, pushing into a wall
             if (Data.WallSlideSpeed > 0f && !Body.Grounded && Body.Velocity.Y > 0f && Body.WallContact != 0
                 && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact && sprites.Has("wallSlide")
-                && !FloorWithin(map, Data.WallSlideMinHeight) && WallAt(map, Body.WallContact, -Body.Height * 0.6f) && WallAt(map, Body.WallContact, 8f))
+                && !FloorWithin(map, Data.WallSlideMinHeight) && WallAt(map, Body.WallContact, -Body.Height * 0.6f) && WallAt(map, Body.WallContact, 8f)
+                && !map.NoGrip(TileMap.ToTile(Body.Feet.X + Body.WallContact * (Body.Width * 0.5f + 2f)), TileMap.ToTile(Body.Feet.Y - Body.Height * 0.5f)))
             {
                 Current = State.WallSlide;
                 Facing = Data.WallSlideFacesWall ? Body.WallContact : -Body.WallContact; // which way the skin's slide art looks
