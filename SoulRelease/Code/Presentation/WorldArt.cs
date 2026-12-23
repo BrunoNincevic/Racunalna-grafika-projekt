@@ -75,6 +75,8 @@ namespace SoulRelease.Presentation
             public float? To { get; set; }
             /// <summary>... or before this one.</summary>
             public float? From { get; set; }
+            /// <summary>Repeated downwards over this many tiles (a long chain, a tall pier).</summary>
+            public float Down { get; set; }
             /// <summary>Only to look at: you can't stand on it, even if its picture has a "walk".</summary>
             public bool NoWalk { get; set; }
         }
@@ -129,7 +131,7 @@ namespace SoulRelease.Presentation
         private Texture ground, back;
 
         private sealed class Backdrop { public WorldArtData.BackdropData Data; public Texture Tex; public Color Fill; }
-        private sealed class Prop { public string Name; public bool Gone; public Texture Tex; public Vector2 At; public bool Flip, Behind; public float Cut, Width; public float[][] Lights; }
+        private sealed class Prop { public string Name; public bool Gone; public Texture Tex; public Vector2 At; public bool Flip, Behind; public float Cut, Width, Tall; public float[][] Lights; }
         private readonly List<Backdrop> backdrops = new();
         private readonly List<Prop> props = new();
         private float time;
@@ -163,10 +165,11 @@ namespace SoulRelease.Presentation
                     textures[key] = t = (Upload(pic), pic.W);
                 }
                 float cut = p.From is { } from ? MathF.Max(0f, (from - p.X) * T) : 0f;
-                props.Add(new Prop
+                int rows = image.Crop > 0 ? Math.Min(image.Crop, t.Tex.Height) : t.Tex.Height;
+                for (int part = 0; part == 0 || part * rows < p.Down * T; part++) props.Add(new Prop
                 {
-                    Name = p.Image, Tex = t.Tex, At = new Vector2(p.X * T, p.Y * T - image.Line), Flip = p.Flip, Behind = p.Behind, Lights = image.Lights,
-                    Cut = cut, Width = (p.To is { } to ? MathF.Min(t.W, (to - p.X) * T) : t.W) - cut,
+                    Name = p.Image, Tex = t.Tex, At = new Vector2(p.X * T, p.Y * T - image.Line + part * rows), Flip = p.Flip, Behind = p.Behind, Lights = image.Lights,
+                    Tall = p.Down > 0f ? MathF.Min(rows, p.Down * T - part * rows) : rows, Cut = cut, Width = (p.To is { } to ? MathF.Min(t.W, (to - p.X) * T) : t.W) - cut,
                 });
             }
             Paint(map);
@@ -200,8 +203,8 @@ namespace SoulRelease.Presentation
 
         private static void DrawProp(PixelRenderer r, Prop p)
         {
-            if (p.Gone || !r.Sees(p.At.X + p.Cut, p.At.Y, p.Width, p.Tex.Height)) return;
-            var part = new RectangleF(p.Flip ? p.Tex.Width - p.Cut - p.Width : p.Cut, 0f, p.Width, p.Tex.Height);
+            if (p.Gone || !r.Sees(p.At.X + p.Cut, p.At.Y, p.Width, p.Tall)) return;
+            var part = new RectangleF(p.Flip ? p.Tex.Width - p.Cut - p.Width : p.Cut, 0f, p.Width, p.Tall);
             r.DrawPiece(p.Tex, part, p.At.X + p.Cut, p.At.Y, Color.White, p.Flip);
         }
 
@@ -412,7 +415,7 @@ namespace SoulRelease.Presentation
             for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
                 foreach (var z in data.Zones)
-                    if (x >= z.Box[0] && x < z.Box[2] && y >= z.Box[1] && y < z.Box[3]) kinds[x, y] = z.Kind[0]; // m(asonry), c(ave)
+                    if (x >= z.Box[0] && x < z.Box[2] && y >= z.Box[1] && y < z.Box[3]) kinds[x, y] = z.Kind[0]; // m(asonry), c(ave), h(idden: a prop is drawn there instead)
             return kinds;
         }
 
@@ -430,6 +433,7 @@ namespace SoulRelease.Presentation
                     int i = y * w + x;
                     char kind = kinds[x / T, y / T];
                     if (!solid[i]) { top = y + 1; continue; }
+                    if (kind == 'h') continue;
                     int below = y - top; // pixels under the surface
                     float d = inside[i];
                     // worn edges at the sides and underneath; the walking surface stays true

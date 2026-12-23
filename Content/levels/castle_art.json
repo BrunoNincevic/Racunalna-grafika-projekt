@@ -1,20 +1,68 @@
-﻿// The painted world of the Broken Castle (see WorldArt.cs). Positions are in tiles (16 px), counted from the top left of the level.
+// The painted world of the Broken Castle (see WorldArt.cs). Positions are in tiles (16 px), counted from the top left of the level.
+// Everything you can stand on is stone in levels/castle.txt, so nothing here has a "walk": it is all scenery.
 {
   "fogColor": [0.36, 0.42, 0.54],
   "rock": "maps/abbey/rock.png",
-  "masonry": "maps/abbey/wall.png",
+  "masonry": "maps/castle/masonry.png",
   "stoneTint": [0.76, 0.78, 0.92],
   "menuView": [80, 18],
   "sceneryShade": 0.62,
-  "sceneryHaze": 0.22,
+  "sceneryHaze": 0.24,
   "solidLedges": true,
   "acid": {},
-  "zones": [ { "kind": "masonry", "box": [0, 0, 144, 60] } ],
-  "walls": [],
-  "backdrops": [
-    { "image": "maps/abbey/skyline.png", "factor": 0.12, "factorY": 0.10, "bottom": 300, "tint": [0.42, 0.38, 0.60], "saturation": 0.4, "fill": [30, 23, 42] },
-    { "image": "maps/abbey/trees.png", "factor": 0.32, "factorY": 0.24, "bottom": 330, "tint": [0.80, 0.80, 0.95], "saturation": 0.6, "fill": [20, 9, 26] }
+  // "hidden": stone that isn't painted, because a prop is drawn in its place (the chandelier). Later boxes win.
+  "zones": [
+    { "kind": "masonry", "box": [0, 0, 144, 60] },
+    { "kind": "cave", "box": [0, 40, 18, 60] },
+    { "kind": "cave", "box": [18, 47, 66, 60] },
+    { "kind": "hidden", "box": [96, 28, 104, 29] }
   ],
-  "images": {},
-  "props": []
+  "walls": [
+    { "box": [4, 36, 18, 47], "image": "maps/abbey/rock.png", "shade": 0.28, "ragged": [30, 0, 0] },
+    { "box": [4, 47, 47, 57], "image": "maps/abbey/rock.png", "shade": 0.28 },
+    { "box": [47, 45, 66, 57], "image": "maps/abbey/rock.png", "shade": 0.28, "ragged": [34, 0, 0] },
+    { "box": [66, 45, 120, 57], "image": "maps/castle/ossuary.png", "shade": 0.34, "bottom": true },
+    { "box": [80, 22, 120, 40], "image": "maps/castle/hall.png", "shade": 0.50, "bottom": true },
+    { "box": [120, 24, 139, 40], "image": "maps/castle/tower.png", "shade": 0.36, "ragged": [30, 0, 0] },
+    { "box": [120, 40, 139, 56], "image": "maps/castle/tower.png", "shade": 0.36 }
+  ],
+  "backdrops": [
+    { "image": "maps/castle/castle.png", "factor": 0.10, "factorY": 0.10, "bottom": 296, "tint": [1.35, 1.15, 1.45], "saturation": 0.6, "fill": [16, 17, 30] },
+    { "image": "maps/abbey/trees.png", "factor": 0.32, "factorY": 0.24, "bottom": 336, "tint": [0.80, 0.80, 0.95], "saturation": 0.6, "fill": [20, 9, 26] }
+  ],
+  "images": {
+    "gate": { "file": "maps/castle/gate.png", "line": 222, "tint": [0.52, 0.52, 0.64], "saturation": 0.4 },
+    "pier": { "file": "maps/castle/pier.png", "line": 0, "tint": [0.36, 0.36, 0.47], "saturation": 0.35 },
+    "pillar": { "file": "maps/castle/pillar.png", "line": 182, "tint": [0.34, 0.34, 0.42], "saturation": 0.3 },
+    "statue": { "file": "maps/castle/statue.png", "line": 168, "tint": [0.80, 0.80, 0.94], "saturation": 0.4 },
+    "spire": { "file": "maps/castle/spire.png", "line": 254, "tint": [0.62, 0.62, 0.74], "saturation": 0.4 },
+    "buttress": { "file": "maps/abbey/buttress.png", "line": 256, "tint": [0.46, 0.45, 0.55], "saturation": 0.7 },
+    "chain": { "file": "maps/abbey/chain.png", "tint": [0.70, 0.68, 0.76], "saturation": 0.5 },
+    "chains": { "file": "maps/castle/chains.png" },
+    // its iron ring is the platform hanging in the great hall
+    "chandelier": { "file": "maps/castle/chandelier.png", "line": 82, "walk": [[6, 134]], "tint": [0.90, 0.88, 0.92], "lights": [[70, 74, 100, 0.85, 0.56, 0.30, 0.12]] },
+    "tomb": { "file": "maps/abbey/tomb.png", "line": 47, "tint": [0.60, 0.58, 0.70], "saturation": 0.6 },
+    "candles": { "file": "maps/abbey/candles.png", "line": 42, "tint": [0.58, 0.55, 0.60], "lights": [[27, 16, 62, 0.82, 0.52, 0.28, 0.15]] }
+  },
+  "props": [
+    { "image": "gate", "x": 24, "y": 36, "behind": true },
+    { "image": "pier", "x": 46.5, "y": 25, "behind": true },
+    { "image": "pier", "x": 57, "y": 22, "behind": true },
+    { "image": "pillar", "x": 63.8, "y": 56, "behind": true },
+    { "image": "pillar", "x": 117.8, "y": 56, "behind": true },
+    { "image": "buttress", "x": 66, "y": 36, "flip": false, "behind": true },
+    { "image": "statue", "x": 71, "y": 36, "behind": true },
+    { "image": "spire", "x": 86, "y": 20, "behind": true },
+    { "image": "chains", "x": 97, "y": 20.4 },
+    { "image": "chain", "x": 90.2, "y": 22, "down": 10 },
+    { "image": "chain", "x": 94, "y": 22, "down": 10 },
+    { "image": "chain", "x": 105.2, "y": 22, "down": 10 },
+    { "image": "chain", "x": 109, "y": 22, "down": 10 },
+    { "image": "chain", "x": 98.2, "y": 46, "down": 5 },
+    { "image": "chain", "x": 101, "y": 46, "down": 5 },
+    { "image": "chandelier", "x": 95.6, "y": 28 },
+    { "image": "candles", "x": 21, "y": 56 },
+    { "image": "candles", "x": 74, "y": 56 },
+    { "image": "candles", "x": 121, "y": 56 }
+  ]
 }
