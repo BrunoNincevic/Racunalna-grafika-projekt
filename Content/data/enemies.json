@@ -102,7 +102,7 @@
     {
       // Slow and careful. Wanders with its guard lowered; near the hero the shield goes up and stops every blow. Open only
       // while it swings and just after, to a dash that cuts (Reaping Step), a pogo from above and a blow from below.
-      // Stays on stone floors, so hardly anyone gets below it.
+      // Comes down from platforms after the hero (over the edge or through the wood), but never climbs.
       "id": "shieldbearer", "name": "Shieldbearer",
       "sprites": {
         "folder": "shieldbearer", "facing": 1, "pivot": [44, 82],
@@ -123,7 +123,7 @@
       "maxHealth": 7, "moveSpeed": 50, "accel": 500, "knockbackScale": 0.5,
       "contactDamage": 1,
       "brain": "shieldbearer", "canJump": false,
-      "needsSight": true, "sightRange": [170, 70], "sightBehind": 90, // notices him easily...
+      "needsSight": true, "sightRange": [170, 70], "sightBehind": 90, "sightDown": 240, // notices him easily...
       "aggroSight": 1.1, "loseAggroTime": 1.0, "patrolSpeed": 0.5,    // ...and loses him easily
       "attackRange": 48, "attackCooldown": 1.0,
       "attack": {
@@ -182,9 +182,22 @@
         }
       },
       "body": { "w": 28, "h": 48 },
-      "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0.25,
-    "contactDamage": 1, "contactKnockback": 220, // bumping it: 1 heart; its slam: 2
+      "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0, // no blow moves it
+      "contactDamage": 1, "contactKnockback": 220, // bumping it: 1 heart; its slam: 2
       "brain": "chaser", "canJump": false,
+      "needsSight": true, "sightRange": [190, 80], "sightBehind": 90, "sightDown": 200, // wanders until it sees him
+      "aggroSight": 1.4, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
+      "husk": { // from farther away it strikes the floor, and a wave of broken stone runs at him: jump over it
+        "every": [2.6, 4.0], "waveSpeed": 160, "waveHeight": 15, "waveReach": 190,
+        "quake": {
+          "range": [48, 190], "waves": 1,
+          "blow": {
+            "id": "brute_quake", "anim": "attack", "activeFrames": [7, 8],
+            "hitbox": { "x": 0, "y": -46, "w": 42, "h": 46 },
+            "sound": "enemy_slam", "damage": 2, "knockback": 260, "hitstop": 0.1
+          }
+        }
+      },
       "attackRange": 40, "attackCooldown": 1.6,
       "attack": {
         "id": "brute_slam", "anim": "attack",
@@ -239,6 +252,41 @@
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
       "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
+      // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs)
+      "husk": {
+        "every": [2.4, 3.6],       // seconds between two of them
+        "rageAt": 0.5, "rageEvery": 0.65, // from this part of his health on: sooner, and the plain slam sends waves too
+        "waveSpeed": 190, "waveHeight": 18, "waveReach": 260,
+        "stoneWarning": 0.75,
+        "quake": { // both fists into the floor: a wave runs out to each side
+          "range": [40, 260], "waves": 2,
+          "blow": {
+            "id": "elder_quake", "anim": "attack", "activeFrames": [7, 8],
+            "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
+            "sound": "boss_slam", "damage": 2, "knockback": 320, "hitstop": 0.12
+          }
+        },
+        "charge": { // runs him down; into a wall it leaves him dazed for "rest" seconds
+          "range": [110, 420], "windUp": 0.6, "speed": 260, "time": 1.6, "rest": 1.2,
+          "blow": {
+            "id": "elder_charge", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": 0, "y": -84, "w": 44, "h": 84 },
+            "damage": 2, "knockback": 340, "hitstop": 0.12
+          }
+        },
+        "leap": { // jumps to where he stood
+          "range": [70, 250], "windUp": 0.45, "speed": 440, "rest": 0.7, "waves": 2,
+          "blow": {
+            "id": "elder_leap", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": -46, "y": -60, "w": 92, "h": 60 },
+            "damage": 2, "knockback": 300, "hitstop": 0.12
+          }
+        },
+        "roar": { // stones from above, on platforms too
+          "range": [0, 420], "weight": 0.7, "stones": 5,
+          "blow": { "id": "elder_roar", "anim": "roar", "activeFrames": [2, 3], "sound": "gormaul_roar", "damage": 1 }
+        }
+      },
       "attackRange": 60, "attackCooldown": 1.2,
       "attack": {
         "id": "elder_slam", "anim": "attack",
@@ -248,7 +296,7 @@
       }
     },
     {
-      // He comes back on waves 15 and 20, in iron and broken shackles. Same moves.
+      // He comes back on waves 15 and 20, in iron and broken shackles. The same moves, quicker, and he is angry sooner.
       "id": "husk_elder_chained", "name": "GORMAUL, THE UNCHAINED", "boss": true,
       "bossLine": "DEATH DID NOT HOLD HIM EITHER",
       "sprites": {
@@ -267,6 +315,41 @@
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
       "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
+      // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs)
+      "husk": {
+        "every": [1.9, 3.0],       // seconds between two of them
+        "rageAt": 0.75, "rageEvery": 0.65, // from this part of his health on: sooner, and the plain slam sends waves too
+        "waveSpeed": 190, "waveHeight": 18, "waveReach": 260,
+        "stoneWarning": 0.65,
+        "quake": { // both fists into the floor: a wave runs out to each side
+          "range": [40, 260], "waves": 2,
+          "blow": {
+            "id": "elder_quake", "anim": "attack", "activeFrames": [7, 8],
+            "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
+            "sound": "boss_slam", "damage": 2, "knockback": 320, "hitstop": 0.12
+          }
+        },
+        "charge": { // runs him down; into a wall it leaves him dazed for "rest" seconds
+          "range": [110, 420], "windUp": 0.6, "speed": 290, "time": 1.6, "rest": 1.2,
+          "blow": {
+            "id": "elder_charge", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": 0, "y": -84, "w": 44, "h": 84 },
+            "damage": 2, "knockback": 340, "hitstop": 0.12
+          }
+        },
+        "leap": { // jumps to where he stood
+          "range": [70, 250], "windUp": 0.45, "speed": 440, "rest": 0.7, "waves": 2,
+          "blow": {
+            "id": "elder_leap", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": -46, "y": -60, "w": 92, "h": 60 },
+            "damage": 2, "knockback": 300, "hitstop": 0.12
+          }
+        },
+        "roar": { // stones from above, on platforms too
+          "range": [0, 420], "weight": 0.7, "stones": 7,
+          "blow": { "id": "elder_roar", "anim": "roar", "activeFrames": [2, 3], "sound": "gormaul_roar", "damage": 1 }
+        }
+      },
       "attackRange": 60, "attackCooldown": 1.2,
       "attack": {
         "id": "elder_slam", "anim": "attack",
@@ -354,10 +437,10 @@
         }
       },
       "body": { "w": 24, "h": 46 },
-      "maxHealth": 6, "moveSpeed": 105, "accel": 800, "knockbackScale": 0.6,
+      "maxHealth": 6, "moveSpeed": 118, "accel": 800, "knockbackScale": 0.6,
       "contactDamage": 1,
       "brain": "ravager", "canJump": false,
-      "needsSight": true, "sightRange": [200, 80], "sightBehind": 100,
+      "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
       "aggroSight": 1.4, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
       "attackRange": 66, "attackCooldown": 0.5,
       "attack": { // the quick one: a wide sweep

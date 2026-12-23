@@ -82,7 +82,7 @@ namespace SoulRelease.Game
                     for (int i = 0; i < 60 * 7 && gormaul.Current != GormaulFight.Stage.Fighting; i++) Step();
                     player.Body.Feet = new Vector2(x * 16f, row * 16f);
                     int i2 = 0; bool struck = false;
-                    void Note(HitInfo h) => struck |= h.Target == player && h.AttackId == "elder_slam";
+                    void Note(HitInfo h) => struck |= h.Target == player && h.Attacker == him;
                     GameEvents.Hit += Note;
                     for (; i2 < 60 * 25 && !struck; i2++) { if (i2 % 60 == 0 && go == 0 && args.Contains("--trace")) log.AppendLine($"   {i2 / 60}: him {him.Body.Feet.X / 16f:0.0},{him.Body.Feet.Y / 16f:0.0} v {him.Body.Velocity.X:0},{him.Body.Velocity.Y:0} {him.Current} act {him.Animator.Current?.Name}{him.Animator.Frame} box {him.Data.Attack.Hitbox.Y},{him.Data.Attack.Hitbox.H} above {him.Data.AttackAbove}"); player.Heal(99); Step(); if (!struck) { player.Body.Feet = new Vector2(x * 16f, row * 16f); player.Body.Velocity = Vector2.Zero; } }
                     all &= struck; worst = MathF.Max(worst, i2 / 60f);
@@ -105,6 +105,7 @@ namespace SoulRelease.Game
             Say(!Door(0) && Door(1), "she finds the left door blocked, the right one open");
             for (int i = 0; i < 60 * 9 && seraph.Current != SeraphFight.Stage.Fighting; i++) { player.Heal(99); Step(); }
             Say(!Door(0) && !Door(1) && map.Get(104, 27) == TileKind.Solid && map.Get(93, 34) == TileKind.Empty && map.Get(106, 34) == TileKind.Empty, "her scream: both doors blocked, low ledges gone, high ledge still there");
+            Say(!hall.WallsLoose, "during the fight the walls hold: he can kick off them");
             Say(!player.DoubleJump, "no double jump while she lives");
             Kill(seraph.Boss);
             for (int i = 0; i < 60 * 6; i++) Step();

@@ -66,17 +66,19 @@
     "fromEdge": 20    // safe ground reaches this many pixels to both sides of him
   },
 
-  // WALLS: push into a wall while falling to slide down it, jump to kick off.
+  // WALLS: push into a wall while falling to slide down it; jump beside a wall to kick off, also on the way up.
   "wallSlideSpeed": 70,
   "wallJumpVelocity": [200, 400],
   "wallJumpLock": 0.15,
+  "wallCoyote": 0.12,        // touching a wall is enough to kick off it (no slide needed), and this long after leaving it
   "wallSlideMinHeight": 40,  // closer than this to the floor no new slide starts (one that started higher goes on)
 
-  // LEDGES he only just misses with a jump or a dash (hold Down to fall past). Never after walking off an edge.
+  // LEDGES he only just misses with a jump or a dash (hold Down to fall past), and wooden platforms right over him.
+  // Never after walking off an edge.
   "mantle": {
     "pop": 4,        // feet at most this many pixels under the top: he is simply on it
-    "reach": 20,     // at most this many: he pulls himself up. Any lower is a miss
-    "maxFall": 150,  // falling faster than this he can no longer catch it
+    "reach": 26,     // at most this many: he pulls himself up. Any lower is a miss
+    "maxFall": 260,  // falling faster than this he can no longer catch it
     "time": 0.46,    // seconds the pull takes
     "forward": 12    // pixels it carries him onto the ledge
   },

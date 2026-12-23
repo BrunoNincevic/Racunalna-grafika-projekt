@@ -57,6 +57,8 @@
     "enemy_claw":  { "files": ["audio/sfx/swing_1.ogg", "audio/sfx/swing_2.ogg", "audio/sfx/swing_3.ogg"], "volume": 0.2, "pitch": [1.1, 1.25], "gap": 0.08 },
     "enemy_slam":  { "files": ["audio/sfx/land_1.ogg", "audio/sfx/land_2.ogg"], "volume": 0.6, "pitch": [0.55, 0.65], "gap": 0.08, "with": "enemy_swing" },
     "boss_slam":   { "files": ["audio/sfx/seraph_slam.wav"], "volume": 0.6, "pitch": [0.8, 0.9], "gap": 0.2 },
+    "quake":       { "files": ["audio/sfx/seraph_burst.wav"], "volume": 0.4, "pitch": [0.7, 0.8], "gap": 0.1 }, // the floor breaks open under a Husk's blow
+    "stone_fall":  { "files": ["audio/sfx/seraph_crack.wav"], "volume": 0.3, "pitch": [1.1, 1.35], "gap": 0.05 },
     "nun_heal":    { "files": ["audio/sfx/soul_cast.ogg"], "volume": 0.16, "pitch": [1.2, 1.3], "gap": 1.5 },
     // corpses falling to dust (made by tools/make_vanish_sounds.py)
     // Their length fits the picture (WorldEffects), so keep the pitch near 1. The enemies' own pitch is not used here.

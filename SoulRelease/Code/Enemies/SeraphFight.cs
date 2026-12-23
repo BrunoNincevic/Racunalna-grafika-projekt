@@ -312,7 +312,6 @@ namespace SoulRelease.Enemies
                 if (Room.StoneLedges.Length > 0) foreach (var p in art.Break()) Shatter(p, new Vector2(0f, -70f), 16);
                 foreach (var (image, column, size) in Room.Smashed)
                     while (art.Take(image, column, 0.3f) is { } p) Shatter(p, new Vector2(-55f, -100f), size);
-                hall?.LooseWalls();
                 Sound("seraph_collapse", Left + 80f);
                 ScreenShake.Add(6f);
             }
@@ -338,6 +337,7 @@ namespace SoulRelease.Enemies
         private void Fell()
         {
             WantsDark = false;
+            hall?.LooseWalls(); // not before: during the fight he kicks off the walls to get over her charge
             waves.Clear(); feathers.Clear(); hands.Clear();
             Sound("seraph_death", Boss.Body.Feet.X);
             ScreenShake.Add(6f);

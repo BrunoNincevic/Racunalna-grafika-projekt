@@ -143,7 +143,7 @@ namespace SoulRelease.Enemies
 
         // ------------------------------------------------------------------ walls
 
-        /// <summary>Her scream shakes the side walls loose: from now on nobody slides down them or kicks off from them.</summary>
+        /// <summary>Her death shakes the side walls loose: from now on nobody slides down them or kicks off from them.</summary>
         public void LooseWalls()
         {
             if (WallsLoose) return;

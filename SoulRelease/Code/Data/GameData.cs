@@ -317,6 +317,8 @@ namespace SoulRelease.Data
         public float[] WallJumpVelocity { get; set; } = { 200f, 400f };
         /// <summary>Seconds after a wall jump during which steering is ignored, so the jump carries away from the wall.</summary>
         public float WallJumpLock { get; set; } = 0.15f;
+        /// <summary>Seconds after leaving a wall during which a jump still kicks off it.</summary>
+        public float WallCoyote { get; set; } = 0.12f;
         /// <summary>No new wall slide starts with a floor closer than this under the feet, in pixels.</summary>
         public float WallSlideMinHeight { get; set; } = 40f;
 
@@ -370,6 +372,8 @@ namespace SoulRelease.Data
         public float LeapSpeed { get; set; }
         /// <summary>Crawler: how far it sees [sideways, up/down] in px. It only notices the hero inside this box.</summary>
         public float[] SightRange { get; set; } = { 170f, 40f };
+        /// <summary>How far down it sees a hero below its platform (0 = as far as sightRange says).</summary>
+        public float SightDown { get; set; }
         /// <summary>Crawler: seconds out of sight before it gives up and goes back to patrolling.</summary>
         public float LoseAggroTime { get; set; } = 1.8f;
         /// <summary>Patrol speed as a fraction of moveSpeed.</summary>
@@ -404,6 +408,8 @@ namespace SoulRelease.Data
 
         /// <summary>Ravager, Censer Nun, Bone Priest: their numbers (null for everyone else).</summary>
         public Enemies.RavagerData Ravager { get; set; }
+        /// <summary>The Husks' other moves (null for everyone else).</summary>
+        public Enemies.HuskData Husk { get; set; }
         public Enemies.HealData Heal { get; set; }
         public Enemies.SummonData Summon { get; set; }
         /// <summary>Art for climbing out of a grave when a Bone Priest calls it: a name from "effects" (null = just fades in).</summary>

@@ -20,7 +20,7 @@ namespace SoulRelease.Game
             var log = new StringBuilder();
             int wrong = 0;
             float floor = player.Body.Feet.Y;
-            var hunters = new[] { "wraith", "husk_brute", "husk_elder", "husk_elder_chained" };
+            var hunters = new[] { "wraith", "husk_elder", "husk_elder_chained" };
 
             float Lured(string id, bool knows, int stacks, out bool sawHim)
             {

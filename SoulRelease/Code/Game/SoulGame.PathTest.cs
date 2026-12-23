@@ -38,6 +38,7 @@ namespace SoulRelease.Game
             foreach (var data in GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.Where(e => e.Brain is "chaser" or "crawler"))
             {
                 data.SpawnTime = 0.01f;
+                data.Husk = null; // only how they walk: their moves reach farther than their feet
                 bool chases = data.Brain == "chaser";
                 var sprites = library.LoadSet(data.Sprites);
                 float leap = data.LeapSpeed > 0f ? data.LeapSpeed : data.MoveSpeed * 1.7f, half = data.Body.W / 2f;

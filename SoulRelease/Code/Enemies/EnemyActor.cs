@@ -51,8 +51,8 @@ namespace SoulRelease.Enemies
     /// One enemy. Its numbers, art and attack come from Content/data/enemies.json, and its behaviour
     /// is picked by the "brain" field:
     ///   "dummy"  - stands still and takes hits (training target)
-    ///   "chaser" - Ghoul, Husk Brute: runs at the player, jumps up / drops down platforms, melee attack
-    ///   "shieldbearer" - keeps to stone floors, holds its shield up, waits, strikes, backs off (EnemyActor.Shield.cs)
+    ///   "chaser" - Ghoul, Husks: runs at the player, jumps up / drops down platforms, melee attack (the Husks' other moves: EnemyActor.Husk.cs)
+    ///   "shieldbearer" - holds its shield up, waits, strikes, backs off (EnemyActor.Shield.cs)
     ///   "flier"  - Wraith: floats to a spot near the player, then swoops through them
     ///   "caster" - Bone Caster: keeps its distance and fires projectiles
     ///   "crawler" - Grave Crawler: patrols its floor edge to edge; chases only while it can see you
@@ -122,7 +122,7 @@ namespace SoulRelease.Enemies
         /// <summary>True while this enemy is chasing the released soul instead of the hero.</summary>
         public bool Lured { get; private set; }
 
-        /// <summary>It always knows where the hero is (Wraith, Husk Brute, bosses), or has seen him and is after him now.</summary>
+        /// <summary>It always knows where the hero is (Wraith, bosses), or has seen him and is after him now.</summary>
         private bool KnowsHero => Data.Brain is not ("wallcrawler" or "dummy") && (Aggro || !Data.NeedsSight && Data.Brain != "crawler");
 
         /// <summary>Called when the hero releases the soul: chase it for a while, if it knows about him (or notices him meanwhile).</summary>
@@ -226,7 +226,7 @@ namespace SoulRelease.Enemies
                     {
                         case "flier": UpdateFlier(target, dt); break;
                         case "caster": moveX = UpdateCaster(ctx.Map, target, dt); break;
-                        case "shieldbearer": moveX = UpdateShieldbearer(ctx.Map, target, ctx.Player, dt); break;
+                        case "shieldbearer": moveX = UpdateShieldbearer(ctx, target, ctx.Player, dt); break;
                         case "crawler": moveX = UpdateCrawler(ctx.Map, target, dt); break;
                         case "wallcrawler": UpdateWallCrawler(ctx.Map, dt); break;
                         case "spitter": UpdateSpitter(ctx.Map, target, dt); break;
@@ -239,6 +239,7 @@ namespace SoulRelease.Enemies
 
                 case State.Attack:
                     if (Data.Summon != null && Attack != null) UpdateSummon(ctx, target, dt);
+                    else if (huskMove != null && (huskMove == Data.Husk.Charge || huskMove == Data.Husk.Leap)) UpdateHuskMove(ctx, target, dt);
                     else UpdateAttack(ctx, target);
                     break;
 
@@ -268,7 +269,7 @@ namespace SoulRelease.Enemies
         {
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
 
-            if (Data.NeedsSight && Data.Ravager == null && !Notices(ctx.Map, target, dt) && Body.Grounded) return Wander(ctx.Map, dt);
+            if (Data.NeedsSight && Data.Ravager == null && Data.Shield == null && !Notices(ctx.Map, target, dt) && Body.Grounded) return Wander(ctx.Map, dt);
 
             float dx = target.Feet.X - Body.Feet.X;
             float dy = target.Feet.Y - Body.Feet.Y; // > 0: player is below
@@ -302,6 +303,8 @@ namespace SoulRelease.Enemies
                 return m;
             }
             if (landed) { navMove = null; repathTimer = 0f; routeTaste = Random.Shared.Next(); if (sprites.Has("land")) { Animator.Play(sprites.Get("land"), restart: true); } }
+
+            if (Data.Husk != null && BeginHuskMove(ctx, target, dt)) return 0f;
 
             bool sameLevel = MathF.Abs(dy) < 24f;
             // At full run: strike without breaking stride
@@ -468,13 +471,16 @@ namespace SoulRelease.Enemies
             if (Lured) return true;
             float dx = target.Feet.X - Body.Feet.X, dy = MathF.Abs(target.Feet.Y - Body.Feet.Y);
             float sx = Data.SightRange[0], sy = Data.SightRange.Length > 1 ? Data.SightRange[1] : 80f;
+            bool under = Data.SightDown > 0f && target.Feet.Y > Body.Feet.Y + 24f; // looking down from a platform it sees farther
+            if (under) sy = MathF.Max(sy, Data.SightDown);
+            float patience = Data.LoseAggroTime + (under && navMove != null ? 3f : 0f); // already on its way down to him: the edge of the floor may hide him
             float reach = Aggro ? sx * Data.AggroSight : dx * Facing >= 0f ? sx : Data.SightBehind;
             if (MathF.Abs(dx) <= reach && dy <= (Aggro ? sy * Data.AggroSight : sy) && InView(map, target.Center))
             {
                 if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
                 Alert();
             }
-            else if (Aggro && (lostTimer += dt) > Data.LoseAggroTime && (Body.Grounded || Body.Flying))
+            else if (Aggro && (lostTimer += dt) > patience && (Body.Grounded || Body.Flying))
             {
                 Aggro = false; lostMark = 0.9f; patrolDir = Facing; navMove = null; wanderTimer = 0.8f;
             }
@@ -817,6 +823,7 @@ namespace SoulRelease.Enemies
         {
             attack ??= Data.Attack;
             Current = State.Attack;
+            huskMove = null;
             Attack = new AttackInstance(attack, this);
             GameEvents.RaiseEnemyAttackStarted(this);
             fired = false;
@@ -834,6 +841,7 @@ namespace SoulRelease.Enemies
                 struck = true;
                 if (a.Sound != null) GameEvents.RaiseBossSound(a.Sound, Body.Feet);
                 if (a.Damage >= 2 && Body.Grounded && a.Hitbox != null) SlamAt = Body.Feet + new Vector2(Facing * (a.Hitbox.X + a.Hitbox.W * 0.7f), 0f);
+                if (Data.Husk != null) HuskBlow(ctx, target);
             }
 
             if (Data.Brain == "flier" && active) Body.Velocity = swoopDir * a.Lunge;
