@@ -96,7 +96,7 @@
     "shieldbearer":  { "spot": "growl", "attack": "enemy_attack", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust_brute", "pitch": 0.82 },
     "wraith":        { "spot": "whisper", "attack": "whisper", "hurt": "whisper", "death": "whisper", "vanish": "dissolve", "pitch": 1.35 },
     "husk_brute":    { "spot": "growl", "attack": "roar", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust_brute", "pitch": 0.72 },
-    "bone_caster":   { "attack": "whisper", "hurt": "bones", "death": "bones", "vanish": "dust_bones", "pitch": 0.8 },
+    "bone_caster":   { "spot": "whisper", "attack": "whisper", "hurt": "bones", "death": "bones", "vanish": "dust_bones", "pitch": 0.8 },
     "husk_elder":    { "spot": "roar", "attack": "roar", "hurt": "enemy_hurt", "death": "roar", "vanish": "dust_elder", "pitch": 0.6 },
     "hollow_seraph": { "hurt": "seraph_hurt", "vanish": "dust_elder" }
   },

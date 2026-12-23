@@ -61,7 +61,10 @@ namespace SoulRelease.Game
                 foreach (var g in game.Input.GameControllers) log.AppendLine($"not understood: {g.Name} {g.ProductId}");
 
                 Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;
-                Check("menu: d-pad right on FIGHT leaves the map alone", game.mapIndex == 0);
+                Check("menu: d-pad right on FIGHT picks wave 5, the first boss", game.mapIndex == 0 && game.startWave == 5);
+                Shot("pad_wave.png");
+                Set(GamePadButton.PadLeft, true); yield return Tap; Set(GamePadButton.PadLeft, false); yield return Tap;
+                Check("menu: d-pad left goes back to wave 1", game.startWave == 1);
                 Set(GamePadButton.PadDown, true); yield return Tap; Set(GamePadButton.PadDown, false); yield return Tap;
                 Check("menu: d-pad down moves to MAP", game.menuChoice == 1);
                 Set(GamePadButton.PadRight, true); yield return Tap; Set(GamePadButton.PadRight, false); yield return Tap;

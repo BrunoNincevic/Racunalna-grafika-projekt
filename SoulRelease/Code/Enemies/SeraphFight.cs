@@ -577,35 +577,14 @@ namespace SoulRelease.Enemies
         public void DrawHud(PixelRenderer r)
         {
             DrawBar(r);
-            // her name, once, when she screams
-            const float show = 2.4f;
-            if (titleTime >= show) return;
-            float a = MathUtil.Clamp(titleTime / 0.25f, 0f, 1f) * MathUtil.Clamp((show - titleTime) / 0.5f, 0f, 1f);
-            const string name = "THE HOLLOW SERAPH", line = "SHE KNELT UNTIL NOTHING WAS LEFT INSIDE";
-            r.FillRect(0, 96, PixelRenderer.Width, 62, new Color((byte)0, (byte)0, (byte)0, (byte)(150 * a)));
-            r.Text(name, (PixelRenderer.Width - PixelRenderer.TextWidth(name, 5)) / 2f, 106, Fade(new Color(206, 226, 224), a), 5);
-            r.Text(line, (PixelRenderer.Width - PixelRenderer.TextWidth(line, 2)) / 2f, 140, Fade(new Color(120, 160, 160), a), 2);
+            BossHud.DrawTitle(r, "THE HOLLOW SERAPH", "SHE KNELT UNTIL NOTHING WAS LEFT INSIDE", titleTime); // once, when she screams
         }
 
-        private static Color Fade(Color c, float a) => new((byte)(c.R * a), (byte)(c.G * a), (byte)(c.B * a), (byte)(255 * a));
-
-        /// <summary>The wide bar along the bottom of the screen, with her name over it.</summary>
         private void DrawBar(PixelRenderer r)
         {
             if (barFill <= 0f || Current == Stage.Over) return;
             float a = Current == Stage.Dying ? MathUtil.Clamp(2.2f - time, 0f, 1f) : MathF.Min(1f, barFill * 3f);
-            const float w = 540f, x = (PixelRenderer.Width - w) / 2f, y = 331f, h = 8f;
-            float health = MathF.Max(0f, Boss.Health) / Boss.MaxHealth;
-            r.Text(Boss.Data.Name, x, y - 14f, Fade(new Color(214, 206, 196), a), 2);
-            r.FillRect(x - 3, y - 3, w + 6, h + 6, Fade(new Color(8, 7, 11), a));
-            r.OutlineRect(new Aabb(x - 2, y - 2, w + 4, h + 4), Fade(new Color(120, 104, 76), a));
-            r.FillRect(x, y, w, h, Fade(new Color(34, 18, 24), a));
-            r.FillRect(x, y, w * MathF.Min(barLag, barFill), h, Fade(new Color(206, 168, 84), a)); // what the last blows took
-            float red = w * MathF.Min(health, barFill);
-            r.FillRect(x, y, red, h, Fade(new Color(142, 26, 34), a));
-            r.FillRect(x, y, red, 2, Fade(new Color(196, 58, 56), a));
-            // little points at both ends
-            foreach (float e in new[] { x - 7f, x + w + 4f }) { r.FillRect(e, y + 2, 3, 4, Fade(new Color(160, 138, 96), a)); r.FillRect(e + 1, y, 1, 8, Fade(new Color(160, 138, 96), a)); }
+            BossHud.DrawBar(r, Boss.Data.Name, MathF.Max(0f, Boss.Health) / Boss.MaxHealth, barLag, barFill, a);
         }
     }
 }

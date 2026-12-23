@@ -206,6 +206,8 @@
       "maxHealth": 2, "moveSpeed": 50, "accel": 600, "knockbackScale": 1.0,
     "contactDamage": 1,
       "brain": "caster",
+      "needsSight": true, "sightRange": [250, 120], "sightBehind": 90, // casts only at what it has seen: no farther, and not through stone
+      "aggroSight": 1.15, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
       "keepDistance": [110, 210],
       "attackCooldown": 2.4,
       "attack": {
@@ -215,7 +217,8 @@
     },
     {
       // Mini boss every 5 waves: the Husk Brute's art, bigger and tougher.
-      "id": "husk_elder", "name": "Husk Elder", "boss": true,
+      "id": "husk_elder", "name": "GORMAUL, THE HUSK ELDER", "boss": true,
+      "bossLine": "THE FIRST TO LOSE HIS SOUL, THE LAST TO FALL",
       "sprites": {
         "folder": "husk_brute", "facing": -1, "pivot": [35, 64], "scale": 1.5, "tint": [255, 200, 170],
         "animations": {

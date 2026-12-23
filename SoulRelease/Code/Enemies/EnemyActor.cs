@@ -206,7 +206,7 @@ namespace SoulRelease.Enemies
                     switch (Data.Brain)
                     {
                         case "flier": UpdateFlier(target, dt); break;
-                        case "caster": moveX = UpdateCaster(target); break;
+                        case "caster": moveX = UpdateCaster(ctx.Map, target, dt); break;
                         case "shieldbearer": moveX = UpdateShieldbearer(ctx.Map, target, ctx.Player, dt); break;
                         case "crawler": moveX = UpdateCrawler(ctx.Map, target, dt); break;
                         case "wallcrawler": UpdateWallCrawler(ctx.Map, dt); break;
@@ -505,22 +505,28 @@ namespace SoulRelease.Enemies
             }
         }
 
-        /// <summary>Bone Caster: walk to stay at a comfortable range, then fire a bolt.</summary>
-        private float UpdateCaster(Target target)
+        /// <summary>Bone Caster: wanders until it sees the hero, then walks to stay at a comfortable range and fires bolts while it has him in view.</summary>
+        private float UpdateCaster(TileMap map, Target target, float dt)
         {
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
+            if (Data.NeedsSight)
+            {
+                bool knew = Aggro;
+                if (!Notices(map, target, dt) && Body.Grounded) return Wander(map, dt);
+                if (Aggro && !knew) attackCooldown = MathF.Max(attackCooldown, 0.6f); // a moment between seeing him and the first bolt
+            }
             float dx = target.Feet.X - Body.Feet.X;
             float dist = MathF.Abs(dx);
             Facing = dx < 0 ? -1 : 1;
 
-            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null)
+            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null && (!Data.NeedsSight || lostTimer <= 0f && InView(map, target.Center)))
             {
                 StartAttack();
                 return 0f;
             }
 
             float moveX = 0f;
-            if (dist < Data.KeepDistance[0]) moveX = -MathF.Sign(dx);       // too close: back off
+            if (dist < Data.KeepDistance[0]) moveX = Body.Grounded && EdgeAhead(map, -MathF.Sign(dx), 3f) ? 0f : -MathF.Sign(dx); // too close: back off, but not over an edge
             else if (dist > Data.KeepDistance[1]) moveX = MathF.Sign(dx);   // too far: approach
             if (moveX != 0f && Body.WallContact == MathF.Sign(moveX)) moveX = 0f; // cornered
 

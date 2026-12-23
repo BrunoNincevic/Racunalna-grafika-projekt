@@ -222,8 +222,12 @@ namespace SoulRelease.Player
 
             UpdateAnimation(input);
             Animator.Update(Attack != null ? dt * Attack.Data.Speed : dt);
-            // the nudge glides, so the picture never jumps sideways; only a dash into a wall and a jump off one need it at once
-            artNudge = lastState == State.WallSlide && Current != State.WallSlide ? ArtNudge(map) : Approach(artNudge, ArtNudge(map), (Current == State.Dash ? 900f : 200f) * dt);
+            // the nudge glides too slowly to see; only a dash into a wall and a jump off one need it at once
+            bool offWall = Animator.Current?.Name == "wallJump";
+            float nudge = ArtNudge(map);
+            // flying at a wall: the picture stops there while the body goes the last few pixels
+            float glide = nudge * before.X < 0f && MathF.Abs(nudge) > MathF.Abs(artNudge) ? MathF.Abs(before.X) + 20f : 0f;
+            artNudge = lastState == State.WallSlide && offWall ? nudge : Approach(artNudge, nudge, MathF.Max(glide, Current == State.Dash || offWall ? 900f : 90f) * dt);
             artLift = Approach(artLift, 0f, 60f * dt);
             lastState = Current;
             Rig?.Follow(Animator.Current?.Name, MathF.Abs(Body.Velocity.X), dt);
@@ -324,7 +328,7 @@ namespace SoulRelease.Player
             // Wall slide: in the air, falling, pushing into a wall
             if (Data.WallSlideSpeed > 0f && !Body.Grounded && Body.Velocity.Y > 0f && Body.WallContact != 0
                 && input.MoveX != 0f && MathF.Sign(input.MoveX) == Body.WallContact && sprites.Has("wallSlide")
-                && !FloorWithin(map, Data.WallSlideMinHeight))
+                && !FloorWithin(map, Data.WallSlideMinHeight) && WallAt(map, Body.WallContact, -Body.Height * 0.6f) && WallAt(map, Body.WallContact, 8f))
             {
                 Current = State.WallSlide;
                 Facing = Data.WallSlideFacesWall ? Body.WallContact : -Body.WallContact; // which way the skin's slide art looks
@@ -341,6 +345,10 @@ namespace SoulRelease.Player
             }
             TryStartBufferedAttack();
         }
+
+        /// <summary>Is there stone right beside him, this far under his feet (negative: above them)? The side of a thin ledge is no wall.</summary>
+        private bool WallAt(TileMap map, int side, float y) =>
+            map.Get(TileMap.ToTile(Body.Feet.X + side * (Body.Width * 0.5f + 2f)), TileMap.ToTile(Body.Feet.Y + y)) == TileKind.Solid;
 
         /// <summary>Is there something to land on less than this far under his feet? (Acid is not.)</summary>
         private bool FloorWithin(TileMap map, float distance)
@@ -679,16 +687,21 @@ namespace SoulRelease.Player
             float speedX = MathF.Abs(Body.Velocity.X);
             bool wantsMove = input.MoveX != 0f && landStunTimer <= 0f;
 
+            // about to slide down a wall: no fall pose for the few frames before it
+            bool toWall = !grounded && Body.WallContact != 0 && MathF.Sign(input.MoveX) == Body.WallContact;
+
             // A one-shot movement animation keeps playing until it ends or something more important happens
             if (moveAnim != null)
             {
                 bool airMove = moveAnim is "jump" or "jumpRun" or "wallJump";
+                // a low hop, or a jump that ends at a ceiling: the legs still finish coming up, instead of flipping to the fall at once
+                if (moveAnim is "jump" or "jumpRun" && !grounded && !Animator.Finished && Body.Velocity.Y < 160f) return;
                 bool interrupted = airMove
-                    ? grounded || Body.Velocity.Y > -60f                     // reached the apex or landed
+                    ? grounded || Body.Velocity.Y > (toWall ? 1f : -60f)                     // reached the apex or landed
                     : !grounded                                              // ground moves end when leaving the ground
                       || (moveAnim is "land" or "runStop") && wantsMove      // moving cancels a landing/skid
                       || moveAnim == "runStart" && !wantsMove;
-                if (airMove && !grounded && Animator.Finished && Body.Velocity.Y < -60f) return; // hold last rising frame
+                if (airMove && !grounded && Animator.Finished && Body.Velocity.Y < (toWall ? 1f : -60f)) return; // hold last rising frame
                 if (!interrupted && !Animator.Finished) return;
                 if (moveAnim == "turn") drawFacing = 0;
                 moveAnim = null;
@@ -697,7 +710,7 @@ namespace SoulRelease.Player
             string previous = Animator.Current?.Name;
             if (!grounded)
             {
-                if (Body.Velocity.Y < -60f) Animator.Play(sprites.Get(jumpedFromRun && sprites.Has("jumpRun") ? "jumpRun" : "jump"));
+                if (Body.Velocity.Y < (toWall ? 1f : -60f)) Animator.Play(sprites.Get(jumpedFromRun && sprites.Has("jumpRun") ? "jumpRun" : "jump"));
                 else if (Body.Velocity.Y < 90f && sprites.Has("apex")) Animator.Play(sprites.Get("apex"));
                 else Animator.Play(sprites.Get("fall"));
                 return;
@@ -755,6 +768,8 @@ namespace SoulRelease.Player
                     for (int tx = TileMap.ToTile(Body.Feet.X), n = 0; n < 6; n++, tx += side)
                         if (map.Get(tx, ty) == TileKind.Solid)
                         {
+                            // ledges and blocks he jumps past are no wall: only stone that goes on above and below him
+                            if (map.Get(tx, ty - 2) != TileKind.Solid || map.Get(tx, ty + 2) != TileKind.Solid) break;
                             free = MathF.Min(free, side > 0 ? tx * TileMap.TileSize - Body.Feet.X : Body.Feet.X - (tx + 1) * TileMap.TileSize);
                             break;
                         }

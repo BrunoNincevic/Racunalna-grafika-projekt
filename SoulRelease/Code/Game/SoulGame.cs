@@ -47,6 +47,9 @@ namespace SoulRelease.Game
         private ProjectileSystem projectiles;
         private readonly EnemyContext enemyContext = new();
         private int startWave = 1;
+        private int runFrom = 1;     // the wave this run started at: only runs from the first one count as records
+        private static readonly int[] StartWaves = { 1, 5, 10, 15, 20 };
+        private BossHud bossHud = new();
         private Texture soulGlow;
         private UpgradeSystem upgrades;
         private List<UpgradeData> offer;
@@ -189,6 +192,8 @@ namespace SoulRelease.Game
         private void StartRun()
         {
             if (runMap != null) SubmitRun(); // the run being left
+            runFrom = startWave;
+            bossHud = new BossHud();
             GameEvents.Clear();
             FeelData.Reload(); // feel.json is read again every run, so a restart picks up edits
             ScreenShake.Enabled = ShakeOn;
@@ -438,6 +443,7 @@ namespace SoulRelease.Game
             soundDirector.Ear = camera.View.X + PixelRenderer.Width / 2f;
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
+            bossHud.Update(enemies, dt);
             if (seraph != null)
             {
                 seraph.Update(dt);
@@ -569,7 +575,7 @@ namespace SoulRelease.Game
                 var box = e.Hurtbox;
                 if (renderer.Sees(box.X, box.Y, box.W, box.H)) continue;
                 var to = box.Center - camera.View;
-                float x = Math.Clamp(to.X, 14f, PixelRenderer.Width - 14f), y = Math.Clamp(to.Y, 46f, PixelRenderer.Height - 22f);
+                float x = Math.Clamp(to.X, 14f, PixelRenderer.Width - 14f), y = Math.Clamp(to.Y, 46f, PixelRenderer.Height - (bossHud.Any ? 56f : 22f)); // above a boss bar
                 float pulse = 0.65f + 0.35f * MathF.Sin(GameClock.Time * 5f);
                 var c = new Color((byte)(200 * pulse), (byte)(50 * pulse), (byte)(46 * pulse), (byte)255);
                 float dx = to.X - x, dy = to.Y - y;
@@ -605,7 +611,7 @@ namespace SoulRelease.Game
         /// <summary>On death, on leaving a run, and at each new wave (so closing the window loses little).</summary>
         private void SubmitRun()
         {
-            if (runMap != null) bestRuns.Submit(runMap, ThisRun);
+            if (runMap != null && runFrom == 1) bestRuns.Submit(runMap, ThisRun);
             submittedWave = waves.Wave;
         }
         private float[] shotTimes;
@@ -882,7 +888,7 @@ namespace SoulRelease.Game
         /// <summary>Pause screen: the record to beat, or that this run already beats it.</summary>
         private void DrawRecordLine(float y)
         {
-            if (bestRuns.Saves && ThisRun.Beats(bestBefore)) Centered("NEW BEST", y + 8, new Color(255, 214, 120), 2);
+            if (bestRuns.Saves && runFrom == 1 && ThisRun.Beats(bestBefore)) Centered("NEW BEST", y + 8, new Color(255, 214, 120), 2);
             else if (bestBefore != null) DrawRecord("BEST RUN", bestBefore.ToString(), y);
         }
 
@@ -932,9 +938,10 @@ namespace SoulRelease.Game
             if (input.MenuDownPressed) menuChoice = (menuChoice + 1) % items;
             if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
             int side = input.MenuRightPressed ? 1 : input.MenuLeftPressed ? -1 : 0;
-            if (side != 0 && menuChoice is >= 1 and <= 4)
+            if (side != 0 && menuChoice is >= 0 and <= 4)
             {
-                if (menuChoice == 1) mapIndex = (mapIndex + side + n) % n;
+                if (menuChoice == 0) startWave = StartWaves[(Math.Max(0, Array.IndexOf(StartWaves, startWave)) + side + StartWaves.Length) % StartWaves.Length];
+                else if (menuChoice == 1) mapIndex = (mapIndex + side + n) % n;
                 else if (menuChoice == 2) ChangeHero(side);
                 else sound.ChangeVolume(musicOne: menuChoice == 3, side);
                 sound.Play("ui_move");
@@ -970,7 +977,7 @@ namespace SoulRelease.Game
             Centered("SOUL RELEASE", 28, MenuGold, 6);
             var hero = heroes[heroIndex];
             string Pick(int item, string name) => menuChoice == item ? $"< {name} >" : name;
-            DrawMenuItems(new[] { MenuItems[0], Pick(1, data.Name.ToUpperInvariant()), Pick(2, hero.Name), Volume(MenuItems[3], sound.User.Music), Volume(MenuItems[4], sound.User.Effects), $"{MenuItems[5]}   {(ShakeOn ? "ON" : "OFF")}", MenuItems[6] }, menuChoice, 72, 21f);
+            DrawMenuItems(new[] { Pick(0, $"{MenuItems[0]} FROM WAVE {startWave}{(startWave > 1 ? " - BOSS" : "")}"), Pick(1, data.Name.ToUpperInvariant()), Pick(2, hero.Name), Volume(MenuItems[3], sound.User.Music), Volume(MenuItems[4], sound.User.Effects), $"{MenuItems[5]}   {(ShakeOn ? "ON" : "OFF")}", MenuItems[6] }, menuChoice, 72, 21f);
             if (hero.Idle != null) renderer.DrawSprite(hero.Idle, (int)(menuTime * hero.Idle.Fps) % hero.Idle.Frames.Length, new Vector2(84, 236), 1, Color.White); // the chosen hero, twice his size
             Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
 
@@ -981,7 +988,7 @@ namespace SoulRelease.Game
             Centered(bestRuns.For(data.Id)?.ToString() ?? "NONE YET", 263, MenuPale, 2);
 
             string hint = input.UsingPad ? $"STICK OR D-PAD CHOOSE   -   LEFT/RIGHT CHANGE   -   {input.Pad.Label(input.Pad.Map.Confirm)} PICK"
-                : "W/S CHOOSE   -   A/D CHANGE MAP, HERO, VOLUME OR SHAKE   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
+                : "W/S CHOOSE   -   A/D CHANGE WAVE, MAP, HERO, VOLUME OR SHAKE   -   ENTER, SPACE OR J TO CONFIRM   -   ESC QUIT";
             Centered(hint, PixelRenderer.Height - 30, MenuDim, 1);
             Centered("MUSIC: NORTH FANTASY MUSIC, TORONE, CONGUSBONGUS (CC BY 4.0, CC0)", PixelRenderer.Height - 16, new Color(105, 95, 88), 1);
         }
@@ -1060,16 +1067,9 @@ namespace SoulRelease.Game
             string w = waves.Endless ? $"WAVE {waves.Wave}  ENDLESS" : $"WAVE {waves.Wave} / {waves.TotalWaves}";
             renderer.Text(w, (PixelRenderer.Width - PixelRenderer.TextWidth(w, 2)) / 2, 8, gold, 2);
 
-            // Boss health bar
-            var boss = enemies.FirstOrDefault(e => e.Data.Boss && e.Data.Seraph == null && e.Alive && e.CanBeHit);
+            // Boss health bars and names
             seraph?.DrawHud(renderer);
-            if (boss != null)
-            {
-                float bw = 300, bx = (PixelRenderer.Width - bw) / 2, by = 26;
-                renderer.FillRect(bx - 2, by - 2, bw + 4, 8, new Color(10, 8, 12));
-                renderer.FillRect(bx, by, bw * Math.Max(0, boss.Health) / boss.MaxHealth, 4, new Color(170, 40, 40));
-                renderer.Text(boss.Data.Name, (PixelRenderer.Width - PixelRenderer.TextWidth(boss.Data.Name)) / 2, by + 8, new Color(200, 160, 150));
-            }
+            bossHud.Draw(renderer);
 
             // Wave banners
             string big = null, small = null;
@@ -1077,7 +1077,7 @@ namespace SoulRelease.Game
             {
                 case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel") && !args.Contains("--showcase") && !args.Contains("--ledge-show"):
                     big = $"WAVE {waves.Wave}";
-                    small = waves.Title != null ? waves.Title : waves.IsBossWave ? "THE HUSK ELDER AWAKENS" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
+                    small = waves.Title != null ? waves.Title : waves.IsBossWave ? "SOMETHING OLD IS WAKING" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
                     break;
                 case WaveDirector.Phase.Cleared:
                     big = "WAVE CLEARED";
@@ -1113,7 +1113,7 @@ namespace SoulRelease.Game
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
                     var run = ThisRun;
                     Centered(run.ToString(), 178, new Color(200, 180, 150), 2);
-                    if (bestRuns.Saves && run.Beats(bestBefore)) Centered("NEW BEST", 194, new Color(255, 214, 120), 2);
+                    if (bestRuns.Saves && runFrom == 1 && run.Beats(bestBefore)) Centered("NEW BEST", 194, new Color(255, 214, 120), 2);
                     else if (bestBefore != null) Centered($"BEST:   {bestBefore}", 194, new Color(150, 135, 120), 2);
                     string sub = $"{(input.UsingPad ? $"{input.Pad.Label(input.Pad.Map.Confirm)} TO RISE AGAIN   -   {input.Pad.Label(input.Pad.Map.Back)} MENU" : "PRESS R TO RISE AGAIN   -   ESC MENU")}";
                     renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 280, new Color(200, 180, 150), 2);
@@ -1242,6 +1242,8 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 if (game.args.Contains("--acid-test")) { game.AcidTest(); game.Exit(); return; }
                 if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
+                if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }
+                if (game.args.Contains("--jump-test")) { game.JumpTest(); game.Exit(); return; }
                 if (game.args.Contains("--ledge-test")) { game.LedgeTest(); game.Exit(); return; }
                 if (game.args.Contains("--wave-test")) { game.WaveTest(); game.Exit(); return; }
                 if (game.args.Contains("--shield-test")) { game.ShieldTest(); game.Exit(); return; }

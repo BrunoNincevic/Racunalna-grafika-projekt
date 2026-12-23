@@ -372,6 +372,8 @@ namespace SoulRelease.Data
         public float RunAttackRange { get; set; } = 64f;
         /// <summary>Chaser: wanders its platform until it sees the hero (sightRange ahead, sightBehind at its back), and only then runs.</summary>
         public bool NeedsSight { get; set; }
+        /// <summary>Boss: the line under his name when he comes.</summary>
+        public string BossLine { get; set; }
         public float SightBehind { get; set; } = 60f;
         /// <summary>Once it is after the hero it sees this much farther (1 = loses him right at the edge of its sight).</summary>
         public float AggroSight { get; set; } = 1.5f;
