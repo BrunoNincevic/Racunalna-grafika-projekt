@@ -265,7 +265,8 @@ namespace SoulRelease.Game
             kills = 0;
             deathTimer = 0f;
             submittedWave = waves.Wave;
-            worldFx.Start(player);
+            worldFx.Start(player, playerData.Wings != null ? library.LoadSet(playerData.Wings) : null);
+            if (args.Contains("--double-jump")) player.DoubleJump = true; // testing: as if he had earned it
             ScreenShake.Reset();
             particles.Clear();
             runDustTimer = 0f;
@@ -1265,6 +1266,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }
+                if (game.args.Contains("--double-jump-test")) { game.DoubleJumpTest(); game.Exit(); return; }
                 if (game.args.Contains("--jump-test")) { game.JumpTest(); game.Exit(); return; }
                 if (game.args.Contains("--ledge-test")) { game.LedgeTest(); game.Exit(); return; }
                 if (game.args.Contains("--wave-test")) { game.WaveTest(); game.Exit(); return; }
@@ -1600,6 +1602,14 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--ledge-show"))
                 {
                     LedgeShow(input, t);
+                    return;
+                }
+                if (game.args.Contains("--wing-show"))
+                {
+                    // --moves --wing-show --double-jump --record 6 --follow: the double jump standing, running, and with an attack
+                    if (At(0.1f)) { game.player.Body.Feet = game.OpenAir(out _); game.player.Body.Velocity = Vector2.Zero; }
+                    if (In(2.2f, 3.2f)) move = 1f; if (In(4.0f, 5.0f)) move = -1f;
+                    input.Override(move, At(0.6f) || At(0.95f) || At(2.4f) || At(2.75f) || At(4.2f) || At(4.55f), In(0.6f, 0.9f) || In(0.95f, 1.4f) || In(2.4f, 2.7f) || In(2.75f, 3.2f) || In(4.2f, 4.5f) || In(4.55f, 5f), false, At(4.75f), false, false, false);
                     return;
                 }
                 if (game.args.Contains("--showcase"))

@@ -270,6 +270,12 @@ namespace SoulRelease.Data
         /// <summary>A dash pressed up to this many seconds too early (cooldown, hitstop) still happens.</summary>
         public float DashBuffer { get; set; } = 0.12f;
         public int AirDashes { get; set; } = 1;
+        /// <summary>Strength of the second jump in the air, as a part of jumpVelocity (only once he has earned it: PlayerController.DoubleJump).</summary>
+        public float AirJump { get; set; } = 0.97f;
+        /// <summary>The wings of the second jump, one clip ("beat"); the pivot is where they grow from his back.</summary>
+        public SpriteSetData Wings { get; set; }
+        /// <summary>Where on him that is, from the feet, as if he faced right.</summary>
+        public float[] WingsAt { get; set; } = { -7f, -27f };
         /// <summary>If a dash would end inside an enemy (a big boss), it keeps going up to this many extra seconds.</summary>
         public float DashPhaseExtra { get; set; } = 0.25f;
         /// <summary>Short safety after a dash so you don't get bumped the instant you come out.</summary>

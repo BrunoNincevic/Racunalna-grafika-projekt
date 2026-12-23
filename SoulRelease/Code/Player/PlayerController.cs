@@ -78,6 +78,9 @@ namespace SoulRelease.Player
         private float dashBufferTimer; // a dash pressed a moment too early still comes out
         private float dashExtra;
         private int airDashesLeft;
+        private bool airJumpReady;
+        /// <summary>He may jump once more in the air. Earned during a run (the Hollow Seraph's death gives it); a new run starts without it.</summary>
+        public bool DoubleJump { get; set; }
         private AttackInstance dashCut; // this dash wounds whoever it passes through (Reaping Step), null = a plain dodge
         private float dashCutTimer;
         /// <summary>Dashing, and this dash wounds (WorldEffects draws its red trail).</summary>
@@ -156,7 +159,7 @@ namespace SoulRelease.Player
             if (dt <= 0f) return;
 
             bool wasGrounded = Body.Grounded;
-            if (Body.Grounded) { coyoteTimer = Data.CoyoteTime; airDashesLeft = Data.AirDashes; }
+            if (Body.Grounded) { coyoteTimer = Data.CoyoteTime; RefreshAir(); }
             else coyoteTimer -= dt;
 
             jumpBufferTimer = input.JumpPressed ? Data.JumpBuffer : jumpBufferTimer - dt;
@@ -309,6 +312,14 @@ namespace SoulRelease.Player
             {
                 Jump(-Data.JumpVelocity);
             }
+            else if (jumpBufferTimer > 0f && DoubleJump && airJumpReady && !Body.Grounded && !(Body.Velocity.Y > 0f && FloorWithin(map, Body.Velocity.Y * 0.05f)))
+            {
+                // the second jump, on wings (a press just above the floor waits for the floor instead)
+                airJumpReady = false;
+                wallJumpAway = 0;
+                wallJumpLockTimer = 0f;
+                Jump(-Data.JumpVelocity * Data.AirJump, inAir: true);
+            }
 
             // Variable jump height: let go early to jump lower
             if (!input.JumpHeld && Body.Velocity.Y < 0f && !jumpCutDone)
@@ -440,7 +451,7 @@ namespace SoulRelease.Player
             // Keep pressing into the wall to stay on it
             int away = Data.WallSlideFacesWall ? -Facing : Facing;
             Body.Velocity.X = Body.WallContact != 0 ? Body.WallContact * 30f : -away * 30f;
-            airDashesLeft = Data.AirDashes;
+            RefreshAir();
 
             if (jumpBufferTimer > 0f)
             {
@@ -470,7 +481,10 @@ namespace SoulRelease.Player
             }
         }
 
-        private void Jump(float velocityY)
+        /// <summary>Floor, wall or a pogo: the air dash and the second jump are his again.</summary>
+        private void RefreshAir() { airDashesLeft = Data.AirDashes; airJumpReady = true; }
+
+        private void Jump(float velocityY, bool inAir = false)
         {
             leapt = true;
             Body.Velocity.Y = velocityY;
@@ -478,8 +492,8 @@ namespace SoulRelease.Player
             coyoteTimer = 0f;
             jumpCutDone = false;
             jumpedFromRun = MathF.Abs(Body.Velocity.X) > 60f;
-            PlayMove(jumpedFromRun && sprites.Has("jumpRun") ? "jumpRun" : "jump");
-            GameEvents.RaisePlayerJumped();
+            PlayMove(inAir && sprites.Has("airJump") ? "airJump" : jumpedFromRun && sprites.Has("jumpRun") ? "jumpRun" : "jump");
+            if (inAir) GameEvents.RaisePlayerAirJumped(); else GameEvents.RaisePlayerJumped();
         }
 
         private void OnLanded(float fallHeight)
@@ -574,7 +588,7 @@ namespace SoulRelease.Player
                     // Down-air pogo: bounce off what you hit
                     Body.Velocity.Y = -Attack.Data.Pogo;
                     jumpCutDone = true;
-                    airDashesLeft = Data.AirDashes;
+                    RefreshAir();
                 }
             }
 
@@ -693,9 +707,9 @@ namespace SoulRelease.Player
             // A one-shot movement animation keeps playing until it ends or something more important happens
             if (moveAnim != null)
             {
-                bool airMove = moveAnim is "jump" or "jumpRun" or "wallJump";
+                bool airMove = moveAnim is "jump" or "jumpRun" or "wallJump" or "airJump";
                 // a low hop, or a jump that ends at a ceiling: the legs still finish coming up, instead of flipping to the fall at once
-                if (moveAnim is "jump" or "jumpRun" && !grounded && !Animator.Finished && Body.Velocity.Y < 160f) return;
+                if (moveAnim is "jump" or "jumpRun" or "airJump" && !grounded && !Animator.Finished && Body.Velocity.Y < 160f) return;
                 bool interrupted = airMove
                     ? grounded || Body.Velocity.Y > (toWall ? 1f : -60f)                     // reached the apex or landed
                     : !grounded                                              // ground moves end when leaving the ground

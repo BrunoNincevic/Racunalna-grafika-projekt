@@ -87,8 +87,12 @@ namespace SoulRelease.Presentation
         private readonly HashSet<EnemyActor> collapsed = new(); // skeletons whose corpse already came apart
 
         /// <summary>Call once per run, after GameEvents.Clear().</summary>
-        public void Start(PlayerController hero)
+        public void Start(PlayerController hero, SpriteSet wings = null)
         {
+            wingBeat = wings?.Get("beat");
+            wingHero = hero;
+            wingTime = -1f;
+            GameEvents.PlayerAirJumped += SpreadWings;
             sparks.Clear();
             solid.Clear();
             steps.Clear();
@@ -119,6 +123,7 @@ namespace SoulRelease.Presentation
         {
             if (dt <= 0f) return;
             if (hero.Alive) HeroSteps(hero);
+            if (wingTime >= 0f && wingBeat != null && (wingTime += dt) >= wingBeat.Duration) wingTime = -1f;
             foreach (var e in enemies)
                 if (e.Alive && e.Current != EnemyActor.State.Spawning) EnemySteps(e);
             foreach (var e in enemies) // the heap of a dead skeleton falls apart as it starts to fade
@@ -241,6 +246,7 @@ namespace SoulRelease.Presentation
                 s.WallCarry = 0f;
             }
             if (hero.Data.SoulDash) SoulDash(hero, moved);
+            Wings(hero, moved);
             if (hero.DashCuts)
             {
                 // the blade's red trail, along the whole way he came this frame
@@ -299,6 +305,40 @@ namespace SoulRelease.Presentation
                     sparks.Emit(chest + from, -from / life * 1.25f + body.Velocity * 0.7f, life, SoulGold, SoulHot, 0f, sparks.Range(1f, 1.9f), Look.Streak);
                 }
             soulDashing = now;
+        }
+
+        // ---- the wings of the second jump
+        private SpriteAnim wingBeat;
+        private PlayerController wingHero;
+        private float wingTime = -1f; // seconds into the beat, -1 = no wings
+        private int WingFrame => Math.Clamp((int)(wingTime * wingBeat.Fps), 0, wingBeat.Frames.Length - 1);
+        private Vector2 WingRoot => wingHero.ArtFeet + new Vector2(wingHero.Data.WingsAt[0] * wingHero.Facing, wingHero.Data.WingsAt[1]);
+
+        /// <summary>They burst out of his back, beat down once and fall apart into embers. Light rushes down where he stood in the air.</summary>
+        private void SpreadWings()
+        {
+            wingTime = wingBeat != null ? 0f : -1f;
+            var feet = wingHero.Body.Feet;
+            for (int i = 0; i < 26; i++)
+            {
+                float a = sparks.Range(0.15f, MathF.PI - 0.15f), v = sparks.Range(40f, 190f); // a fan, downwards
+                sparks.Emit(feet + new Vector2(sparks.Range(-9f, 9f), sparks.Range(-16f, -2f)), new Vector2(MathF.Cos(a) * 1.3f, MathF.Sin(a)) * v, sparks.Range(0.18f, 0.42f), SoulHot, SoulCool, 0f, sparks.Range(1.1f, 2.2f), Look.Streak);
+            }
+        }
+
+        private void Wings(PlayerController hero, Vector2 moved)
+        {
+            if (wingTime < 0f || wingBeat?.Painted == null) return;
+            // whatever else he starts to do up there, the wings are gone at once: only embers are left
+            bool cut = hero.Body.Grounded || hero.Current is not (PlayerController.State.Normal or PlayerController.State.Attack);
+            int frame = WingFrame, painted = wingBeat.Painted[frame].Length;
+            if (painted > 0)
+                for (int i = cut ? 30 : 5; i > 0; i--)
+                {
+                    var at = wingBeat.PaintedPoint(frame, sparks.Random.Next(painted), WingRoot, hero.Facing);
+                    sparks.Emit(at - moved * sparks.Range(0f, 1f), new Vector2(sparks.Range(-18f, 18f), sparks.Range(-8f, 40f)), sparks.Range(0.25f, 0.7f), i % 3 == 0 ? SoulHot : SoulGold, SoulCool, 20f, sparks.Range(0.9f, 1.8f));
+                }
+            if (cut) wingTime = -1f;
         }
 
         /// <summary>Somewhere along his side that touches the wall, from the feet to the hip.</summary>
@@ -375,6 +415,7 @@ namespace SoulRelease.Presentation
         public void DrawFloor(PixelRenderer r)
         {
             blood.DrawStains(r);
+            if (wingTime >= 0f && wingBeat != null) r.DrawSprite(wingBeat, WingFrame, WingRoot, wingHero.Facing, Color.White);
             foreach (var g in ghosts)
             {
                 float left = 1f - g.Age / GhostLife, k = left * left * 0.6f;

@@ -27,6 +27,8 @@ namespace SoulRelease.Game
         public static event Action<HitInfo> Blocked;     // caught on a shield: no damage
         public static event Action<string> PlayerAttackStarted;
         public static event Action PlayerJumped;
+        /// <summary>The second jump, in the air (PlayerJumped is not raised for it).</summary>
+        public static event Action PlayerAirJumped;
         public static event Action PlayerLanded;
         public static event Action PlayerDashed;
         public static event Action<int> PlayerHurt;      // health left
@@ -48,6 +50,7 @@ namespace SoulRelease.Game
         public static void RaiseBlocked(in HitInfo hit) => Blocked?.Invoke(hit);
         public static void RaisePlayerAttackStarted(string attackId) => PlayerAttackStarted?.Invoke(attackId);
         public static void RaisePlayerJumped() => PlayerJumped?.Invoke();
+        public static void RaisePlayerAirJumped() => PlayerAirJumped?.Invoke();
         public static void RaisePlayerLanded() => PlayerLanded?.Invoke();
         public static void RaisePlayerDashed() => PlayerDashed?.Invoke();
         public static void RaisePlayerHurt(int healthLeft) => PlayerHurt?.Invoke(healthLeft);
@@ -68,6 +71,7 @@ namespace SoulRelease.Game
             Blocked = null;
             PlayerAttackStarted = null;
             PlayerJumped = null;
+            PlayerAirJumped = null;
             PlayerLanded = null;
             PlayerDashed = null;
             PlayerHurt = null;

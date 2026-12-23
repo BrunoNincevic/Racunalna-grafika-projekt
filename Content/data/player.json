@@ -3,8 +3,8 @@
 {
   // LOOK. Which skin (data/skins/<name>.json) to wear: it holds the sprites, the body box that fits
   // them and the attack frames/hitboxes. Try another with: SoulRelease.exe --skin <name>
-  "skin": "duelist",
-  "heroes": ["duelist", "hollow"], // the skins to choose from on the main menu; the choice is kept in settings.json
+  "skin": "hollow",
+  "heroes": ["hollow", "duelist"], // the skins to choose from on the main menu; the choice is kept in settings.json
 
   "maxHealth": 5,
 
@@ -30,6 +30,9 @@
   "dashCooldown": 0.45,
   "dashBuffer": 0.12,       // pressed this much too early still counts; a dash also cuts off any attack
   "airDashes": 1,
+  "airJump": 0.97,           // the second jump (earned from the Hollow Seraph), as a part of jumpVelocity: both together about 165 px (10 tiles)
+  "wings": { "folder": "hollow", "facing": 1, "pivot": [92, 79], "animations": { "beat": { "folder": "wings", "fps": 20, "loop": false } } },
+  "wingsAt": [-7, -27],
   "dashAttack": "dash",      // what a dash does to enemies it passes through: 0 damage until Reaping Step
   "dashCutCooldown": 2.5,    // after a dash has cut someone, the next ones are plain dodges for this long
 

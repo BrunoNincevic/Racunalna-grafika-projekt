@@ -22,6 +22,7 @@
       "turn":      { "folder": "turn",       "fps": 24, "loop": false, "frames": [2, 5] },
       "jump":      { "folder": "leap",       "fps": 16, "loop": false, "frames": [3, 8], "offsets": [[-6, 6], [-6, 25], [-6, 26], [-6, 27], [-6, 27], [-6, 27]] },
       "jumpRun":   { "folder": "leap",       "fps": 16, "loop": false, "frames": [4, 8], "offsets": [[-6, 25], [-6, 26], [-6, 27], [-6, 27], [-6, 27]] },
+      "airJump":   { "folder": "air_jump",   "fps": 18, "loop": false, "frames": [6, 12], "offset": [-6, 27] }, // thrown up by his wings, then the knees come up
       "fall":      { "folder": "leap",       "fps": 8,  "loop": true,  "frames": [11, 12], "offsets": [[-6, 13], [-6, 5]] },
       "land":      { "folder": "land",       "fps": 20, "loop": false, "frames": [1, 5] },
       "landHard":  { "folder": "land_hard",  "fps": 20, "loop": false, "frames": [1, 8] },

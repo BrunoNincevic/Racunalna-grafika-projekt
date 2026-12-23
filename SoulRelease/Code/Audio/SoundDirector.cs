@@ -31,6 +31,7 @@ namespace SoulRelease.Audio
             this.sound = sound; this.player = player; this.waves = waves; this.mapId = mapId;
             GameEvents.PlayerAttackStarted += id => Hero(sound.Data.Sounds.ContainsKey("slash_" + id) ? "slash_" + id : "slash");
             GameEvents.PlayerJumped += () => Hero("jump");
+            GameEvents.PlayerAirJumped += () => Hero("air_jump");
             GameEvents.PlayerLanded += () => { Hero("land"); stride = 0f; };
             GameEvents.PlayerDashed += () => Hero("dash");
             GameEvents.PlayerHurt += _ => Hero("hurt");

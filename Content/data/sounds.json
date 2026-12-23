@@ -24,6 +24,7 @@
     "block_heavy": { "files": ["audio/sfx/block_1.wav", "audio/sfx/block_2.wav"], "volume": 0.65, "pitch": [0.78, 0.86], "with": "impact_heavy" },
     "hit_heavy":   { "files": ["audio/sfx/hit_heavy_1.ogg", "audio/sfx/hit_heavy_2.ogg"], "volume": 0.75, "pitch": [0.92, 1.05], "with": "impact_heavy" },
     "jump":        { "files": ["audio/sfx/jump_1.ogg", "audio/sfx/jump_2.ogg"], "volume": 0.35, "pitch": [1.0, 1.15] },
+    "air_jump":    { "files": ["audio/sfx/seraph_swing.wav"], "volume": 0.5, "pitch": [1.3, 1.45], "with": "jump" }, // the wings of the double jump
     "land":        { "files": ["audio/sfx/land_1.ogg", "audio/sfx/land_2.ogg"], "volume": 0.35, "pitch": [0.95, 1.1], "gap": 0.12 },
     "footstep":    { "files": ["audio/sfx/step_1.ogg", "audio/sfx/step_2.ogg", "audio/sfx/step_3.ogg", "audio/sfx/step_4.ogg"], "volume": 0.16, "pitch": [0.9, 1.1] },
     "dash":        { "files": ["audio/sfx/dash.ogg"], "volume": 0.4, "pitch": [0.95, 1.1] },
