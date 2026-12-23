@@ -68,11 +68,12 @@
   "wallJumpLock": 0.15,
   "wallSlideMinHeight": 40,  // closer than this to the floor no new slide starts (one that started higher goes on)
 
-  // LEDGES he only just misses, in a dash or pushing towards them in the air (hold Down to fall past).
+  // LEDGES he only just misses with a jump or a dash (hold Down to fall past). Never after walking off an edge.
   "mantle": {
     "pop": 4,        // feet at most this many pixels under the top: he is simply on it
-    "reach": 12,     // at most this many: he pulls himself up. Any lower is a miss
-    "time": 0.15,    // seconds the pull takes
+    "reach": 20,     // at most this many: he pulls himself up. Any lower is a miss
+    "maxFall": 150,  // falling faster than this he can no longer catch it
+    "time": 0.46,    // seconds the pull takes
     "forward": 12    // pixels it carries him onto the ledge
   },
   // Landing after a fall of at least this many pixels (a full jump is ~88) plays the hard landing

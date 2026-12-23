@@ -1075,7 +1075,7 @@ namespace SoulRelease.Game
             string big = null, small = null;
             switch (waves.Current)
             {
-                case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel"):
+                case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel") && !args.Contains("--showcase") && !args.Contains("--ledge-show"):
                     big = $"WAVE {waves.Wave}";
                     small = waves.Title != null ? waves.Title : waves.IsBossWave ? "THE HUSK ELDER AWAKENS" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
                     break;
@@ -1573,6 +1573,11 @@ namespace SoulRelease.Game
                     return;
                 }
 
+                if (game.args.Contains("--ledge-show"))
+                {
+                    LedgeShow(input, t);
+                    return;
+                }
                 if (game.args.Contains("--showcase"))
                 {
                     // every move once, for comparing skins (--record 15.5 --follow)
@@ -1580,9 +1585,9 @@ namespace SoulRelease.Game
                     if (In(2.5f, 2.9f) || In(9.4f, 10.75f) || In(10.75f, 11.7f) || In(12.6f, 13.2f)) move = -1f;
                     if (In(3.15f, 3.2f) || In(8.6f, 8.65f)) move = 1f;
                     bool Slash(float a) => At(a);
-                    bool hop = At(5.9f) || At(6.9f) || At(10.75f) || At(11.7f);
-                    input.Override(move, hop, In(5.9f, 6.25f) || In(6.9f, 7.25f) || In(10.75f, 11.1f) || In(11.7f, 12.0f), In(7.2f, 7.3f),
-                        Slash(3.3f) || Slash(3.55f) || Slash(3.85f) || Slash(6.15f) || Slash(7.25f) || Slash(4.75f), At(8.7f), At(1.3f) || At(2.0f) || At(12.15f), At(13.4f), In(4.75f, 4.85f));
+                    bool hop = At(5.9f) || At(7.55f) || At(10.75f) || At(11.7f);
+                    input.Override(move, hop, In(5.9f, 6.25f) || In(7.55f, 7.95f) || In(10.75f, 11.1f) || In(11.7f, 12.0f), In(7.75f, 7.95f),
+                        Slash(3.3f) || Slash(3.55f) || Slash(3.85f) || Slash(6.15f) || Slash(7.85f) || Slash(4.75f), At(8.7f), At(1.3f) || At(2.0f) || At(12.15f), At(13.4f), In(4.75f, 4.85f));
                     if (t > 16f) game.Exit();
                     return;
                 }
@@ -1613,6 +1618,41 @@ namespace SoulRelease.Game
                 }
                 animSince += dt;
             }
+
+            private Vector2 showLedge; // the left end of a ledge with free air and floor before it
+            /// <summary>--moves --ledge-show --record 9.5 --follow: a dash and a jump that just miss a ledge, then walking off it both ways.</summary>
+            private void LedgeShow(GameInput input, float t)
+            {
+                bool At(float a) => t >= a && lastT < a;
+                bool In(float a, float b) => t >= a && t < b;
+                var map = game.map; var p = game.player;
+                const int T = TileMap.TileSize;
+                if (showLedge == Vector2.Zero)
+                    for (int y = 6; y < map.Height - 3 && showLedge == Vector2.Zero; y++)
+                    for (int x = 10; x < map.Width - 10 && showLedge == Vector2.Zero; x++)
+                    {
+                        bool Free(int ax, int ay) => map.Get(ax, ay) == TileKind.Empty;
+                        bool good = map.Get(x, y) is TileKind.OneWay or TileKind.Solid;
+                        for (int i = 0; i < 6 && good; i++) good = map.Get(x + i, y) != TileKind.Empty && Free(x + i, y - 1) && Free(x + i, y - 2) && Free(x + i, y - 3) && Free(x + i, y - 4);
+                        for (int i = 1; i < 8 && good; i++) for (int j = -4; j < 4 && good; j++) good = Free(x - i, y + j);
+                        if (good) showLedge = new Vector2(x * T, y * T);
+                    }
+                void Air(float dx, float under) { p.Body.Feet = showLedge + new Vector2(dx, under); p.Body.Velocity = Vector2.Zero; p.Body.Grounded = false; }
+                float move = 0f;
+                t -= 0.3f;
+                if (At(0.5f)) Air(-75f, 14f);
+                if (At(2.2f)) Air(-75f, 3f);
+                if (At(3.8f)) { Air(-40f, 92f); p.Body.Velocity = new Vector2(0f, -1f); }
+                if (In(3.8f, 4.5f)) move = 1f;
+                if (At(5.4f)) Air(40f, -1f);
+                if (In(5.7f, 6.3f)) move = -1f;                    // walks off
+                if (At(7f)) Air(40f, -1f);
+                if (In(7.3f, 7.62f)) move = -1f;                    // walks off and turns back at once
+                if (In(7.62f, 8.3f)) move = 1f;
+                input.Override(move, At(3.82f), In(3.82f, 4.4f), false, false, false, At(0.52f) || At(2.22f), false);
+                lastT = t;
+            }
+            private float lastT;
 
             public void AfterDraw()
             {

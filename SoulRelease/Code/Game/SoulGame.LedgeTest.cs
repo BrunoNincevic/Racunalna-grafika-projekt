@@ -75,7 +75,7 @@ namespace SoulRelease.Game
 
                 // ---- dashing at the ledge with the feet this far under its top
                 foreach (var (room, name) in new[] { (stone, "stone"), (wood, "wood") })
-                foreach (float below in new[] { -8f, 0f, 1f, 4f, 5f, 8f, 12f, 13f, 20f })
+                foreach (float below in new[] { -8f, 0f, 1f, 4f, 5f, 8f, 12f, 16f, 20f, 21f, 28f })
                 {
                     Put(room, 251f, top + below);
                     bool mantled = false, inStone = false; float jump = 0f; var last = player.Body.Feet; int landed = -1;
@@ -92,13 +92,46 @@ namespace SoulRelease.Game
                         $"{at}, {name}, dash {below} px under the top: {(on ? "on top" : "missed")}{(mantled ? " by mantle" : "")}, biggest step {jump:0.0} px{(inStone ? ", IN STONE" : "")}");
                 }
                 // ---- without a dash
-                foreach (var (what, y, vy, down, should) in new[] {
-                    ("falling past the top, pushing towards it", top + 6f, 60f, false, true), ("the same with Down held", top + 6f, 60f, true, false),
-                    ("rising, but not far enough", top + 14f, -90f, false, true) })
+                foreach (var (what, y, vy) in new[] {
+                    ("dropping past the top, pushing towards it", top + 6f, 60f), ("dropping fast", top + 3f, 300f) })
                 {
                     Put(stone, 310.9f, y, vy);
-                    for (int i = 0; i < 30; i++) Step(1f, held: true, down: down);
-                    Say(MathF.Abs(player.Body.Feet.Y - top) < 1f == should, $"{at}, {what}: {(player.Body.Grounded ? "on top" : "missed")}");
+                    bool any = false;
+                    for (int i = 0; i < 30; i++) { Step(1f, held: true); any |= player.Current == PlayerController.State.Mantle; }
+                    Say(!any && player.Body.Feet.Y > top + 1f, $"{at}, {what}: {(player.Body.Feet.Y > top + 1f ? "left alone" : "PULLED UP")}");
+                }
+                // a real jump at a ledge 96 px up (a full jump is about 88)
+                foreach (bool down in new[] { false, true })
+                {
+                    var high = Room(22, mirror: s < 0);
+                    Put(high, 290f, floor - 1f);
+                    for (int i = 0; i < 6; i++) Step(0f);
+                    int frames = 0; bool inStone = false;
+                    for (int i = 0; i < 90; i++)
+                    {
+                        Step(1f, jump: i == 0, held: true, down: down && i > 0);
+                        if (player.Current == PlayerController.State.Mantle) frames++;
+                        inStone |= Physics.InStone(player.Body, high);
+                        if (frames > 0 && player.Current == PlayerController.State.Normal && player.Body.Grounded) break;
+                    }
+                    bool up = MathF.Abs(player.Body.Feet.Y - 352f) < 1f;
+                    Say(up == !down && !inStone && (down ? frames == 0 : frames > 15), $"{at}, a jump a little too low{(down ? " with Down held" : "")}: {(up ? "on top" : "missed")}, mantle {frames} frames");
+                }
+                // ---- walking off the top, and turning back at once: no mantle, and the picture never jumps away from the body
+                foreach (float turn in new[] { 0f, 1f, -1f })
+                {
+                    Put(stone, 345f, top - 0.5f);
+                    for (int i = 0; i < 20; i++) Step(0f);
+                    bool any = false, off = false; float jerk = 0f; var gap = player.ArtFeet - player.Body.Feet;
+                    for (int i = 0; i < 70; i++)
+                    {
+                        Step(off ? turn : -1f);
+                        off |= !player.Body.Grounded;
+                        any |= player.Current == PlayerController.State.Mantle;
+                        var now = player.ArtFeet - player.Body.Feet;
+                        jerk = MathF.Max(jerk, (now - gap).Length()); gap = now;
+                    }
+                    Say(off && !any && jerk <= 4f, $"{at}, walks off, then holds {turn}: {(any ? "MANTLED" : "just falls")}, picture shifts at most {jerk:0.0} px a frame");
                 }
                 Put(stone, 309f, top + 10f, -300f);
                 bool cut = false;

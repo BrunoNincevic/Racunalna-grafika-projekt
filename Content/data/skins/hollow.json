@@ -6,6 +6,10 @@
   "wallSlideFacesWall": false,
   "soulDash": true, // gold light bursts from his cracks when he dashes (WorldEffects.SoulDash)
 
+  "mantle": { "hang": 34 }, // drawn from the edge: his hat starts this far under where it is when he stands on top
+
+  // In the air the art is placed by the hat, not the feet: the hat stays level when he takes off or runs off an edge,
+  // and the legs tuck up under him.
   "sprites": {
     "folder": "hollow",
     "facing": 1,
@@ -16,23 +20,24 @@
       "runStart":  { "folder": "run",        "fps": 18, "loop": false, "frames": [2, 4], "offset": [-6, 0] },
       "runStop":   { "folder": "skid",       "fps": 11, "loop": false, "frames": [5, 8], "offset": [-10, -3] },
       "turn":      { "folder": "turn",       "fps": 24, "loop": false, "frames": [2, 5] },
-      "jump":      { "folder": "leap",       "fps": 16, "loop": false, "frames": [3, 8], "offsets": [[-6, 2], [-6, 24], [-6, 32], [-6, 36], [-6, 37], [-6, 37]] },
-      "jumpRun":   { "folder": "leap",       "fps": 16, "loop": false, "frames": [4, 8], "offsets": [[-6, 24], [-6, 32], [-6, 36], [-6, 37], [-6, 37]] },
-      "fall":      { "folder": "leap",       "fps": 8,  "loop": true,  "frames": [11, 12], "offsets": [[-6, 23], [-6, 15]] },
+      "jump":      { "folder": "leap",       "fps": 16, "loop": false, "frames": [3, 8], "offsets": [[-6, 6], [-6, 25], [-6, 26], [-6, 27], [-6, 27], [-6, 27]] },
+      "jumpRun":   { "folder": "leap",       "fps": 16, "loop": false, "frames": [4, 8], "offsets": [[-6, 25], [-6, 26], [-6, 27], [-6, 27], [-6, 27]] },
+      "fall":      { "folder": "leap",       "fps": 8,  "loop": true,  "frames": [11, 12], "offsets": [[-6, 13], [-6, 5]] },
       "land":      { "folder": "land",       "fps": 20, "loop": false, "frames": [1, 5] },
       "landHard":  { "folder": "land_hard",  "fps": 20, "loop": false, "frames": [1, 8] },
       // offset: his back just touches the wall
       "wallSlide": { "folder": "wall_cling", "fps": 8,  "loop": true,  "frames": [2, 8], "offset": [16, 4] },
-      "wallJump":  { "folder": "wall_jump",  "fps": 16, "loop": false, "frames": [4, 8], "alignFeet": true },
-      "mantle":    { "folder": "mantle",     "fps": 26, "loop": false, "frames": [4, 7], "offsets": [[-6, 30], [-6, 32], [-4, 34], [0, 34]] },
+      "wallJump":  { "folder": "wall_jump",  "fps": 16, "loop": false, "frames": [4, 8], "offsets": [[16, 12], [16, 15], [10, 16], [4, 17], [0, 17]] },
+      "mantle":    { "folder": "mantle",     "fps": 26, "loop": false, "frames": [1, 12], "offset": [-18, 20] },
 
-      // attack_1 and attack_3 stand 28 px further left in their frames, so the long blade fits
+      // The combo is one flow: cut down (ends low), cut up from there (ends high), sweep across.
+      // attack_1 to 3 stand 28 px further left in their frames, so the long blade fits
       "light":     { "folder": "attack_1",     "fps": 20, "loop": false, "offset": [28, 0] },
-      "light2":    { "folder": "attack_2",     "fps": 20, "loop": false, "frames": [2, 8] },
-      "light3":    { "folder": "attack_3",     "fps": 18, "loop": false, "offset": [28, 0] },
+      "light2":    { "folder": "attack_2",     "fps": 20, "loop": false, "frames": [0, 7], "offset": [28, 0] },
+      "light3":    { "folder": "attack_3",     "fps": 18, "loop": false, "frames": [2, 8], "offset": [28, 0] },
       "up":        { "folder": "attack_up",    "fps": 20, "loop": false },
-      "air":       { "folder": "attack_air",   "fps": 20, "loop": false, "offset": [0, 32] },
-      "downAir":   { "folder": "attack_down",  "fps": 20, "loop": false, "offset": [0, 32] },
+      "air":       { "folder": "attack_air",   "fps": 20, "loop": false, "offset": [0, 22] },
+      "downAir":   { "folder": "attack_down",  "fps": 20, "loop": false, "offset": [0, 19] },
       "heavy":     { "folder": "attack_heavy", "fps": 15, "loop": false, "frames": [1, 10] },
 
       "dash":  { "folder": "dash",  "fps": 36, "loop": false, "frames": [2, 8], "offsets": [[-12, 3], [-20, 8], [-20, 8], [-20, 8], [-20, 8], [-20, 8], [-8, 0]] },
@@ -48,12 +53,12 @@
 
   // Same timing as the Duelist; the boxes follow his longer blade.
   "attacks": {
-    "light":   { "anim": "light",   "activeFrames": [4, 5], "hitbox": { "x": 2,   "y": -62, "w": 68, "h": 60 } },
-    "light2":  { "anim": "light2",  "activeFrames": [3, 4], "hitbox": { "x": -10, "y": -78, "w": 60, "h": 78 } },
-    "light3":  { "anim": "light3",  "activeFrames": [3, 5], "hitbox": { "x": 4,   "y": -42, "w": 72, "h": 26 } },
+    "light":   { "anim": "light",   "activeFrames": [3, 4], "hitbox": { "x": 2,   "y": -74, "w": 70, "h": 74 } },
+    "light2":  { "anim": "light2",  "activeFrames": [3, 4], "hitbox": { "x": 0,   "y": -80, "w": 72, "h": 80 } },
+    "light3":  { "anim": "light3",  "activeFrames": [3, 4], "hitbox": { "x": 0,   "y": -48, "w": 74, "h": 42 } },
     "up":      { "anim": "up",      "activeFrames": [2, 3], "hitbox": { "x": -30, "y": -84, "w": 74, "h": 52 } },
     "air":     { "anim": "air",     "activeFrames": [3, 4], "hitbox": { "x": 0,   "y": -56, "w": 54, "h": 58 } },
-    "downAir": { "anim": "downAir", "activeFrames": [1, 4], "hitbox": { "x": -16, "y": -30, "w": 44, "h": 54 } },
+    "downAir": { "anim": "downAir", "activeFrames": [2, 4], "hitbox": { "x": -28, "y": -24, "w": 72, "h": 48 } },
     "heavy":   { "anim": "heavy",   "activeFrames": [6, 7], "hitbox": { "x": -10, "y": -80, "w": 68, "h": 80 } }
   }
 }

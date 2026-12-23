@@ -33,7 +33,7 @@
       // offsets: the art starts far back in its frames, this keeps his coat out of the wall
       "wallJump":  { "folder": "wall_jump",  "fps": 16, "loop": false, "frames": [1, 4], "alignFeet": true, "offsets": [[27, 0], [27, 0], [15, 0], [0, 0]] },
       // the hard landing backwards: hand on the ledge, then up (until he has a mantle of his own)
-      "mantle":    { "folder": "land_hard",  "fps": 26, "loop": false, "frames": [4, 1], "offsets": [[-6, -6], [-6, -4], [0, 0], [0, 0]] },
+      "mantle":    { "folder": "land_hard",  "fps": 8.7, "loop": false, "frames": [4, 1], "offsets": [[-6, -6], [-6, -4], [0, 0], [0, 0]] },
 
       "light":     { "folder": "attack_1_slash",  "fps": 20, "loop": false },
       "light2":    { "folder": "combo_2_upslash", "fps": 20, "loop": false },

@@ -29,6 +29,10 @@ namespace SoulRelease.Player
     /// </summary>
     public sealed class MantleData
     {
+        /// <summary>Falling faster than this he can no longer catch a ledge.</summary>
+        public float MaxFall { get; set; } = 150f;
+        /// <summary>Skin: his mantle is drawn from the ledge, hanging this many pixels under the top at first (0 = the art moves with the body).</summary>
+        public float Hang { get; set; }
         public float Pop { get; set; } = 4f;
         public float Reach { get; set; } = 12f;
         /// <summary>Seconds the pull takes, and how far onto the ledge it carries him, in pixels.</summary>
@@ -83,12 +87,16 @@ namespace SoulRelease.Player
         private bool bufferedUp, bufferedDown;
         private float bufferTimer;
         private float invulnTimer;
+        private bool blinks;         // he shows it by blinking; the short safety after a dash does not (it looked like a twitch)
+        private bool mantled;        // just stood up on a ledge: that is no landing
         private float hurtTimer;
         private float comboTimer;
         private float wallJumpLockTimer;
         private float landStunTimer;
         private int wallJumpAway;    // looking away from the wall he jumped off, until he moves back towards it (0 = no)
         private float mantleTimer;
+        private bool leapt;          // in the air because he jumped or dashed, not because he walked off an edge
+        private float artLift;       // still drawn this much lower after being put on a ledge he missed by a hair
         private Vector2 mantleFrom, mantleTo;
         private Vector2 safeGround;  // where he last stood well away from any edge: acid throws him back there
         private float fallStartY, lastAirY; // where the current fall began, for hard landings
@@ -135,6 +143,7 @@ namespace SoulRelease.Player
             {
                 Current = State.Hurt;
                 hurtTimer = Data.HurtStun;
+                blinks = true;
                 invulnTimer = Data.HurtInvulnerability;
                 Animator.Play(sprites.Get("hurt"), restart: true);
                 GameEvents.RaisePlayerHurt(Health);
@@ -155,6 +164,7 @@ namespace SoulRelease.Player
             dashBufferTimer -= dt;
             dashCutTimer -= dt;
             invulnTimer -= dt;
+            if (invulnTimer <= 0f) blinks = false;
             bufferTimer -= dt;
             wallJumpLockTimer -= dt;
             landStunTimer -= dt;
@@ -168,7 +178,7 @@ namespace SoulRelease.Player
             {
                 case State.Normal: UpdateNormal(input, map, dt); break;
                 case State.WallSlide: UpdateWallSlide(input, dt); break;
-                case State.Mantle: UpdateMantle(dt); break;
+                case State.Mantle: UpdateMantle(input, dt); break;
                 case State.Attack: UpdateAttack(input, targets, map, dt); break;
                 case State.Dash: UpdateDash(targets, map, dt); break;
                 case State.SoulCast: UpdateSoulCast(dt); break;
@@ -192,6 +202,7 @@ namespace SoulRelease.Player
 
             var before = Body.Velocity;
             if (Current != State.Mantle) Physics.Move(Body, map, dt); // a mantle moves him itself, along a way it knows is free
+            if (Body.Grounded && Current != State.Dash) leapt = false;
             TryMantle(input, map, before);
             if (Body.Grounded || Current == State.Mantle || Current == State.WallSlide || Body.Velocity.Y < 0f) fallStartY = Body.Feet.Y;
 
@@ -199,7 +210,8 @@ namespace SoulRelease.Player
             {
                 LastFallHeight = Body.Feet.Y - lastAirY;
                 GameEvents.RaisePlayerLanded();
-                OnLanded(LastFallHeight);
+                if (!mantled) OnLanded(LastFallHeight);
+                mantled = false;
             }
             if (!Body.Grounded) lastAirY = fallStartY;
             if (map.HasAcid && Alive)
@@ -210,11 +222,14 @@ namespace SoulRelease.Player
 
             UpdateAnimation(input);
             Animator.Update(Attack != null ? dt * Attack.Data.Speed : dt);
-            artNudge = ArtNudge(map);
+            // the nudge glides, so the picture never jumps sideways; only a dash into a wall and a jump off one need it at once
+            artNudge = lastState == State.WallSlide && Current != State.WallSlide ? ArtNudge(map) : Approach(artNudge, ArtNudge(map), (Current == State.Dash ? 900f : 200f) * dt);
+            artLift = Approach(artLift, 0f, 60f * dt);
+            lastState = Current;
             Rig?.Follow(Animator.Current?.Name, MathF.Abs(Body.Velocity.X), dt);
             bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
-            if (wasAway && !SoulAway && Soul.Data.ProtectsHero) invulnTimer = MathF.Max(invulnTimer, Soul.Data.ReturnGrace); // blinks: protection is ending
+            if (wasAway && !SoulAway && Soul.Data.ProtectsHero) { invulnTimer = MathF.Max(invulnTimer, Soul.Data.ReturnGrace); blinks = true; } // blinks: protection is ending
         }
 
         // ------------------------------------------------------------------ acid
@@ -256,6 +271,7 @@ namespace SoulRelease.Player
             fallStartY = lastAirY = safeGround.Y;
             Current = State.Hurt;
             hurtTimer = Data.Acid.Stun;
+            blinks = true;
             invulnTimer = MathF.Max(invulnTimer, Data.Acid.Blink);
             Animator.Play(sprites.Get("hurt"), restart: true);
             GameEvents.RaisePlayerHurt(Health);
@@ -346,12 +362,17 @@ namespace SoulRelease.Player
         /// </summary>
         private void TryMantle(GameInput input, TileMap map, Vector2 velocity)
         {
+            if (!leapt || velocity.Y > Data.Mantle.MaxFall) return; // walking off an edge and falling are never a mantle
             if (Current is not (State.Normal or State.Dash) || Body.Grounded || input.DownHeld || Body.DropThroughTimer > 0f) return;
             int dir = Current == State.Dash ? Facing : MathF.Sign(input.MoveX);
             if (dir == 0 || wallJumpLockTimer > 0f) return;
 
             float half = Body.Width * 0.5f, front = Body.Feet.X + dir * (half + (Body.WallContact == dir ? 1f : 0f));
             int tx = TileMap.ToTile(front), ty = TileMap.ToTile(Body.Feet.Y - 0.1f);
+            // the top of what is in front of him: up from his feet, as far as he can reach
+            int lowest = ty;
+            while (Body.Feet.Y - (ty - 1) * TileMap.TileSize <= Data.Mantle.Reach && map.Get(tx, ty - 1) != TileKind.Empty
+                || map.Get(tx, ty) == TileKind.Empty && ty == lowest && Body.Feet.Y - (ty - 1) * TileMap.TileSize <= Data.Mantle.Reach) ty--;
             float top = ty * TileMap.TileSize, below = Body.Feet.Y - top;
             if (below > Data.Mantle.Reach) return;
             var kind = map.Get(tx, ty);
@@ -370,6 +391,7 @@ namespace SoulRelease.Player
             wallJumpAway = 0;
             if (below <= Data.Mantle.Pop)
             {
+                artLift = below;
                 Body.Feet = up;
                 Body.Velocity = new Vector2(velocity.X, 0f);
                 return;
@@ -387,17 +409,21 @@ namespace SoulRelease.Player
         }
 
         /// <summary>Up beside the ledge first, then over it, so he never passes through its corner.</summary>
-        private void UpdateMantle(float dt)
+        private void UpdateMantle(GameInput input, float dt)
         {
             mantleTimer += dt;
             float k = Data.Mantle.Time > 0f ? Math.Clamp(mantleTimer / Data.Mantle.Time, 0f, 1f) : 1f;
-            float rise = Math.Clamp(k / 0.5f, 0f, 1f), over = Math.Clamp((k - 0.5f) / 0.5f, 0f, 1f);
+            float rise = Math.Clamp(k / 0.5f, 0f, 1f), over = Math.Clamp((k - 0.5f) / 0.3f, 0f, 1f);
             rise = 1f - (1f - rise) * (1f - rise);
             Body.Feet = new Vector2(MathUtil.Lerp(mantleFrom.X, mantleTo.X, over), MathUtil.Lerp(mantleFrom.Y, mantleTo.Y, rise));
             Body.Velocity = Vector2.Zero;
-            if (k < 1f) return;
+            bool goesOn = input.MoveX != 0f && MathF.Sign(input.MoveX) == Facing;
+            if (k < 1f && !(k > 0.8f && (goesOn || jumpBufferTimer > 0f))) return; // running on or jumping cuts off the standing up
+            Body.Feet = mantleTo;
             Current = State.Normal;
-            Body.Velocity.X = Facing * Data.RunSpeed * 0.5f;
+            leapt = false;
+            mantled = true;
+            Body.Velocity.X = goesOn ? Facing * Data.RunSpeed * 0.5f : 0f;
             Body.Velocity.Y = 1f; // the next move sets him down
         }
 
@@ -438,6 +464,7 @@ namespace SoulRelease.Player
 
         private void Jump(float velocityY)
         {
+            leapt = true;
             Body.Velocity.Y = velocityY;
             jumpBufferTimer = 0f;
             coyoteTimer = 0f;
@@ -571,6 +598,7 @@ namespace SoulRelease.Player
             if (moveX != 0f) Facing = moveX > 0 ? 1 : -1;
             wallJumpAway = 0;
             if (!Body.Grounded) airDashesLeft--;
+            leapt = true;
             Current = State.Dash;
             moveAnim = null;
             dashTimer = Data.DashTime;
@@ -690,8 +718,22 @@ namespace SoulRelease.Player
         }
 
         /// <summary>Where the feet are drawn: his body, moved a little so that sword and coat stay out of a wall next to him.</summary>
-        public Vector2 ArtFeet => Body.Feet + new Vector2(artNudge, 0f);
+        public Vector2 ArtFeet => Current == State.Mantle && Data.Mantle.Hang > 0f ? MantleFeet : Body.Feet + new Vector2(artNudge, artLift);
         private float artNudge;
+        private State lastState;
+
+        /// <summary>
+        /// The mantle is drawn from where he ends up standing, so that his hand and knee stay on the edge. He catches it from
+        /// wherever he was: that difference melts away in the first third.
+        /// </summary>
+        private Vector2 MantleFeet
+        {
+            get
+            {
+                float k = Math.Clamp(mantleTimer / (Data.Mantle.Time * 0.33f), 0f, 1f), left = 1f - k * k * (3f - 2f * k);
+                return mantleTo + new Vector2(0f, mantleFrom.Y - mantleTo.Y - Data.Mantle.Hang) * left;
+            }
+        }
         private const float MaxArtNudge = 20f;
 
         private float ArtNudge(TileMap map)
@@ -704,11 +746,12 @@ namespace SoulRelease.Player
             if (inRight > 0f == inLeft > 0f) return 0f; // free, or squeezed from both sides
             return inRight > 0f ? -MathF.Min(inRight, MaxArtNudge) : MathF.Min(inLeft, MaxArtNudge);
 
-            // free pixels between the feet and the nearest stone at body height
+            // free pixels between the feet and the nearest wall: stone from his chest down past his belt. The side of a ledge
+            // he just stepped off is no wall yet
             float Free(int side, float reach)
             {
                 float free = reach;
-                for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 0.1f); ty <= TileMap.ToTile(Body.Feet.Y - 0.1f); ty++)
+                for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 0.1f); ty <= TileMap.ToTile(Body.Feet.Y - Body.Height * 0.5f); ty++)
                     for (int tx = TileMap.ToTile(Body.Feet.X), n = 0; n < 6; n++, tx += side)
                         if (map.Get(tx, ty) == TileKind.Solid)
                         {
@@ -737,7 +780,7 @@ namespace SoulRelease.Player
             tint = Current == State.Dash ? new Stride.Core.Mathematics.Color(255, 230, 180) : Stride.Core.Mathematics.Color.White;
             if (SoulAway && Current != State.SoulCast && Current != State.Dash) tint = new Stride.Core.Mathematics.Color(120, 150, 165, 165); // a hollow, see-through shell
             // Blink while invulnerable after a hit
-            return !(invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0);
+            return !(blinks && invulnTimer > 0f && Current != State.Hurt && (int)(invulnTimer * 14f) % 2 == 0);
         }
 
         private static float Approach(float value, float target, float maxDelta)
