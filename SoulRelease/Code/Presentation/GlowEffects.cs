@@ -90,7 +90,7 @@ namespace SoulRelease.Presentation
 
         private void DrawEyes(PixelRenderer r, EnemyActor e, SoulLighting light)
         {
-            if (!e.Alive || e.Current == EnemyActor.State.Spawning || e.Data.Brain == "wallcrawler") return;
+            if (!e.Alive || e.Current == EnemyActor.State.Spawning) return;
             var anim = e.Animator.Current;
             var set = e.Data.Sprites;
             if (anim == null || set?.Folder == null || !set.Animations.TryGetValue(anim.Name, out var animData) || animData.Folder == null) return;
@@ -114,6 +114,14 @@ namespace SoulRelease.Presentation
             {
                 float ex = flip ? src.Width - 1 - pts[i] : pts[i];
                 var at = new Vector2(left + MathF.Floor(ex * s), top + MathF.Floor(pts[i + 1] * s));
+                if (e.Data.Brain == "wallcrawler")
+                {
+                    // drawn turned around the spot it clings to (PixelRenderer.DrawRotated)
+                    var (hold, angle) = e.Clinging;
+                    float dx = (ex + 0.5f - (flip ? src.Width - anim.Pivot.X : anim.Pivot.X)) * s, dy = (pts[i + 1] + 0.5f - anim.Pivot.Y) * s;
+                    float cos = MathF.Cos(angle), sin = MathF.Sin(angle);
+                    at = new Vector2(MathF.Floor(r.Snap(hold.X) + dx * cos - dy * sin), MathF.Floor(r.Snap(hold.Y) + dx * sin + dy * cos));
+                }
                 float near = Math.Clamp(1f - Vector2.Distance(at, light.LightPos) / (light.Radius * EyeReach), 0f, 1f);
                 if (e.Lured) near = MathF.Max(near, 0.8f); // entranced: staring right into the soul's light
                 float k = light.Darkness * (EyeBase + (1f - EyeBase) * near);

@@ -124,6 +124,27 @@ namespace SoulRelease.Game
                 else JumpWaves();
             });
 
+            // ---- the released soul draws her, longer with Binding Light, and her hands go for it too
+            foreach (int stacks in new[] { 0, 1, 2 })
+            {
+                Meet(148f); Awake();
+                for (int n = 0; n < stacks; n++) upgrades.Apply(upgrades.Find("binding_light"), player);
+                her.Body.Feet = new Vector2(left + 200f, seraph.Floor);
+                player.Body.Feet = new Vector2(left + 60f, seraph.Floor);
+                her.Forced = EnemyActor.SeraphMove.Hands; for (int i = 0; i < 60 * 12 && her.Act != EnemyActor.SeraphMove.Hands; i++) Step();
+                player.Soul.Release(new Vector2(left + 280f, seraph.Floor - 60f), 1); GameEvents.RaiseSoulReleased();
+                float drawn = 0f, off = 0f; int aimed = 0;
+                for (int i = 0; i < 60 * 5; i++)
+                {
+                    Step(); if (!her.Lured) continue;
+                    drawn += dt;
+                    foreach (float x in seraph.Aimed) { aimed++; off = MathF.Max(off, MathF.Abs(x - player.Soul.Position.X)); }
+                }
+                float want = player.Soul.Data.BossLureTime;
+                Say(MathF.Abs(drawn - want) < 0.1f && want == 1.5f + stacks, $"Binding Light x{stacks}: the soul draws her for {drawn:0.0} s");
+                Say(aimed > 0 && off < 30f, $"her hands go for the soul meanwhile ({aimed} looks, at most {off:0} px off)");
+            }
+
             // ---- the whole fight: asleep until he comes, the room closes, breaks, opens again
             Meet(-152f);
             for (int i = 0; i < 120; i++) Step();

@@ -20,7 +20,7 @@ namespace SoulRelease.Game
         private void PathTest()
         {
             const float dt = 1f / 60f, seconds = 30f;
-            var text = new StringBuilder();
+            StringBuilder text = new(), each = new(); // each: the time of every case, to compare two versions
             if (args.Contains("crypt"))
             {
                 // A crawler in the left pit (a pillar stands at x 160-192): it must see the hero in there, but not behind the pillar
@@ -42,7 +42,7 @@ namespace SoulRelease.Game
                 var sprites = library.LoadSet(data.Sprites);
                 float leap = data.LeapSpeed > 0f ? data.LeapSpeed : data.MoveSpeed * 1.7f, half = data.Body.W / 2f;
                 var nav = enemyContext.NavFor(chases && data.CanJump ? data.JumpVelocity : 0f, data.Gravity, leap, data.Body.H, data.Body.W);
-                int cases = 0, ways = 0, late = 0, shaky = 0;
+                int cases = 0, ways = 0, late = 0, shaky = 0; float took = 0f; int leapt = 0;
                 bool big = map.Width > 60; // a big map: one start per platform, or it takes hours
                 foreach (var from in nav.Segments)
                 foreach (float x in big ? new[] { (from.Left + from.Right) / 2f } : new[] { from.Left - half + 3f, from.Left + 4f, (from.Left + from.Right) / 2f, from.Right - 4f, from.Right + half - 3f })
@@ -67,8 +67,8 @@ namespace SoulRelease.Game
                             if (dir != 0) { turns++; if (t - lastTurn < 0.35f) quick++; lastTurn = t; }
                             dir = e.Facing;
                         }
-                        cases++;
-                        if (way) ways++;
+                        cases++; if (way) each.AppendLine($"{data.Id} {from.Id} {x:0} {to.Id} {t:0.00}");
+                        if (way) { ways++; took += t; if (nav.NextMove(from, to, x, player.Body.Feet.X, data.MoveSpeed) is { Kind: NavGraph.Move.Jump } l && l.To.Floor >= from.Floor) leapt++; }
                         bool missed = way && !there, shakes = quick > 4;
                         if (missed) late++;
                         if (shakes) shaky++;
@@ -76,10 +76,11 @@ namespace SoulRelease.Game
                     }
                 }
                 if (chases && data.CanJump && !big) SpreadTest(text, data, sprites, nav);
-                text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}");
+                text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}; {took / Math.Max(1, ways):0.00} s on average, {leapt} begin with a leap across a gap");
             }
             if (map.Width > 44) { SpawnTest(text, "spawns"); FillPit(); SpawnTest(text, "spawns after the Seraph"); } // on one-screen maps walkers may start on a high ledge and come down
             System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_test_{runMap}.txt"), text.ToString());
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_times_{runMap}.txt"), each.ToString());
         }
 
         /// <summary>The floor as the Seraph leaves it: the hole in it closed.</summary>

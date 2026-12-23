@@ -371,6 +371,7 @@ namespace SoulRelease.Presentation
             }
             else
             {
+                if (e.SlamAt is { } slam) Land(slam, 40f, 420f);
                 GroundDust(body, s, moved, body.Width > 25f ? 2.5f : 4f); // the big and the crawling ones stir up more
                 // torn off at the waist: it leaves drops behind
                 if (e.Data.Id == "grave_crawler" && body.Grounded && MathF.Abs(moved.X) > solid.Range(0f, 12f))

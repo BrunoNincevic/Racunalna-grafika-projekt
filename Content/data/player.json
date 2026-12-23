@@ -60,6 +60,7 @@
   "acid": {
     "damage": 1,
     "depth": 3,       // pixels his feet sink in before it counts
+    "sinkSpeed": 14,  // pixels per second his body goes under when he dies in it
     "stun": 0.35,     // seconds he can't move once he is back
     "blink": 1.3,     // seconds he can't be hurt
     "fromEdge": 20    // safe ground reaches this many pixels to both sides of him

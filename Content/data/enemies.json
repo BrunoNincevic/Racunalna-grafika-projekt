@@ -89,14 +89,14 @@
         "id": "ghoul_claw", "anim": "attack",
         "activeFrames": [4, 6],
         "hitbox": { "x": 2, "y": -38, "w": 34, "h": 32 },
-        "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
+        "sound": "enemy_claw", "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
       },
       "runAttackRange": 66,
       "runAttack": { // thrown out of a full run, without stopping first
         "id": "ghoul_claw_run", "anim": "attack_run", "carryRun": true,
         "activeFrames": [4, 6],
         "hitbox": { "x": 2, "y": -38, "w": 34, "h": 32 },
-        "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
+        "sound": "enemy_claw", "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
       }
     },
     {
@@ -130,7 +130,7 @@
         "id": "shield_sword", "anim": "attack",
         "activeFrames": [6, 7],
         "hitbox": { "x": 2, "y": -54, "w": 42, "h": 52 },
-        "damage": 1, "knockback": 200, "hitstop": 0.07, "lunge": 120, "lungeFrame": 6
+        "sound": "enemy_swing", "damage": 1, "knockback": 200, "hitstop": 0.07, "lunge": 120, "lungeFrame": 6
       },
       "shield": {
         "openFrame": 6,          // from this frame of its swing on the guard is down (the blow itself)
@@ -190,7 +190,7 @@
         "id": "brute_slam", "anim": "attack",
         "activeFrames": [7, 8],
         "hitbox": { "x": 0, "y": -46, "w": 42, "h": 46 },
-        "damage": 2, "knockback": 260, "hitstop": 0.1, "lunge": 30
+        "sound": "enemy_slam", "damage": 2, "knockback": 260, "hitstop": 0.1, "lunge": 30
       }
     },
     {
@@ -244,7 +244,7 @@
         "id": "elder_slam", "anim": "attack",
         "activeFrames": [7, 8],
         "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
-        "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
+        "sound": "boss_slam", "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
       }
     },
     {
@@ -272,7 +272,7 @@
         "id": "elder_slam", "anim": "attack",
         "activeFrames": [7, 8],
         "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
-        "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
+        "sound": "boss_slam", "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
       }
     },
     {
@@ -331,7 +331,7 @@
       "aggroSight": 1.2, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
       "keepDistance": [90, 170],  // how far to the side it hovers...
       "hoverOffset": [0, -56],    // ...and how high above him
-      "attackCooldown": 2.2,
+      "attackCooldown": 1.7,
       "attack": {
         "id": "skull_spit", "anim": "spit",
         "projectile": "skull_bolt", "fireFrame": 4, "muzzle": [13, -19]
@@ -364,21 +364,21 @@
         "id": "ravager_sweep", "anim": "attack_sweep",
         "activeFrames": [4, 5],
         "hitbox": { "x": 0, "y": -42, "w": 54, "h": 42 },
-        "damage": 1, "knockback": 180, "hitstop": 0.06, "lunge": 200, "lungeFrame": 3
+        "sound": "enemy_swing", "damage": 1, "knockback": 180, "hitstop": 0.06, "lunge": 200, "lungeFrame": 3
       },
       "ravager": {
         "heavy": { // the slow one: the sword goes up and stays there a moment, then comes down for two hearts
           "id": "ravager_heavy", "anim": "attack_heavy",
           "activeFrames": [6, 7],
           "hitbox": { "x": 0, "y": -52, "w": 54, "h": 54 },
-          "damage": 2, "knockback": 240, "hitstop": 0.09, "lunge": 240, "lungeFrame": 5
+          "sound": "enemy_slam", "damage": 2, "knockback": 240, "hitstop": 0.09, "lunge": 240, "lungeFrame": 5
         },
         "heavyRange": 54,
         "heavyChance": 0.35,      // how often it picks the heavy blow when both reach
-        "followUp": 0.4,          // how often one comes right after a sweep
+        "followUp": 0.6,          // how often one comes right after a sweep
         "engage": 170,            // farther away than this it just runs at him
         "spacing": 84,            // distance it keeps while it looks for an opening
-        "wait": [0.2, 0.6],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
+        "wait": [0.1, 0.4],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
         "backOff": [0.3, 0.7],    // seconds it steps back after a swing
         "wary": 84,               // steps back when he swings nearer than this
         "calm": 0.22,             // his swing is over when he hasn't swung for this long
@@ -412,9 +412,9 @@
       "aggroSight": 1.2, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
       "keepDistance": [90, 200], // walks away when he comes nearer than the first number
       "heal": {
-        "radius": 150,       // pixels in every direction (the screen is 640 wide)
+        "radius": 190,       // pixels in every direction (the screen is 640 wide)
         "perSecond": 0.1,    // part of its full health each one gets back per second...
-        "least": 0.5,        // ...but at least this many health points (a light slash takes 1)...
+        "least": 0.8,        // ...but at least this many health points (a light slash takes 1)...
         "most": 1.2          // ...and at most this many
       }
     },
@@ -440,14 +440,14 @@
       "needsSight": true, "sightRange": [260, 120], "sightBehind": 120,
       "aggroSight": 1.2, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
       "keepDistance": [100, 230],
-      "attackCooldown": 7.0,   // seconds between two callings
+      "attackCooldown": 5.5,   // seconds between two callings
       "attack": { "id": "raise_dead", "anim": "summon_start", "fireFrame": 6 },
       "summon": {
         "enemies": ["ghoul", "grave_crawler"],
-        "count": 2,            // how many rise at once
-        "maxAlive": 3,         // no more than this many of his at a time...
+        "count": 3,            // how many rise at once
+        "maxAlive": 5,         // no more than this many of his at a time...
         "maxInFight": 9,       // ...none at all when this many enemies are alive...
-        "total": 8,            // ...and never more than this from one priest
+        "total": 12,           // ...and never more than this from one priest
         "hold": 1.8,           // seconds his arms stay up
         "stopped": 3.0,        // seconds before he tries again when a blow stopped him
         "distance": [34, 130], // how far from him the graves open

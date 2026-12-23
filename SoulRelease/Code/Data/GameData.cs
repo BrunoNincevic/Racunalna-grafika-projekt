@@ -181,6 +181,8 @@ namespace SoulRelease.Data
         public int Damage { get; set; } = 1;
         public float Knockback { get; set; } = 120f;
         public float Hitstop { get; set; } = 0.05f;
+        /// <summary>Enemies: a sound (sounds.json) on the first live frame, the blow itself.</summary>
+        public string Sound { get; set; }
         /// <summary>Forward speed added when the swing starts.</summary>
         public float Lunge { get; set; }
         /// <summary>Enemies: the animation frame the lunge comes on, after a wind-up you can see coming (-1 = at once).</summary>

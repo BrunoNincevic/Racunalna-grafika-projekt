@@ -21,6 +21,8 @@ namespace SoulRelease.Player
         public float Blink { get; set; } = 1.3f;
         /// <summary>Safe ground must reach this far to both sides of him, in pixels.</summary>
         public float FromEdge { get; set; } = 20f;
+        /// <summary>Pixels per second his body goes under when he dies in it.</summary>
+        public float SinkSpeed { get; set; } = 14f;
     }
 
     /// <summary>
@@ -196,7 +198,7 @@ namespace SoulRelease.Player
             }
 
             // Gravity (heavier when falling, so jumps feel snappy)
-            if (Current is not (State.Dash or State.Mantle))
+            if (Current is not (State.Dash or State.Mantle) && !sunk)
             {
                 float g = Data.Gravity * (Body.Velocity.Y > 0f ? Data.FallGravityMultiplier : 1f);
                 Body.Velocity.Y = MathF.Min(Body.Velocity.Y + g * dt, Data.MaxFallSpeed);
@@ -217,6 +219,12 @@ namespace SoulRelease.Player
                 mantled = false;
             }
             if (!Body.Grounded) lastAirY = fallStartY;
+            if (map.HasAcid && !Alive && map.InAcid(Body.Box, Data.Acid.Depth))
+            {
+                if (!sunk) { sunk = true; GameEvents.RaiseAcidTouched(this, Body.Feet); } // killed over the pool, falls in
+                Body.Velocity.X = 0f;
+                Body.Velocity.Y = Data.Acid.SinkSpeed;
+            }
             if (map.HasAcid && Alive)
             {
                 if (map.InAcid(Body.Box, Data.Acid.Depth)) FallInAcid();
@@ -240,6 +248,8 @@ namespace SoulRelease.Player
         }
 
         // ------------------------------------------------------------------ acid
+
+        private bool sunk; // his body lies in it
 
         /// <summary>Floor under him and to both sides, with room to stand.</summary>
         private bool FirmGround(TileMap map)
@@ -268,6 +278,7 @@ namespace SoulRelease.Player
             GameEvents.RaiseAcidTouched(this, at);
             if (Health <= 0)
             {
+                sunk = true; // stays in it and slowly goes under
                 Current = State.Dead;
                 Animator.Play(sprites.Get("death"), restart: true);
                 GameEvents.RaisePlayerDied();

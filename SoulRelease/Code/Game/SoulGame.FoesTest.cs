@@ -46,7 +46,7 @@ namespace SoulRelease.Game
             Fresh(mid - 60f); var skull = Put("spitting_skull", mid + 60f, floor - 60f);
             int shots = projectiles.TotalFired; hurt = 0; bool stone = false;
             Run(14f, () => stone |= Physics.InStone(skull.Body, map));
-            Check(projectiles.TotalFired - shots is >= 3 and <= 7, $"skull near him: {projectiles.TotalFired - shots} shots in 14 s, {hurt} hit a hero who stands still");
+            Check(projectiles.TotalFired - shots is >= 4 and <= 9, $"skull near him: {projectiles.TotalFired - shots} shots in 14 s, {hurt} hit a hero who stands still");
             Check(!stone, "skull never inside stone");
             Fresh(40f); skull = Put("spitting_skull", map.PixelWidth - 60f, floor - 60f); shots = projectiles.TotalFired; Run(6f);
             Check(!skull.Aggro && projectiles.TotalFired == shots, "skull at the other end of the map does nothing");
@@ -80,7 +80,7 @@ namespace SoulRelease.Game
             });
             all += enemies.Count(e => e.Master == priest && e.Alive);
             Check(first > 0f && first < 5f, $"the priest's first dead come after {first:0.0} s");
-            Check(most <= 3 && all <= 8 && all >= 6, $"never more than {most} of his at once, {all} in a minute");
+            Check(most <= priest.Data.Summon.MaxAlive && all <= priest.Data.Summon.Total && all >= 9, $"never more than {most} of his at once, {all} in a minute");
             Check(!near, "no grave opens under the hero");
             Fresh(mid - 120f); priest = Put("bone_priest", mid + 60f);
             for (int i = 0; i < 600 && priest.Current != EnemyActor.State.Attack; i++) Step();

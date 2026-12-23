@@ -136,7 +136,7 @@ namespace SoulRelease.Enemies
             else if (healsTimer > 0f)
             {
                 // censer up, and it stays up while anyone is in reach
-                if (now is not ("heal_start" or "heal_loop")) Animator.Play(sprites.Get("heal_start"), restart: true);
+                if (now is not ("heal_start" or "heal_loop")) { Animator.Play(sprites.Get("heal_start"), restart: true); Game.GameEvents.RaiseBossSound("nun_heal", Body.Feet); }
                 else if (now == "heal_start" && Animator.Finished) Animator.Play(sprites.Get("heal_loop"));
             }
             else if (now is "heal_start" or "heal_loop") Animator.Play(sprites.Get("heal_end"), restart: true);

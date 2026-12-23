@@ -24,15 +24,15 @@ namespace SoulRelease.Enemies
         /// <summary>Called up this frame, by whom: the game puts them in the fight once everybody has moved.</summary>
         public readonly List<(string Id, Vector2 Feet, EnemyActor Master)> Summoned = new();
 
-        private readonly Dictionary<(float, float, float, float, float), NavGraph> navs = new();
+        private readonly Dictionary<(float, float, float, float, float, bool), NavGraph> navs = new();
         private TileMap navMap;
         private int navVersion;
         /// <summary>Path graph for walkers with this jump (built once per map and kind of jumper).</summary>
-        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f)
+        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false)
         {
             if (navMap != Map || navVersion != Map.Version) { navs.Clear(); navMap = Map; navVersion = Map.Version; }
-            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth);
-            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth);
+            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
+            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
             return g;
         }
     }
@@ -93,7 +93,10 @@ namespace SoulRelease.Enemies
         private int routeTaste = Random.Shared.Next(); // which climbing spots it fancies; new after every landing
         private NavGraph.Segment goal; // the platform it believes its target is on
         private float goalTimer;
-        private bool lunged;
+        private bool lunged, struck;
+        private bool splashed;
+        /// <summary>Where a heavy blow has just come down on the floor (for one step).</summary>
+        public Vector2? SlamAt { get; private set; }
         private float wanderTimer, wanderFor = 3f;
         private bool wasGrounded = true;
         private float stuckBelowTimer; // how long the target has stayed out of reach above us
@@ -119,7 +122,10 @@ namespace SoulRelease.Enemies
         /// <summary>True while this enemy is chasing the released soul instead of the hero.</summary>
         public bool Lured { get; private set; }
 
-        /// <summary>Called when the hero releases the soul: chase it for a while.</summary>
+        /// <summary>It always knows where the hero is (Wraith, Husk Brute, bosses), or has seen him and is after him now.</summary>
+        private bool KnowsHero => Data.Brain is not ("wallcrawler" or "dummy") && (Aggro || !Data.NeedsSight && Data.Brain != "crawler");
+
+        /// <summary>Called when the hero releases the soul: chase it for a while, if it knows about him (or notices him meanwhile).</summary>
         public void Lure(SoulData soul, float maxSeconds = float.MaxValue)
         {
             float t = Data.LureTime ?? (Data.Boss ? soul.BossLureTime : soul.LureTime);
@@ -183,6 +189,7 @@ namespace SoulRelease.Enemies
         public void Update(EnemyContext ctx, float dt)
         {
             if (dt <= 0f || Staged) return;
+            SlamAt = null;
             flashTimer -= dt;
             attackCooldown -= dt;
             jumpCooldown -= dt;
@@ -192,7 +199,7 @@ namespace SoulRelease.Enemies
 
             // Pick a target: the soul while lured, otherwise the hero
             lureTimer -= dt;
-            Lured = ctx.Soul != null && ctx.Soul.IsLuring && lureTimer > 0f;
+            Lured = ctx.Soul != null && ctx.Soul.IsLuring && lureTimer > 0f && KnowsHero;
             var target = Lured
                 ? new Target(ctx.Soul.Position + new Vector2(0, 26), ctx.Soul.Position, true, true)
                 : new Target(player.Body.Feet, player.Body.Box.Center, player.Alive, false);
@@ -386,10 +393,10 @@ namespace SoulRelease.Enemies
                 bool past = (x > navMove.FromMax + 2f && navMove.LandX > navMove.FromMax) || (x < navMove.FromMin - 2f && navMove.LandX < navMove.FromMin);
                 // under a solid top it can't jump onto: that is not "past", it has to go back out to the take-off spot
                 if (navMove.Kind == NavGraph.Move.Jump && !navMove.To.OneWay && x > navMove.To.Left - Body.Width * 0.5f && x < navMove.To.Right + Body.Width * 0.5f) past = false;
-                // too far past the take-off spot of a leap onto a solid top to still jump: go back for it, or it walks off
-                // the edge, climbs up again and so on forever
+                // too far past the take-off spot to still jump: go back for it, or it walks off the edge and climbs up again,
+                // or turns round and round under the spot where it would land
                 bool nearTakeOff = MathF.Abs(x - (navMove.FromMin + navMove.FromMax) / 2f) < 40f;
-                if (navMove.Kind == NavGraph.Move.Jump && !navMove.To.OneWay && !nearTakeOff && Body.WallContact != MathF.Sign(navMove.LandX - x)) past = false;
+                if (navMove.Kind == NavGraph.Move.Jump && !nearTakeOff && Body.WallContact != MathF.Sign(navMove.LandX - x)) past = false;
                 if (past && navMove.Kind != NavGraph.Move.DropThrough)
                 {
                     moveX = MathF.Sign(navMove.LandX - x);
@@ -813,7 +820,7 @@ namespace SoulRelease.Enemies
             Attack = new AttackInstance(attack, this);
             GameEvents.RaiseEnemyAttackStarted(this);
             fired = false;
-            lunged = false;
+            lunged = struck = false;
             Animator.Play(sprites.Get(attack.Anim), restart: true);
         }
 
@@ -822,6 +829,12 @@ namespace SoulRelease.Enemies
             if (Attack == null) { Current = State.Chase; return; }
             var a = Attack.Data;
             bool active = Attack.IsActiveOnFrame(Animator.Frame);
+            if (active && !struck)
+            {
+                struck = true;
+                if (a.Sound != null) GameEvents.RaiseBossSound(a.Sound, Body.Feet);
+                if (a.Damage >= 2 && Body.Grounded && a.Hitbox != null) SlamAt = Body.Feet + new Vector2(Facing * (a.Hitbox.X + a.Hitbox.W * 0.7f), 0f);
+            }
 
             if (Data.Brain == "flier" && active) Body.Velocity = swoopDir * a.Lunge;
 
@@ -923,7 +936,11 @@ namespace SoulRelease.Enemies
             }
             if (Data.ThroughStone && Physics.InStone(Body, map)) return; // died inside a wall: fades where it is
             Physics.Move(Body, map, dt);
-            if (Alive && !Body.Flying && map.InAcid(Body.Box, 4f)) Dissolve();
+            if (!Body.Flying && !splashed && map.InAcid(Body.Box, 4f))
+            {
+                splashed = true;
+                if (Alive) Dissolve(); else GameEvents.RaiseAcidTouched(this, Body.Feet); // killed in the air, falls in
+            }
         }
 
         /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them. Never pushes anyone into a wall.</summary>
@@ -986,6 +1003,9 @@ namespace SoulRelease.Enemies
             }
         }
 
+        /// <summary>A wallcrawler: the point it holds on to and how far it is turned.</summary>
+        public (Vector2 At, float Angle) Clinging => (cling, MathF.Atan2(normal.X, -normal.Y));
+
         public void Draw(PixelRenderer r)
         {
             if (Offstage) return;
@@ -1010,8 +1030,8 @@ namespace SoulRelease.Enemies
             }
             if (Data.Brain == "wallcrawler" && Current != State.Dead)
             {
-                float angle = MathF.Atan2(normal.X, -normal.Y);
-                r.DrawRotated(Animator.Current, Animator.Frame, cling, angle, tint, flip: Facing != Animator.Current.Facing, white: FlashAmount);
+                var (at, angle) = Clinging;
+                r.DrawRotated(Animator.Current, Animator.Frame, at, angle, tint, flip: Facing != Animator.Current.Facing, white: FlashAmount);
             }
             else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, Body.Feet, Facing, tint, edge);
             else r.DrawSprite(Animator, Body.Feet, Facing, tint, FlashAmount);

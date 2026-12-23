@@ -68,6 +68,13 @@ namespace SoulRelease.Game
                 var h = Hero(start); int died = 0; GameEvents.PlayerDied += () => died++;
                 for (int n = 0; n < h.Data.MaxHealth; n++) { h.Body.Feet = new Vector2(left + 40f, floorY - 8f); for (int i = 0; i < 90; i++) Step(0f); }
                 Say(!h.Alive && died == 1 && h.Health == 0, $"last heart: dead {!h.Alive}, died {died} time, hearts {h.Health}");
+                float fell = h.Body.Feet.Y; for (int i = 0; i < 60 * 6; i++) Step(0f);
+                Say(Wet() && h.Body.Feet.Y >= fell && MathF.Abs(h.Body.Feet.X - left - 40f) < 40f, $"last heart: his body stays in the acid, sunk from {fell - row * 16f:0} to {h.Body.Feet.Y - row * 16f:0} px under its surface");
+                h = Hero(start); int splashes = 0; Action<object, Vector2> hear = (who, _) => { if (who == h) splashes++; }; GameEvents.AcidTouched += hear;
+                h.Body.Feet = new Vector2(left + 40f, floorY - 40f); h.TakeHit(new HitInfo(this, h, "test", 99, h.Body.Feet), Vector2.Zero);
+                for (int i = 0; i < 180; i++) Step(0f);
+                GameEvents.AcidTouched -= hear;
+                Say(!h.Alive && splashes == 1 && Wet(), $"killed over the pool: falls in with {splashes} splash and stays there");
             }
             {
                 // runs over the edge again and again: never thrown back somewhere he slides in again by himself

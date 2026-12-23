@@ -244,7 +244,7 @@ namespace SoulRelease.Game
             waves.IsGhost = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.ThroughStone ?? false;
             waves.HeroCanReach = (from, to) =>
             {
-                var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width);
+                var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width, hero: true);
                 NavGraph.Segment a = nav.SegmentAt(from, false), b = nav.SegmentAt(to, false);
                 return a != null && (a == b || nav.NextMove(a, b) != null);
             };
@@ -400,7 +400,7 @@ namespace SoulRelease.Game
 
         private bool HeroCanGo(Vector2 from, Vector2 feet, bool grounded, float halfWidth)
         {
-            var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width);
+            var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width, hero: true);
             NavGraph.Segment a = nav.SegmentAt(from, false), b = nav.SegmentAt(feet, grounded, halfWidth);
             return a == null || b == null || a == b || nav.NextMove(a, b) != null;
         }
@@ -1340,6 +1340,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 if (game.args.Contains("--acid-test")) { game.AcidTest(); game.Exit(); return; }
                 if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
+                if (game.args.Contains("--lure-test")) { game.LureTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }
                 if (game.args.Contains("--double-jump-test")) { game.DoubleJumpTest(); game.Exit(); return; }
