@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using SoulRelease.Combat;
 using SoulRelease.Enemies;
 using Stride.Core.Mathematics;
 
@@ -39,6 +40,7 @@ namespace SoulRelease.Game
             }
             if (args.Contains("--half") && her.Health == her.MaxHealth) her.Health = her.MaxHealth / 2 + 3; // straight to the second half
             if (args.Contains("--last") && her.Health == her.MaxHealth) her.Health = 7; // only her last moves and her death
+            if (args.Contains("--end")) her.TakeHit(new HitInfo(p, her, "test", 999, her.Body.Feet), Vector2.Zero); // straight to what comes after
             if (her.Act != seraphMove)
             {
                 seraphMove = her.Act; seraphMoveTime = 0f;

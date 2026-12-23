@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using SoulRelease.Combat;
 using SoulRelease.Enemies;
 using Stride.Core.Mathematics;
 
@@ -9,6 +10,7 @@ namespace SoulRelease.Game
     {
         private int hallFrame;
         private float hallOver, airTime;
+        private bool onLedge;
 
         /// <summary>
         /// --autoplay --hall --map castle --wave 5: walks into the great hall, sees Gormaul come and fights him like a careful
@@ -37,6 +39,7 @@ namespace SoulRelease.Game
                 Go(); return;
             }
             if (args.Contains("--last") && him.Health == him.MaxHealth) him.Health = 9;
+            if (args.Contains("--end") && him.Body.Grounded) him.TakeHit(new HitInfo(p, him, "test", 999, him.Body.Feet), Vector2.Zero); // straight to what comes after
             bool ground = p.Body.Grounded, tick = hallFrame % 8 == 0;
             float away = x < hall.Left + 90f ? 1f : x > hall.Right - 90f ? -1f : -to;
             if (him.Current == EnemyActor.State.Attack)
@@ -54,7 +57,8 @@ namespace SoulRelease.Game
         {
             hallOver += GameClock.Delta;
             var p = player; var at = p.Body.Feet; float move = 0f; bool jump = false;
-            bool ledge = at.Y < hall.Floor - 140f;
+            if (p.Body.Grounded) onLedge = at.Y < hall.Floor - 100f;
+            bool ledge = onLedge;
             float from = ledge ? 1648f : 1606f, goal = ledge ? 1600f : 1672f;
             if (hallOver > 4.5f && at.Y > 330f)
             {
