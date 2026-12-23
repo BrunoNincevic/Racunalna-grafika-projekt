@@ -1,6 +1,7 @@
 // Enemy types. Art ("sprites") and gameplay (body, stats, attack) are separate, so new sprites only touch "sprites".
 // Missing animations fall back to "idle" (Wraith move and Brute walk are not drawn yet).
 // brain: "chaser" (runs at you, melee, pathfinds up/down platforms), "flier" (hovers, swoops), "caster" (keeps distance, shoots),
+// "spitter" (hovers, spits, stone stops it), "ravager" (hunts you, wary of your swings; see "ravager"), "healer" (see "heal"), "summoner" (see "summon"),
 // "shieldbearer" (guard up, waits, strikes, backs off; see "shield"), "crawler" (patrols, chases only while it sees you), "wallcrawler" (circles its ledge, ignores you), "dummy".
 // Attack hitboxes are relative to the feet as if facing right; activeFrames count animation frames from 0.
 {
@@ -24,6 +25,7 @@
       "maxHealth": 2, "moveSpeed": 42, "accel": 500, "knockbackScale": 0.8,
       "contactDamage": 1,
       "brain": "crawler", "canJump": false,
+      "rise": "rise_crawler", // how it climbs out when a Bone Priest calls it (see "effects" at the end)
       "sightRange": [170, 40], "loseAggroTime": 1.8, "patrolSpeed": 0.6,
       "attackRange": 22, "attackCooldown": 1.4,
       "attack": { "id": "crawler_swipe", "anim": "attack" }
@@ -78,6 +80,7 @@
       "maxHealth": 3, "moveSpeed": 95, "knockbackScale": 1.0,
     "contactDamage": 1, // touching it costs a heart (Hollow Knight style)
       "brain": "chaser",
+      "rise": "rise_ghoul",
       "accel": 900, "leapSpeed": 200, "jumpVelocity": 470, // ~100 px: climbs ledges up to 5 tiles higher
       "attackRange": 40, "attackCooldown": 1.1,
       "standoff": 38, "stalkSpeed": 0.55, // steps back to this distance after a strike, until it can strike again
@@ -274,6 +277,163 @@
         "handsTell": 0.6, "handsEvery": 0.8, "handsLock": 0.45, "handsOpen": 1.4,
         "lightsScrape": 1.5, "lightsEyes": 0.7, "lightsOpen": 1.4, "dropDamage": 2
       }
+    },
+    {
+      // A head that hovers beside and above the hero and spits at him. Only once it sees him, never through stone, and
+      // stone also stops what it spits.
+      "id": "spitting_skull", "name": "Spitting Skull",
+      "sprites": {
+        "folder": "spitting_skull", "facing": -1, "pivot": [43, 57],
+        "animations": {
+          "idle":  { "folder": "hover", "fps": 10, "loop": true },
+          "spit":  { "folder": "spit",  "fps": 10, "loop": false },
+          "hurt":  { "folder": "hurt",  "fps": 14, "loop": false },
+          "death": { "folder": "death", "fps": 12, "loop": false, "alignFeet": true }
+        }
+      },
+      "body": { "w": 24, "h": 28 },
+      "maxHealth": 2, "moveSpeed": 80, "accel": 240, "flying": true, "knockbackScale": 1.0,
+      "contactDamage": 1,
+      "brain": "spitter", "deathLandFrame": 6,
+      "needsSight": true, "sightRange": [230, 150], "sightBehind": 110,
+      "aggroSight": 1.2, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
+      "keepDistance": [90, 170],  // how far to the side it hovers...
+      "hoverOffset": [0, -56],    // ...and how high above him
+      "attackCooldown": 2.2,
+      "attack": {
+        "id": "skull_spit", "anim": "spit",
+        "projectile": "skull_bolt", "fireFrame": 4, "muzzle": [13, -19]
+      }
+    },
+    {
+      // The Shieldbearer without a shield: every blow hurts it, but it hunts. It backs off while the hero swings and goes in
+      // when he is done, and leaps away after two hits in a row, so standing there and mashing doesn't work.
+      "id": "ravager", "name": "Ravager",
+      "sprites": {
+        "folder": "ravager", "facing": -1, "pivot": [60, 90],
+        "animations": {
+          "idle":         { "folder": "idle",         "fps": 9,  "loop": true },
+          "walk":         { "folder": "run",          "fps": 8,  "loop": true }, // wandering and stepping back
+          "run":          { "folder": "run",          "fps": 13, "loop": true },
+          "attack_sweep": { "folder": "attack_sweep", "fps": 12, "loop": false },
+          "attack_heavy": { "folder": "attack_heavy", "fps": 11, "loop": false },
+          "hurt":         { "folder": "hurt",         "fps": 16, "loop": false },
+          "death":        { "folder": "death",        "fps": 12, "loop": false }
+        }
+      },
+      "body": { "w": 24, "h": 46 },
+      "maxHealth": 6, "moveSpeed": 105, "accel": 800, "knockbackScale": 0.6,
+      "contactDamage": 1,
+      "brain": "ravager", "canJump": false,
+      "needsSight": true, "sightRange": [200, 80], "sightBehind": 100,
+      "aggroSight": 1.4, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
+      "attackRange": 66, "attackCooldown": 0.5,
+      "attack": { // the quick one: a wide sweep
+        "id": "ravager_sweep", "anim": "attack_sweep",
+        "activeFrames": [4, 5],
+        "hitbox": { "x": 0, "y": -42, "w": 54, "h": 42 },
+        "damage": 1, "knockback": 180, "hitstop": 0.06, "lunge": 200, "lungeFrame": 3
+      },
+      "ravager": {
+        "heavy": { // the slow one: the sword goes up and stays there a moment, then comes down for two hearts
+          "id": "ravager_heavy", "anim": "attack_heavy",
+          "activeFrames": [6, 7],
+          "hitbox": { "x": 0, "y": -52, "w": 54, "h": 54 },
+          "damage": 2, "knockback": 240, "hitstop": 0.09, "lunge": 240, "lungeFrame": 5
+        },
+        "heavyRange": 54,
+        "heavyChance": 0.35,      // how often it picks the heavy blow when both reach
+        "followUp": 0.4,          // how often one comes right after a sweep
+        "engage": 170,            // farther away than this it just runs at him
+        "spacing": 84,            // distance it keeps while it looks for an opening
+        "wait": [0.2, 0.6],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
+        "backOff": [0.3, 0.7],    // seconds it steps back after a swing
+        "wary": 84,               // steps back when he swings nearer than this
+        "calm": 0.22,             // his swing is over when he hasn't swung for this long
+        "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
+        "patienceRange": 88,      // ...from this far away
+        "retreat": 0.8,           // part of moveSpeed
+        "evadeAfter": 2, "evadeSpeed": 240
+      }
+    },
+    {
+      // Never attacks. While she lives, everyone within "radius" gets health back all the time, hit or not: quick hits still
+      // kill them, but leave them alone for a second and it climbs again. So she has to go first.
+      "id": "censer_nun", "name": "Censer Nun",
+      "sprites": {
+        "folder": "censer_nun", "facing": -1, "pivot": [56, 76],
+        "animations": {
+          "idle":       { "folder": "idle",       "fps": 8,  "loop": true },
+          "walk":       { "folder": "walk",       "fps": 9,  "loop": true },
+          "heal_start": { "folder": "heal_start", "fps": 11, "loop": false },
+          "heal_loop":  { "folder": "heal_loop",  "fps": 9,  "loop": true },
+          "heal_end":   { "folder": "heal_end",   "fps": 11, "loop": false },
+          "hurt":       { "folder": "hurt",       "fps": 14, "loop": false },
+          "death":      { "folder": "death",      "fps": 12, "loop": false }
+        }
+      },
+      "body": { "w": 22, "h": 44 },
+      "maxHealth": 4, "moveSpeed": 48, "accel": 500, "knockbackScale": 0.9,
+      "contactDamage": 1,
+      "brain": "healer", "canJump": false,
+      "needsSight": true, "sightRange": [230, 110], "sightBehind": 120,
+      "aggroSight": 1.2, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
+      "keepDistance": [90, 200], // walks away when he comes nearer than the first number
+      "heal": {
+        "radius": 150,       // pixels in every direction (the screen is 640 wide)
+        "perSecond": 0.1,    // part of its full health each one gets back per second...
+        "least": 0.5,        // ...but at least this many health points (a light slash takes 1)...
+        "most": 1.2          // ...and at most this many
+      }
+    },
+    {
+      // Keeps his distance and raises Ghouls and Grave Crawlers. A blow that lands before his arms go up stops him.
+      "id": "bone_priest", "name": "Bone Priest",
+      "sprites": {
+        "folder": "bone_priest", "facing": -1, "pivot": [57, 90],
+        "animations": {
+          "idle":         { "folder": "idle",         "fps": 8,  "loop": true },
+          "walk":         { "folder": "walk",         "fps": 9,  "loop": true },
+          "summon_start": { "folder": "summon_start", "fps": 9,  "loop": false },
+          "summon_loop":  { "folder": "summon_loop",  "fps": 9,  "loop": true },
+          "summon_end":   { "folder": "summon_end",   "fps": 9,  "loop": false },
+          "hurt":         { "folder": "hurt",         "fps": 14, "loop": false },
+          "death":        { "folder": "death",        "fps": 12, "loop": false }
+        }
+      },
+      "body": { "w": 24, "h": 48 },
+      "maxHealth": 5, "moveSpeed": 45, "accel": 500, "knockbackScale": 0.8,
+      "contactDamage": 1,
+      "brain": "summoner", "canJump": false,
+      "needsSight": true, "sightRange": [260, 120], "sightBehind": 120,
+      "aggroSight": 1.2, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
+      "keepDistance": [100, 230],
+      "attackCooldown": 7.0,   // seconds between two callings
+      "attack": { "id": "raise_dead", "anim": "summon_start", "fireFrame": 6 },
+      "summon": {
+        "enemies": ["ghoul", "grave_crawler"],
+        "count": 2,            // how many rise at once
+        "maxAlive": 3,         // no more than this many of his at a time...
+        "maxInFight": 9,       // ...none at all when this many enemies are alive...
+        "total": 8,            // ...and never more than this from one priest
+        "hold": 1.8,           // seconds his arms stay up
+        "stopped": 3.0,        // seconds before he tries again when a blow stopped him
+        "distance": [34, 130], // how far from him the graves open
+        "clearOfHero": 56      // never nearer to the hero than this
+      }
     }
-  ]
+  ],
+
+  // Drawings that belong to no single enemy.
+  "effects": {
+    // light on whoever a Censer Nun heals, behind and in front of the body; picked by body size, or by "healFx" on the enemy
+    "heal_medium":   { "folder": "effects", "facing": -1, "pivot": [28, 68], "animations": { "back": { "folder": "heal_medium_back", "fps": 11 }, "front": { "folder": "heal_medium_front", "fps": 11 } } },
+    "heal_low_wide": { "folder": "effects", "facing": -1, "pivot": [41, 52], "animations": { "back": { "folder": "heal_low_wide_back", "fps": 11 }, "front": { "folder": "heal_low_wide_front", "fps": 11 } } },
+    "heal_large":    { "folder": "effects", "facing": -1, "pivot": [40, 82], "animations": { "back": { "folder": "heal_large_back", "fps": 11 }, "front": { "folder": "heal_large_front", "fps": 11 } } },
+    // climbing out of a grave ("rise" on the enemy): the body starts 5 frames after the light. Bruno loves these: leave them as they are
+    "rise_ghoul": { "folder": "effects", "facing": -1, "pivot": [48, 76], "animations": {
+      "back": { "folder": "rise_ghoul_effect_back", "fps": 11.1, "loop": false }, "body": { "folder": "rise_ghoul", "fps": 11.1, "loop": false }, "front": { "folder": "rise_ghoul_effect_front", "fps": 11.1, "loop": false } } },
+    "rise_crawler": { "folder": "effects", "facing": -1, "pivot": [48, 76], "animations": {
+      "back": { "folder": "rise_crawler_effect_back", "fps": 11.1, "loop": false }, "body": { "folder": "rise_crawler", "fps": 11.1, "loop": false }, "front": { "folder": "rise_crawler_effect_front", "fps": 11.1, "loop": false } } }
+  }
 }

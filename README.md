@@ -47,6 +47,8 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 
 **Bosses** get a wide health bar along the bottom and a title when they come (`Presentation/BossHud.cs`): name and `bossLine` in `enemies.json`. On the main menu, left/right on FIGHT starts at wave 5, 10, 15 or 20; such runs start without boons and never count as records.
 
+**The Spitting Skull, Ravager, Censer Nun and Bone Priest** (first in waves 4, 6, 7 and 8) only act once they see the hero. All their numbers are in `enemies.json`: the nun's reach and healing speed in `heal`, how many dead the priest may raise in `summon`, the Ravager's temper in `ravager`, and the healing light and the climb out of the grave in `effects` at the end. Code: `EnemyActor.Skull.cs`, `EnemyActor.Ravager.cs`, `EnemyActor.Support.cs`. `--moves --foes-test --map graveyard` checks their rules (`foes_test.txt`); `--foes ravager,censer_nun --map graveyard` starts a fight with just these.
+
 **Touching enemies hurts** (Hollow Knight style): bumping into any enemy costs `contactDamage` hearts (1 for all of them now, set per enemy in `enemies.json`). Their real attacks can hit harder (Husk Brute slam 2, Husk Elder slam 3). Dashing through enemies is safe, and so is the short blink after a hit.
 
 ## Where things are

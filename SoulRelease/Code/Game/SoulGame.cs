@@ -142,7 +142,7 @@ namespace SoulRelease.Game
             // --map crypt starts straight on that map (skips the menu)
             int mi = Array.IndexOf(args, "--map");
             if (mi >= 0 && mi + 1 < args.Length) mapIndex = Math.Max(0, maps.Maps.FindIndex(m => m.Id == args[mi + 1]));
-            bool testRun = new[] { "--autoplay", "--moves", "--rig-shot", "--rig-video", "--wave", "--map", "--check-upgrades", "--grab-window" }.Any(args.Contains);
+            bool testRun = new[] { "--autoplay", "--moves", "--rig-shot", "--rig-video", "--wave", "--map", "--check-upgrades", "--grab-window", "--foes" }.Any(args.Contains);
             inMenu = !testRun;
 
             if (args.Contains("--autoplay")) autoPlay = new AutoPlay(this);
@@ -228,6 +228,9 @@ namespace SoulRelease.Game
 
             enemies.Clear();
             enemyFile = GameData.Load<EnemyDataFile>("data/enemies.json");
+            effects.Clear();
+            foreach (var (name, art) in enemyFile.Effects) effects[name] = library.LoadSet(art);
+            enemyContext.Summoned.Clear();
             foreach (var (id, feet) in map.Markers)
             {
                 var data = enemyFile.Enemies.FirstOrDefault(e => e.Marker == id.ToString());
@@ -392,7 +395,23 @@ namespace SoulRelease.Game
                 if (arenaArt.World == null) return; // she belongs to the big abbey map
                 seraph = new SeraphFight(enemy, map, arenaArt.World, player, library);
             }
+            enemy.Effects = effects;
             enemies.Add(enemy);
+        }
+
+        private readonly Dictionary<string, SpriteSet> effects = new(); // enemies.json "effects"
+
+        /// <summary>Those a Bone Priest called up this frame climb out of the ground.</summary>
+        private void SpawnSummoned()
+        {
+            foreach (var (id, feet, master) in enemyContext.Summoned)
+            {
+                var data = enemyFile.Enemies.FirstOrDefault(e => e.Id == id);
+                if (data == null) continue;
+                SpawnEnemy(data, feet);
+                enemies[^1].RiseFromGrave(master, data.Rise != null && effects.TryGetValue(data.Rise, out var art) ? art : null, player.Body.Feet.X < feet.X ? -1 : 1);
+            }
+            enemyContext.Summoned.Clear();
         }
 
         private AcidPools acid; // null on a map without any
@@ -443,6 +462,8 @@ namespace SoulRelease.Game
             soundDirector.Ear = camera.View.X + PixelRenderer.Width / 2f;
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
+            SpawnSummoned();
+            EnemyActor.HealNearby(enemies, dt);
             bossHud.Update(enemies, dt);
             if (seraph != null)
             {
@@ -463,7 +484,7 @@ namespace SoulRelease.Game
             RunDust(dt);
             particles.Update(dt);
 
-            if (player.Alive && moveTest == null && !args.Contains("--tour") && !args.Contains("--duel"))
+            if (player.Alive && moveTest == null && !args.Contains("--tour") && !args.Contains("--duel") && !PlaceFoes())
             {
                 foreach (var s in waves.Update(dt, enemies.Count(e => e.Alive || e.Data.Seraph != null), player.Body.Feet))
                 {
@@ -604,7 +625,7 @@ namespace SoulRelease.Game
         {
             int i = Array.IndexOf(args, "--best-file");
             if (i >= 0 && i + 1 < args.Length) return new BestRuns(args[i + 1]);
-            bool helped = new[] { "--god", "--wave", "--boon", "--boon-test", "--autoplay", "--moves", "--pad-test", "--check-upgrades" }.Any(args.Contains);
+            bool helped = new[] { "--god", "--wave", "--boon", "--boon-test", "--autoplay", "--moves", "--pad-test", "--check-upgrades", "--foes" }.Any(args.Contains);
             return new BestRuns(BestRuns.DefaultPath, saves: !helped);
         }
 
@@ -1182,7 +1203,7 @@ namespace SoulRelease.Game
                 renderer.OutlineRect(e.Hurtbox, hurtColor);
                 renderer.FillRect(e.Body.Feet.X - 1, e.Body.Feet.Y - 1, 3, 3, Color.White);
                 renderer.Text($"{e.Data.Name} {Math.Max(0, e.Health)}/{e.Data.MaxHealth} {e.Current}", e.Hurtbox.X - 8, e.Hurtbox.Y - 16, hurtColor);
-                if (e.Attack != null)
+                if (e.Attack?.Data.Hitbox != null)
                     renderer.OutlineRect(e.Attack.HitboxAt(e.Body.Feet, e.Facing), e.Attack.IsActiveOnFrame(e.Animator.Frame) ? hitColor : new Color(110, 40, 40));
             }
 
@@ -1242,6 +1263,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 if (game.args.Contains("--acid-test")) { game.AcidTest(); game.Exit(); return; }
                 if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
+                if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }
                 if (game.args.Contains("--jump-test")) { game.JumpTest(); game.Exit(); return; }
                 if (game.args.Contains("--ledge-test")) { game.LedgeTest(); game.Exit(); return; }

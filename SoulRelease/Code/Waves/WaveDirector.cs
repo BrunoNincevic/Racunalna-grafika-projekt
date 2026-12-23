@@ -239,7 +239,7 @@ namespace SoulRelease.Waves
             }
             if (p.At == "ground")
             {
-                // On a wide floor of solid stone, where nobody can hit it from below (Shieldbearers)
+                // On a wide floor of solid stone, where nobody can hit it from below (Shieldbearers and other big walkers)
                 var floors = map.Markers.Where(m => m.Id == 'S' && StoneRun(m.Feet) >= 8).Select(m => m.Feet).ToList();
                 var farFloors = floors.Where(pt => Vector2.Distance(pt, playerFeet) > 140f).ToList();
                 if (farFloors.Count > 0) floors = farFloors;
@@ -247,6 +247,8 @@ namespace SoulRelease.Waves
             }
             char marker = p.At == "ground" ? 'S' : !string.IsNullOrEmpty(p.At) ? p.At[0] : isFlier(p.Enemy) ? 'F' : 'S';
             var points = map.Markers.Where(m => m.Id == marker).Select(m => m.Feet).ToList();
+            // a map's art can put a solid ledge over a marker: fliers don't start inside it
+            if (marker == 'F') points.RemoveAll(pt => map.Get(TileMap.ToTile(pt.X), TileMap.ToTile(pt.Y - 1f)) == TileKind.Solid || map.Get(TileMap.ToTile(pt.X), TileMap.ToTile(pt.Y - 20f)) == TileKind.Solid);
             if (points.Count == 0) points = map.Markers.Where(m => m.Id == 'S').Select(m => m.Feet).ToList();
             if (points.Count == 0) return new Vector2(map.PixelWidth / 2, TileMap.TileSize * 3);
 

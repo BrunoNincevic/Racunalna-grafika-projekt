@@ -26,6 +26,8 @@ namespace SoulRelease.Combat
     {
         private readonly Dictionary<string, (ProjectileData Data, SpriteSet Sprites)> types = new();
         public readonly List<Projectile> Active = new();
+        /// <summary>Shots that just burst (only those with a "hit" animation).</summary>
+        private readonly List<(SpriteAnim Anim, Vector2 At, float Age)> bursts = new();
         public int TotalFired { get; private set; }
 
         public ProjectileSystem(ProjectileDataFile file, SpriteLibrary library)
@@ -77,10 +79,16 @@ namespace SoulRelease.Combat
                     p.Dead = true;
                 }
             }
+            foreach (var p in Active) if (p.Dead && p.Sprites.Has("hit")) bursts.Add((p.Sprites.Get("hit"), p.Position, 0f));
+            for (int i = bursts.Count - 1; i >= 0; i--)
+            {
+                var b = bursts[i];
+                if ((b.Age += dt) >= b.Anim.Duration) bursts.RemoveAt(i); else bursts[i] = b;
+            }
             Active.RemoveAll(p => p.Dead);
         }
 
-        public void Clear() => Active.Clear();
+        public void Clear() { Active.Clear(); bursts.Clear(); }
 
         public void Draw(PixelRenderer r)
         {
@@ -88,8 +96,9 @@ namespace SoulRelease.Combat
             {
                 var anim = p.Sprites.Get("fly");
                 int frame = (int)(p.Age * anim.Fps) % anim.Frames.Length;
-                r.DrawRotated(anim, frame, p.Position, MathF.Atan2(p.Velocity.Y, p.Velocity.X), Color.White);
+                r.DrawRotated(anim, frame, p.Position, MathF.Atan2(p.Velocity.Y, p.Velocity.X) + (anim.Facing < 0 ? MathF.PI : 0f), Color.White); // art that flies left is turned round
             }
+            foreach (var b in bursts) r.DrawRotated(b.Anim, Math.Min((int)(b.Age * b.Anim.Fps), b.Anim.Frames.Length - 1), b.At, 0f, Color.White);
         }
     }
 }

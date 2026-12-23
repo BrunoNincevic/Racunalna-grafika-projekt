@@ -16,6 +16,22 @@
       "size": [10, 8],
       "homing": 25,
       "throughStone": true // magic: walls and thick platforms don't stop it, only the edge of the arena
+    },
+    {
+      // the Spitting Skull's: slower than a bone bolt, flies straight, and stone stops it, so there is always cover
+      "id": "skull_bolt",
+      "sprites": {
+        "folder": "effects", "facing": -1, "pivot": [11, 12],
+        "animations": {
+          "fly": { "folder": "skull_bolt", "fps": 12, "loop": true },
+          "hit": { "folder": "skull_bolt_hit", "fps": 16, "loop": false, "pivot": [20, 20] }
+        }
+      },
+      "speed": 150,
+      "damage": 1,
+      "knockback": 110,
+      "lifetime": 3,
+      "size": [10, 10]
     }
   ]
 }

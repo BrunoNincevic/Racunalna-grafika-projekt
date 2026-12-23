@@ -45,7 +45,15 @@ $marks = @(
     @("grave_crawler", "idle",   "painted", @(59, 36)),
     @("grave_crawler", "walk",   "painted", @(59, 39)),
     @("grave_crawler", "attack", "painted", @(59, 36)),
-    @("grave_crawler", "hurt",   "painted", @(59, 36))
+    @("grave_crawler", "hurt",   "painted", @(59, 36)),
+    @("spitting_skull", "hover", "socket", @(37, 35)),
+    @("ravager",       "idle",   "socket",  @(30, 46)),
+    @("ravager",       "run",    "socket",  @(30, 46)),
+    @("censer_nun",    "idle",   "socket",  @(44, 37)),
+    @("censer_nun",    "walk",   "socket",  @(44, 37)),
+    @("bone_priest",   "idle",   "socket",  @(39, 53, 42, 53)),
+    @("bone_priest",   "walk",   "socket",  @(39, 53, 42, 53)),
+    @("bone_priest",   "summon_loop", "socket", @(53, 40, 57, 40))
 )
 
 Add-Type -AssemblyName System.Drawing

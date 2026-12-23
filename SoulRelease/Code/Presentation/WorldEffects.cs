@@ -57,7 +57,7 @@ namespace SoulRelease.Presentation
         private static Stuff StuffOf(EnemyActor e) => e.Data.Id switch
         {
             "wraith" => Spirit,
-            "bone_caster" => Bone,
+            "bone_caster" or "spitting_skull" or "bone_priest" => Bone,
             "tomb_mite" => Beetle,
             "husk_brute" or "husk_elder" or "hollow_seraph" => DeadFlesh,
             _ => Flesh,
@@ -315,6 +315,7 @@ namespace SoulRelease.Presentation
                 for (; s.Carry >= 7f; s.Carry -= 7f)
                     solid.Emit(body.Box.Center + new Vector2(solid.Range(-5f, 5f), solid.Range(-5f, 5f)), new Vector2(solid.Range(-8f, 8f), solid.Range(-10f, 5f)), solid.Range(0.3f, 0.55f), Dust, DustDark, 160f);
             }
+            else if (body.Flying && !StuffOf(e).Ghostly) return; // a solid flier: nothing trails behind it
             else if (body.Flying)
             {
                 // wisps drift off the hem of its cloak

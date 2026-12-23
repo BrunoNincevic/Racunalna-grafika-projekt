@@ -53,6 +53,8 @@ namespace SoulRelease.Game
                             if (e.Data.NeedsSight) e.Alert();
                             e.Update(enemyContext, dt);
                         }
+                        SpawnSummoned();
+                        EnemyActor.HealNearby(enemies, dt);
                         EnemyActor.Separate(enemies, map, dt);
                         foreach (var e in enemies.ToList())
                         {

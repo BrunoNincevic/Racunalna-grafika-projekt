@@ -394,6 +394,17 @@ namespace SoulRelease.Data
         /// <summary>The Hollow Seraph: her room, her moves and their timing (null for everyone else).</summary>
         public Enemies.SeraphData Seraph { get; set; }
 
+        /// <summary>Ravager, Censer Nun, Bone Priest: their numbers (null for everyone else).</summary>
+        public Enemies.RavagerData Ravager { get; set; }
+        public Enemies.HealData Heal { get; set; }
+        public Enemies.SummonData Summon { get; set; }
+        /// <summary>Art for climbing out of a grave when a Bone Priest calls it: a name from "effects" (null = just fades in).</summary>
+        public string Rise { get; set; }
+        /// <summary>Which light a nun's healing puts on it: a name from "effects" (null = by the size of its body).</summary>
+        public string HealFx { get; set; }
+        /// <summary>For fliers whose death art ends as a heap: the first frame that lies on the floor (0 = none). It waits for the floor.</summary>
+        public int DeathLandFrame { get; set; }
+
         // Flier (Wraith)
         /// <summary>Where a flier hovers relative to the player before swooping (x is "behind/in front" distance, y up).</summary>
         public float[] HoverOffset { get; set; } = { 40, -36 };
@@ -439,6 +450,8 @@ namespace SoulRelease.Data
     public sealed class EnemyDataFile
     {
         public List<EnemyData> Enemies { get; set; } = new();
+        /// <summary>Drawings that belong to no single enemy: healing light, opening graves.</summary>
+        public Dictionary<string, SpriteSetData> Effects { get; set; } = new();
     }
 
     public sealed class ProjectileData
