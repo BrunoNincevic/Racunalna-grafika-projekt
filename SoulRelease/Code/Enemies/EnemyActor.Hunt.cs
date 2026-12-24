@@ -23,7 +23,7 @@ namespace SoulRelease.Enemies
     public sealed class AlarmData
     {
         /// <summary>How far away it is heard (px), not through stone.</summary>
-        public float Radius { get; set; } = 220f;
+        public float Radius { get; set; } = 280f;
         /// <summary>Seconds before one who heard it moves [least, most], and between two of those.</summary>
         public float[] Delay { get; set; } = { 0.3f, 0.8f };
         public float Gap { get; set; } = 0.5f;
