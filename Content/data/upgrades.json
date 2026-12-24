@@ -5,8 +5,13 @@
 // againEffects (optional) = what it does from the second time on. The card always shows the same description.
 {
   "choices": 3,
-  // what a run already has when it starts at that wave from the main menu (for testing the bosses)
-  "startBoons": { "10": ["whetted_edge", "whetted_edge", "executioner"] },
+  // what a run already has when it starts at that wave from the main menu: fewer than one who played up to there would have
+  "startBoons": {
+    "5": ["whetted_edge"],
+    "10": ["whetted_edge", "whetted_edge", "executioner"],
+    "15": ["whetted_edge", "whetted_edge", "executioner", "executioner", "quick_hands", "hollow_heart"],
+    "20": ["whetted_edge", "whetted_edge", "whetted_edge", "executioner", "executioner", "quick_hands", "second_wind", "hollow_heart", "hollow_heart"]
+  },
   "upgrades": [
     { "id": "whetted_edge", "name": "Whetted Edge", "rarity": "common", "weight": 1.0, "maxStacks": 3,
       "description": "Your slashes cut deeper. Every light swing +1 damage.",
