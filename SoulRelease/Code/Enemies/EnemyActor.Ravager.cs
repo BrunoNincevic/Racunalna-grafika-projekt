@@ -93,9 +93,16 @@ namespace SoulRelease.Enemies
 
             float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx);
             int toward = dx < 0f ? -1 : 1;
-            if (!target.IsSoul && BeginDash(map, target)) return 0f;
+            if (BeginDash(map, target)) return 0f;
             float high = MathF.Abs(target.Feet.Y - Body.Feet.Y);
             bool level = high < 24f && !TooSteep(target.Feet);
+            if (target.IsSoul && level && gap <= Data.AttackRange && attackCooldown <= 0f && InView(map, target.Center))
+            {
+                // the soul doesn't fight back: no stepping about, just blow after blow
+                Facing = toward;
+                Strike(gap <= v.HeavyRange && Random.Shared.NextDouble() < v.HeavyChance);
+                return 0f;
+            }
             if (target.IsSoul || !level || gap > v.Engage || !InView(map, target.Center))
             {
                 evading = false; // far enough: or it would leap away again every time it comes back

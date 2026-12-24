@@ -135,6 +135,7 @@ namespace SoulRelease.Enemies
             if (guardUp && Animator.Current?.Name == "raise" && !Animator.Finished) return 0f;
 
             planTimer -= dt;
+            if (target.IsSoul && plan != Plan.GoIn) { plan = Plan.GoIn; planTimer = 2.2f; } // the soul doesn't strike back: nothing to wait for
             float move = 0f;
             switch (plan)
             {

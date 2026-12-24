@@ -45,7 +45,7 @@ namespace SoulRelease.Enemies
             way.Y += bob;
             Body.Velocity = Approach(Body.Velocity, way, Data.Accel * dt);
 
-            if (attackCooldown <= 0f && sees && !target.IsSoul && Data.Attack != null && Vector2.Distance(center, target.Center) < Data.KeepDistance[1] + 60f)
+            if (attackCooldown <= 0f && sees && Data.Attack != null && Vector2.Distance(center, target.Center) < Data.KeepDistance[1] + 60f)
             {
                 StartAttack();
                 if (Random.Shared.Next(3) == 0) side = -side; // and then sometimes over to his other side

@@ -125,11 +125,12 @@ namespace SoulRelease.Enemies
         /// <summary>It always knows where the hero is (Wraith, bosses), or has seen him and is after him now.</summary>
         private bool KnowsHero => Data.Brain is not ("wallcrawler" or "dummy") && (Aggro || !Data.NeedsSight && Data.Brain != "crawler");
 
-        /// <summary>Called when the hero releases the soul: chase it for a while, if it knows about him (or notices him meanwhile).</summary>
+        /// <summary>Called when the hero releases the soul: chase it for a while, if it is near and sees it (EnemyActor.Soul.cs).</summary>
         public void Lure(SoulData soul, float maxSeconds = float.MaxValue)
         {
             float t = Data.LureTime ?? (Data.Boss ? soul.BossLureTime : soul.LureTime);
             lureTimer = MathF.Min(t, maxSeconds);
+            drawn = false;
         }
 
         public EnemyActor(EnemyData data, SpriteSet sprites, Vector2 spawnFeet, float healthMultiplier = 1f)
@@ -199,14 +200,9 @@ namespace SoulRelease.Enemies
             if (Current != State.Attack) Holding = dashing = false;
             UpdateVeil(dt);
             if (rise != null && (riseTime += dt) > MathF.Max(rise.Get("back").Duration, rise.Get("front").Duration) && Current != State.Spawning) rise = null;
-            var player = ctx.Player;
 
             // Pick a target: the soul while lured, otherwise the hero
-            lureTimer -= dt;
-            Lured = ctx.Soul != null && ctx.Soul.IsLuring && lureTimer > 0f && KnowsHero;
-            var target = Lured
-                ? new Target(ctx.Soul.Position + new Vector2(0, 26), ctx.Soul.Position, true, true)
-                : new Target(player.Body.Feet, player.Body.Box.Center, player.Alive, false);
+            var target = PickTarget(ctx, dt);
 
             if (Data.Seraph != null && Current != State.Dead) { UpdateSeraph(target, dt); return; }
 
@@ -589,7 +585,7 @@ namespace SoulRelease.Enemies
             float dist = MathF.Abs(dx);
             Facing = dx < 0 ? -1 : 1;
 
-            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null && (!Data.NeedsSight || lostTimer <= 0f && InView(map, target.Center)))
+            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null && (!Data.NeedsSight || (lostTimer <= 0f || target.IsSoul) && InView(map, target.Center)))
             {
                 StartAttack();
                 return 0f;
@@ -648,7 +644,7 @@ namespace SoulRelease.Enemies
                     return 0f;
                 }
                 // no use lying on top of him: it stops within reach, and while its hand rests a little farther away
-                float stop = Lured ? 6f : attackCooldown > 0.5f ? 40f : Data.AttackRange * 0.7f;
+                float stop = attackCooldown > 0.5f ? 40f : Data.AttackRange * 0.7f;
                 moveX = MathF.Abs(dx) > stop ? MathF.Sign(dx) : 0f;
                 if (MathF.Abs(dx) > 6f) Facing = dx < 0f ? -1 : 1;
                 if (moveX != 0f)
@@ -864,6 +860,8 @@ namespace SoulRelease.Enemies
             }
 
             if (Data.Brain == "flier" && active) Body.Velocity = swoopDir * a.Lunge;
+
+            if (target.IsSoul && !lunged) LeapAtSoul(ctx.Map, target, a);
 
             if (a.LungeFrame >= 0 && !lunged && Animator.Frame >= a.LungeFrame && Body.Grounded)
             {
