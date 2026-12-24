@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -148,7 +149,7 @@ namespace SoulRelease.Game
                 e.Body.Feet = new Vector2(mid + 8f, floor); player.Body.Feet = new Vector2(mid, floor); player.Body.Velocity = Vector2.Zero; hurt = 0; by = "";
                 for (int i = 0; i < 20; i++) Step(); // before any real blow of theirs can land
                 data.Brain = brain; bool touched = by.Contains("contact");
-                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest", pushes = data.Id.StartsWith("husk");
+                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest" or "bone_caster" or "spitting_skull", pushes = data.Id.StartsWith("husk");
                 float went = MathF.Abs(player.Body.Feet.X - mid);
                 // the harmless ones only let him out of where they were put on top of each other
                 Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 22f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");
@@ -171,6 +172,44 @@ namespace SoulRelease.Game
                 }
                 data.Brain = brain;
                 Say(dashes ? most > data.Body.W * 0.5f : most < 0f, $"{data.Name}: he {(dashes ? "dashes through" : "runs into it and stays outside")} ({most:0} px from its middle)");
+            }
+
+            // ---- without his soul he is a ghost: through everyone, unhurt and not pushed
+            foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph" && !(castle && e.Boss)))
+            {
+                var brain = data.Brain; data.Brain = "dummy";
+                Fresh(mid - 200f); var e = Put(data.Id, mid); while (e.Current == EnemyActor.State.Spawning) Step();
+                player.Body.Feet = new Vector2(mid - 60f, floor); player.Body.Velocity = Vector2.Zero;
+                input.Override(0f, false, false, false, false, false, false, true); player.Update(input, map, enemies, dt);
+                for (int i = 0; i < 40; i++) Step();
+                Listen(); int frames = 0; float from = player.Body.Feet.X;
+                for (; frames < 120 && player.Body.Feet.X < mid + 40f; frames++) { e.Body.Feet = new Vector2(mid, floor); e.Body.Velocity = Vector2.Zero; Step(1f); }
+                data.Brain = brain;
+                Say(player.SoulAway && hurt == 0 && player.Body.Feet.X >= mid + 40f && frames < 60, $"{data.Name}: without his soul he walks through it, {player.Body.Feet.X - from:0} px in {frames / 60f:0.0} s, hurt {hurt} times");
+            }
+
+            // ---- the ghoul after a hero who runs away
+            {
+                int hops = 0, tries = 0, bad = 0; float fastest = 0f; var g = enemyFile.Enemies.First(e => e.Id == "ghoul");
+                for (int n = 0; n < 12; n++)
+                {
+                    Fresh(mid - 80f); var e = Put("ghoul", mid + 80f); while (e.Current == EnemyActor.State.Spawning) Step();
+                    bool was = false; float x0 = 0f, floorAt = 0f;
+                    for (float t = 0f; t < 6f; t += dt)
+                    {
+                        e.Alert(); if (MathF.Abs(e.Body.Feet.X - player.Body.Feet.X) < 100f) { tries++; e.Body.Feet = new Vector2(mid + 80f, floor); player.Body.Feet = new Vector2(mid - 80f, floor); }
+                        Step();
+                        if (e.Hopping && !was) { hops++; x0 = e.Body.Feet.X; floorAt = floor; fastest = MathF.Max(fastest, MathF.Abs(e.Body.Velocity.X)); }
+                        if (!e.Hopping && was && MathF.Abs(e.Body.Feet.Y - floorAt) > 2f) bad++;
+                        was = e.Hopping;
+                    }
+                }
+                for (int k = 0; k < 6 && hops == 0; k++) { int cx = TileMap.ToTile(mid) - 6 + k * 2, r = TileMap.ToTile(floor + 1f); string col = ""; for (int y = r; y > r - 9; y--) col += map.Get(cx, y) + " "; log.AppendLine($"     column {cx}: {col}"); }
+                Say(hops > 0 && hops < 40 && bad == 0 && fastest > g.MoveSpeed * 1.2f, $"ghoul: {hops} leaps in 72 s of running at him, up to {fastest:0} px/s (runs {g.MoveSpeed:0}), {bad} landed elsewhere");
+                Fresh(mid - 60f); var angry = Put("ghoul", mid + 60f); while (angry.Current == EnemyActor.State.Spawning) Step(); angry.Alert(); Step();
+                angry.Body.Feet = new Vector2(mid, floor); player.Body.Feet = new Vector2(mid, floor - 4000f); float mad = 0f;
+                for (; mad < 15f && angry.Aggro; mad += dt) { player.Body.Feet = new Vector2(mid, -4000f); player.Body.Velocity = Vector2.Zero; Step(); }
+                Say(mad > 5.5f && mad < 8f, $"ghoul: stays angry {mad:0.0} s after he is out of sight");
             }
 
             // ---- the ravager against a hero who moves: it may step back, but not keep doing it
@@ -219,6 +258,28 @@ namespace SoulRelease.Game
                 enemies.RemoveAll(e => e != p); enemyContext.Summoned.Clear(); int most = 0;
                 for (int h = 0; h < hits; h++) { if (p.CanBeHit) p.TakeHit(new HitInfo(player, p, "test", each, p.Body.Feet), Vector2.Zero); for (int i = 0; i < 18; i++) { Step(); most = Math.Max(most, enemies.Count - 1); } }
                 Say(each == 5 ? most == 0 : most > 0, $"caught from behind, {kind}: {most} rise");
+            }
+
+            {
+                // whom he raises, over many callings
+                var count = new Dictionary<string, int>(); int most = 0, stuck = 0, callings = 0;
+                Fresh(mid - 90f); enemyFile.Enemies.First(e => e.Id == "bone_priest").Summon.Total = 999; var p = Put("bone_priest", mid + 60f); while (p.Current == EnemyActor.State.Spawning) Step();
+                bool was = false;
+                for (int i = 0; i < 60 * 240; i++)
+                {
+                    p.Alert(); if (i % 600 == 0) { p.Body.Feet = new Vector2(mid + 60f, floor); }
+                    player.Body.Feet = new Vector2(mid - 90f, floor);
+                    Step(); bool now = p.Current == EnemyActor.State.Attack; if (now && !was) callings++; was = now;
+                    most = Math.Max(most, enemies.Count(e => e.Master == p && e.Data.RiseSelf));
+                    foreach (var e in enemies.Where(e => e.Master == p && e.Current != EnemyActor.State.Spawning).ToList())
+                    {
+                        count[e.Data.Id] = count.GetValueOrDefault(e.Data.Id) + 1;
+                        if (Physics.InStone(e.Body, map)) stuck++;
+                        enemies.Remove(e);
+                    }
+                }
+                int all = count.Values.Sum(), rare = count.GetValueOrDefault("shieldbearer") + count.GetValueOrDefault("ravager");
+                Say(rare > 0 && rare * 4 < all && most <= 1 && stuck == 0, $"priest raises in {callings} callings: {string.Join(", ", count.Select(c => $"{c.Value} {c.Key}"))}; at most {most} big one at once, {stuck} in stone");
             }
 
             log.AppendLine(wrong == 0 ? "ALL OK" : $"{wrong} WRONG");

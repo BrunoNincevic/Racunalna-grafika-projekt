@@ -91,14 +91,16 @@
         }
       },
       "body": { "w": 20, "h": 40 },
-      "maxHealth": 3, "moveSpeed": 95, "knockbackScale": 1.0,
+      "maxHealth": 3, "moveSpeed": 110, "knockbackScale": 1.0,
     "contactDamage": 0,
       "brain": "chaser",
       "rise": "rise_ghoul",
       "accel": 900, "leapSpeed": 200, "jumpVelocity": 470, // ~100 px: climbs ledges up to 5 tiles higher
+      // now and then, on level ground with room for it, a leap forward while it runs him down
+      "hop": { "range": [110, 260], "every": 0.7, "chance": 0.35, "speed": 215, "jump": 290, "cooldown": 2.5 },
       "attackRange": 40, "attackCooldown": 1.1,
       "standoff": 38, "stalkSpeed": 0.55, // steps back to this distance after a strike, until it can strike again
-      "needsSight": true, "sightRange": [160, 80], "sightBehind": 60, "loseAggroTime": 3.5, "patrolSpeed": 0.4, // wanders until it sees you
+      "needsSight": true, "sightRange": [160, 80], "sightBehind": 60, "aggroSight": 2.0, "loseAggroTime": 6.5, "patrolSpeed": 0.4, // wanders until it sees you
       "attack": {
         "id": "ghoul_claw", "anim": "attack",
         "activeFrames": [4, 6],
@@ -135,7 +137,7 @@
       },
       "body": { "w": 24, "h": 50 },
       "maxHealth": 7, "moveSpeed": 50, "accel": 500, "knockbackScale": 0.5,
-      "contactDamage": 0,
+      "contactDamage": 0, "rise": "rise_ghoul", "riseSelf": true, // raised by a priest: the Ghoul's light, its own body
       "brain": "shieldbearer", "canJump": false,
       "needsSight": true, "sightRange": [170, 70], "sightBehind": 90, "sightDown": 240, // notices him easily...
       "aggroSight": 1.1, "loseAggroTime": 1.0, "patrolSpeed": 0.5,    // ...and loses him easily
@@ -239,7 +241,7 @@
       },
       "body": { "w": 16, "h": 40 },
       "maxHealth": 2, "moveSpeed": 50, "accel": 600, "knockbackScale": 1.0,
-    "contactDamage": 0,
+    "contactDamage": 1,
       "brain": "caster",
       "needsSight": true, "sightRange": [250, 120], "sightBehind": 90, // casts only at what it has seen: no farther, and not through stone
       "aggroSight": 1.15, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
@@ -411,7 +413,7 @@
       },
       "body": { "w": 24, "h": 28 },
       "maxHealth": 2, "moveSpeed": 80, "accel": 240, "flying": true, "knockbackScale": 1.0,
-      "contactDamage": 0,
+      "contactDamage": 1,
       "brain": "spitter", "deathLandFrame": 6,
       "needsSight": true, "sightRange": [230, 150], "sightBehind": 110,
       "aggroSight": 1.2, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
@@ -440,12 +442,12 @@
         }
       },
       "body": { "w": 24, "h": 46 },
-      "maxHealth": 6, "moveSpeed": 118, "accel": 800, "knockbackScale": 0.6,
+      "maxHealth": 6, "moveSpeed": 124, "accel": 800, "knockbackScale": 0.6,
       "contactDamage": 0,
-      "brain": "ravager", "canJump": false,
+      "rise": "rise_ghoul", "riseSelf": true, "brain": "ravager", "canJump": false,
       "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
-      "aggroSight": 1.4, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
-      "attackRange": 66, "attackCooldown": 0.5,
+      "aggroSight": 1.4, "loseAggroTime": 4.0, "patrolSpeed": 0.4,
+      "attackRange": 66, "attackCooldown": 0.4,
       "attack": { // the quick one: a wide sweep
         "id": "ravager_sweep", "anim": "attack_sweep",
         "activeFrames": [4, 5],
@@ -461,21 +463,21 @@
         },
         "heavyRange": 54,
         "heavyChance": 0.35,      // how often it picks the heavy blow when both reach
-        "followUp": 0.6,          // how often one comes right after a sweep
+        "followUp": 0.7,          // how often one comes right after a sweep
         "engage": 170,            // farther away than this it just runs at him
         "spacing": 84,            // distance it keeps while it looks for an opening
-        "wait": [0.1, 0.4],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
-        "backOff": [0.3, 0.7],    // seconds it steps back after a swing
+        "wait": [0.05, 0.3],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
+        "backOff": [0.2, 0.5],    // seconds it steps back after a swing
         "wary": 84,               // steps back when he swings nearer than this
         "calm": 0.22,             // his swing is over when he hasn't swung for this long
         "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
         "patienceRange": 88,      // ...from this far away
-        "nerve": 1.1,             // his swings can hold it off this long in all, then it comes in with the heavy blow
+        "nerve": 0.9,             // his swings can hold it off this long in all, then it comes in with the heavy blow
         "retreat": 0.8,           // part of moveSpeed
         "evadeAfter": 2, "evadeSpeed": 240,
         "dash": { // rushes at him, over gaps too, and straight into a sweep
           "range": [95, 230], "speed": 430, "stop": 48, // px: only from this far away; ends this far short of him
-          "windUp": 0.3, "cooldown": 5.0
+          "windUp": 0.3, "cooldown": 4.0
         }
       }
     },
@@ -510,7 +512,7 @@
       }
     },
     {
-      // Keeps his distance and raises Ghouls and Grave Crawlers, the first ones the moment he sees the hero. Only killing him stops it.
+      // Keeps his distance and raises Ghouls and Grave Crawlers, sometimes a Shieldbearer or a Ravager, the first ones the moment he sees the hero. Only killing him stops it.
       "id": "bone_priest", "name": "Bone Priest",
       "sprites": {
         "folder": "bone_priest", "facing": -1, "pivot": [57, 90],
@@ -535,6 +537,8 @@
       "attack": { "id": "raise_dead", "anim": "summon_start", "fireFrame": 3 },
       "summon": {
         "enemies": ["ghoul", "grave_crawler"],
+        "rare": ["shieldbearer", "ravager"], // one of these comes instead now and then: never two at once
+        "rareChance": 0.35,    // of a calling that has one
         "count": 3,            // how many rise at once
         "maxAlive": 5,         // no more than this many of his at a time...
         "maxInFight": 9,       // ...none at all when this many enemies are alive...

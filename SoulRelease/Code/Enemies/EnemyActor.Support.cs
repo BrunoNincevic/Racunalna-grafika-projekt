@@ -23,6 +23,9 @@ namespace SoulRelease.Enemies
     {
         /// <summary>One of these at random for each grave.</summary>
         public string[] Enemies { get; set; } = { "ghoul", "grave_crawler" };
+        /// <summary>How often a calling brings one of these too (0-1), if none of them that he raised is alive.</summary>
+        public string[] Rare { get; set; } = Array.Empty<string>();
+        public float RareChance { get; set; }
         /// <summary>How many rise at once.</summary>
         public int Count { get; set; } = 2;
         /// <summary>He waits while this many of his are alive...</summary>
@@ -217,15 +220,32 @@ namespace SoulRelease.Enemies
                 if (!fired && Animator.Frame >= Attack.Data.FireFrame)
                 {
                     fired = true;
+                    var s = Data.Summon;
+                    bool rare = s.Rare.Length > 0 && Random.Shared.NextDouble() < s.RareChance;
+                    if (rare && ctx.Enemies != null) foreach (var e in ctx.Enemies) if (e.Alive && e.Master == this && Array.IndexOf(s.Rare, e.Data.Id) >= 0) rare = false;
                     foreach (var at in Graves(ctx.Map, target.Feet, MayCall(ctx)))
                     {
                         called++;
-                        ctx.Summoned.Add((Data.Summon.Enemies[Random.Shared.Next(Data.Summon.Enemies.Length)], at, this));
+                        var from = rare && BigGrave(ctx.Map, at) ? s.Rare : s.Enemies;
+                        if (from == s.Rare) rare = false;
+                        ctx.Summoned.Add((from[Random.Shared.Next(from.Length)], at, this));
                     }
                     Game.GameEvents.RaiseBossSound("grave_rise", Body.Feet);
                 }
                 if (Animator.Finished) { holdTimer = Data.Summon.Hold; Animator.Play(sprites.Get("summon_loop"), restart: true); }
             }
+        }
+
+        /// <summary>Solid stone with more room over it: for the tall ones, who also need some floor to walk on.</summary>
+        private static bool BigGrave(TileMap map, Vector2 at)
+        {
+            int x = TileMap.ToTile(at.X), row = TileMap.ToTile(at.Y + 1f);
+            for (int c = x - 2; c <= x + 2; c++)
+            {
+                if (map.Get(c, row) != TileKind.Solid) return false;
+                for (int up = 1; up <= 4; up++) if (map.Get(c, row - up) is TileKind.Solid or TileKind.Acid) return false;
+            }
+            return true;
         }
 
         /// <summary>Places on his own floor where a grave can open: solid ground, headroom, not under the hero, apart from each other.</summary>
@@ -287,7 +307,13 @@ namespace SoulRelease.Enemies
             if (rise == null) return;
             var anim = rise.Get(layer);
             int frame = (int)(riseTime * anim.Fps);
-            if (layer == "body") { frame -= RiseLead; if (frame < 0) return; r.DrawSprite(anim, Math.Min(frame, anim.Frames.Length - 1), Body.Feet, Facing, Color.White); }
+            if (layer == "body" && Data.RiseSelf)
+            {
+                // its own body, straight up through the floor
+                float up = Math.Clamp((riseTime * anim.Fps - RiseLead) / (anim.Frames.Length - 4f), 0f, 1f);
+                if (up > 0f) r.DrawSpriteRising(sprites.Get("idle"), 0, Body.Feet, Facing, Color.White, (1f - up * (2f - up)) * (Body.Height + 14f));
+            }
+            else if (layer == "body") { frame -= RiseLead; if (frame < 0) return; r.DrawSprite(anim, Math.Min(frame, anim.Frames.Length - 1), Body.Feet, Facing, Color.White); }
             else if (frame < anim.Frames.Length) r.DrawSprite(anim, frame, riseAt, anim.Facing, Color.White);
         }
     }

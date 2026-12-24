@@ -1,6 +1,7 @@
 // The 20 waves. Each wave lists spawn groups: enemy id (enemies.json), how many,
 // delay (seconds after the wave starts) and interval (seconds between each one).
 // "at" picks a spawn marker in levels/arena.txt ("ledge": on top of a random one-way ledge, "ground": on a wide stone floor); by default fliers use F and walkers use S.
+// "title" is the line under "WAVE n" ("titleOn": another one on that map; none: the map's own "waveLine" in maps.json), "cleared" stands there once it is won.
 // A wave ends when everything in it is dead. Every 5th wave has the Husk Elder mini boss.
 {
   "bannerTime": 2.2,
@@ -12,7 +13,7 @@
     { "maxAlive": 4, "spawns": [ { "enemy": "grave_crawler", "count": 4, "interval": 1.4 },
                                  { "enemy": "tomb_mite", "count": 2, "at": "ledge", "delay": 1, "interval": 2 },
                                  { "enemy": "ghoul", "count": 1, "delay": 6 } ] },
-    { "maxAlive": 4, "spawns": [ { "enemy": "shieldbearer", "count": 1, "at": "ground", "delay": 5 },
+    { "title": "SOME OF THEM CARRY SHIELDS", "maxAlive": 4, "spawns": [ { "enemy": "shieldbearer", "count": 1, "at": "ground", "delay": 5 },
                                  { "enemy": "ghoul", "count": 2, "interval": 2 },
                                  { "enemy": "grave_crawler", "count": 3, "delay": 1, "interval": 2 },
                                  { "enemy": "wraith", "count": 2, "delay": 4, "interval": 3 } ] },
@@ -22,18 +23,19 @@
                                  { "enemy": "bone_caster", "count": 1, "delay": 2 },
                                  { "enemy": "wraith", "count": 1, "delay": 6 },
                                  { "enemy": "spitting_skull", "count": 1, "delay": 8 } ] },
-    { "boss": true, "maxAlive": 4, "spawns": [ { "enemy": "husk_elder", "count": 1 },
+    { "boss": true, "title": "GORMAUL HAS SMELLED YOUR SOUL", "titleOn": { "castle": "HEAVY STEPS IN THE GREAT HALL" }, "cleared": "GORMAUL HAS FALLEN",
+      "maxAlive": 4, "spawns": [ { "enemy": "husk_elder", "count": 1 },
                                  { "enemy": "ghoul", "count": 3, "delay": 6, "interval": 5 } ] },
 
-    { "maxAlive": 5, "spawns": [ { "enemy": "ravager", "count": 1, "at": "ground", "delay": 4 },
+    { "title": "SOMETHING FAST IS HUNTING YOU", "maxAlive": 5, "spawns": [ { "enemy": "ravager", "count": 1, "at": "ground", "delay": 4 },
                                  { "enemy": "ghoul", "count": 5, "interval": 1.2 },
                                  { "enemy": "spitting_skull", "count": 1, "delay": 6 },
                                  { "enemy": "husk_brute", "count": 1, "delay": 3 } ] },
-    { "maxAlive": 6, "spawns": [ { "enemy": "ghoul", "count": 5, "interval": 1.2 },
+    { "title": "INCENSE ON THE WIND. FIND THE NUN", "maxAlive": 6, "spawns": [ { "enemy": "ghoul", "count": 5, "interval": 1.2 },
                                  { "enemy": "censer_nun", "count": 1, "at": "ground", "delay": 2 },
                                  { "enemy": "wraith", "count": 2, "delay": 3, "interval": 2.5 },
                                  { "enemy": "bone_caster", "count": 1, "delay": 5 } ] },
-    { "maxAlive": 6, "spawns": [ { "enemy": "shieldbearer", "count": 1, "at": "ground", "delay": 6 },
+    { "title": "SOMEONE IS CALLING THE DEAD", "maxAlive": 6, "spawns": [ { "enemy": "shieldbearer", "count": 1, "at": "ground", "delay": 6 },
                                  { "enemy": "bone_priest", "count": 1, "at": "ground", "delay": 1 },
                                  { "enemy": "husk_brute", "count": 1, "delay": 3 },
                                  { "enemy": "bone_caster", "count": 1, "delay": 4 },
@@ -43,12 +45,13 @@
                                  { "enemy": "spitting_skull", "count": 2, "delay": 3, "interval": 4 },
                                  { "enemy": "wraith", "count": 3, "interval": 2 },
                                  { "enemy": "ghoul", "count": 4, "delay": 1, "interval": 1.5 } ] },
-    { "boss": true, "maxAlive": 5, "spawns": [ { "enemy": "husk_elder", "count": 1 },
+    { "boss": true, "title": "GORMAUL RISES AGAIN", "cleared": "GORMAUL HAS FALLEN AGAIN",
+      "maxAlive": 5, "spawns": [ { "enemy": "husk_elder", "count": 1 },
                                  { "enemy": "bone_caster", "count": 2, "delay": 5, "interval": 6 },
                                  { "enemy": "wraith", "count": 2, "delay": 8, "interval": 6 } ],
       // in the Fallen Abbey and the Broken Castle a statue wakes instead, and she fights alone
-      "onMap": { "abbey": { "boss": true, "title": "THE STATUE IN THE NAVE IS LISTENING", "spawns": [ { "enemy": "hollow_seraph" } ] },
-                 "castle": { "boss": true, "title": "THE STATUE IN THE GREAT HALL IS LISTENING", "spawns": [ { "enemy": "hollow_seraph" } ] } } },
+      "onMap": { "abbey": { "boss": true, "title": "THE STATUE IN THE NAVE IS LISTENING", "cleared": "THE SERAPH SINGS NO MORE", "spawns": [ { "enemy": "hollow_seraph" } ] },
+                 "castle": { "boss": true, "title": "THE STATUE IN THE GREAT HALL IS LISTENING", "cleared": "THE SERAPH SINGS NO MORE", "spawns": [ { "enemy": "hollow_seraph" } ] } } },
 
     { "maxAlive": 7, "spawns": [ { "enemy": "ravager", "count": 2, "at": "ground", "delay": 3, "interval": 7 },
                                  { "enemy": "bone_priest", "count": 1, "at": "ground", "delay": 5 },
@@ -69,7 +72,8 @@
                                  { "enemy": "wraith", "count": 4, "interval": 1.6 },
                                  { "enemy": "spitting_skull", "count": 2, "delay": 5, "interval": 3 },
                                  { "enemy": "bone_caster", "count": 2, "delay": 2, "interval": 3 } ] },
-    { "boss": true, "maxAlive": 6, "spawns": [ { "enemy": "shieldbearer", "count": 1, "at": "ground", "delay": 12 },
+    { "boss": true, "title": "GORMAUL HAS BROKEN HIS CHAINS", "cleared": "THE UNCHAINED HAS FALLEN",
+      "maxAlive": 6, "spawns": [ { "enemy": "shieldbearer", "count": 1, "at": "ground", "delay": 12 },
                                  { "enemy": "husk_elder_chained", "count": 1 },
                                  { "enemy": "husk_brute", "count": 1, "delay": 8 },
                                  { "enemy": "ghoul", "count": 4, "delay": 4, "interval": 3 } ] },
@@ -100,7 +104,8 @@
                                  { "enemy": "bone_caster", "count": 2, "delay": 2, "interval": 2.5 },
                                  { "enemy": "husk_brute", "count": 1, "delay": 5 },
                                  { "enemy": "ghoul", "count": 5, "delay": 3, "interval": 1.2 } ] },
-    { "boss": true, "maxAlive": 7, "spawns": [ { "enemy": "husk_elder_chained", "count": 1 },
+    { "boss": true, "title": "THE UNCHAINED, AND HE IS NOT ALONE", "cleared": "BOTH HAVE FALLEN",
+      "maxAlive": 7, "spawns": [ { "enemy": "husk_elder_chained", "count": 1 },
                                  { "enemy": "husk_elder", "count": 1, "delay": 10 },
                                  { "enemy": "bone_caster", "count": 2, "delay": 4, "interval": 6 },
                                  { "enemy": "wraith", "count": 2, "delay": 6, "interval": 6 } ] }

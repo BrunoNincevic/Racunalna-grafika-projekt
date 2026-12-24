@@ -480,6 +480,18 @@ namespace SoulRelease.Presentation
             Part(0f, cutY, src.Width, src.Height - cutY);
         }
 
+        /// <summary>A sprite still this many pixels down in the floor it stands on: only what is above the floor is drawn.</summary>
+        public void DrawSpriteRising(SpriteAnim anim, int frame, Vector2 feet, int facing, Color tint, float down)
+        {
+            var src = anim.SourceOf(frame);
+            bool flip = facing != anim.Facing;
+            float s = anim.Scale, x = Place(feet.X - (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s), y = Place(feet.Y - anim.PivotYOf(frame) * s + down);
+            float show = Math.Clamp(MathF.Round((feet.Y + 1f - y) / s), 0f, src.Height);
+            if (show <= 0f) return;
+            batch.Draw(anim.Frames[frame], new RectangleF(x + Off.X, y + Off.Y, src.Width * s, show * s), new RectangleF(src.X, src.Y, src.Width, show),
+                Multiply(tint, anim.Tint), 0f, Vector2.Zero, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None);
+        }
+
         /// <summary>The shape of a frame filled with one colour (premultiplied; alpha 0 = added as light). For after-images.</summary>
         public void DrawSilhouette(SpriteAnim anim, int frame, Vector2 feet, int facing, Color color)
         {

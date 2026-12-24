@@ -224,6 +224,10 @@ namespace SoulRelease.Data
         public List<MapLayerData> Layers { get; set; }
         /// <summary>A big scrolling map: its painted terrain, props and backdrops (see WorldArt), e.g. levels/abbey_art.json.</summary>
         public string World { get; set; }
+        /// <summary>The line under "WAVE n" when the wave has none of its own, the same after the last wave, and what stands there once all waves are won.</summary>
+        public string WaveLine { get; set; } = "THE SOULLESS STIR";
+        public string EndlessLine { get; set; } = "THE NIGHT DOES NOT END";
+        public string VictoryLine { get; set; } = "THE DEAD FALL SILENT";
     }
 
     public sealed class MapLayerData
@@ -419,6 +423,10 @@ namespace SoulRelease.Data
         public Enemies.SummonData Summon { get; set; }
         /// <summary>Art for climbing out of a grave when a Bone Priest calls it: a name from "effects" (null = just fades in).</summary>
         public string Rise { get; set; }
+        /// <summary>That drawing gives only the light; the body coming up through the floor is its own.</summary>
+        public bool RiseSelf { get; set; }
+        /// <summary>A leap forward on level ground while it chases (null = never).</summary>
+        public Enemies.HopData Hop { get; set; }
         /// <summary>Which light a nun's healing puts on it: a name from "effects" (null = by the size of its body).</summary>
         public string HealFx { get; set; }
         /// <summary>For fliers whose death art ends as a heap: the first frame that lies on the floor (0 = none). It waits for the floor.</summary>
