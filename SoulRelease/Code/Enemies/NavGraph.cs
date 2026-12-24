@@ -241,6 +241,8 @@ namespace SoulRelease.Enemies
 
         /// <summary>How much faster than usual a walker leaps across acid or a wide gap.</summary>
         private const float LongLeap = 1.4f;
+        /// <summary>The widest gap a walker leaps over, in pixels: about as far as the hero jumps. (Acid has no other way round.)</summary>
+        private const float WidestGap = 128f;
 
         /// <summary>
         /// Leaps over a gap, to a floor up to maxUp tiles higher or 10 lower (over acid 4): from edge to edge, with a run-up
@@ -257,6 +259,7 @@ namespace SoulRelease.Enemies
                 float edge = dir > 0 ? s.Right : s.Left, near = dir > 0 ? to.Left : to.Right;
                 bool acid = map.AcidBelow((int)((edge + near) / 2f / TileMap.TileSize), Math.Min(s.Floor, to.Floor));
                 if (acid && up < -4) continue;
+                if (!acid && !hero && MathF.Abs(near - edge) > WidestGap) continue;
                 float take = edge - dir * 4f, land = near + dir * MathF.Min(22f, (to.Right - to.Left) / 2f);
                 if (HitsStone(take, s.FeetY)) continue;
                 bool found = false;

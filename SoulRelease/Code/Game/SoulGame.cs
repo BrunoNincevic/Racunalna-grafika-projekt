@@ -168,24 +168,26 @@ namespace SoulRelease.Game
         private float fullscreenTest;
         private readonly System.Text.StringBuilder fullscreenLog = new();
 
-        /// <summary>--fullscreen-test: goes fullscreen and back twice, writes fullscreen_test.txt (window sizes) and quits.</summary>
+        /// <summary>--fullscreen-test: fullscreen and back, then the same from a maximized window; writes fullscreen_test.txt (window sizes) and quits.</summary>
         private void FullscreenTest(float dt)
         {
             if (!args.Contains("--fullscreen-test")) return;
             float was = fullscreenTest; fullscreenTest += MathF.Min(dt, 0.1f);
-            for (int i = 1; i <= 4; i++)
+            for (int i = 1; i <= 6; i++)
             {
                 if (was < i && fullscreenTest >= i)
-                    fullscreen.Toggle();
+                {
+                    if (i is 3 or 6) fullscreen.Maximize(i == 3); else fullscreen.Toggle();
+                }
                 if (was < i + 0.7f && fullscreenTest >= i + 0.7f)
                 {
                     var bb = GraphicsDevice.Presenter.BackBuffer;
-                    fullscreenLog.AppendLine($"toggle {i}: back buffer {bb.Width}x{bb.Height}, window {Window.ClientBounds}, fullscreen {fullscreen.On}");
+                    fullscreenLog.AppendLine($"{new[] { "", "fullscreen", "window again", "maximized", "fullscreen from maximized", "maximized again", "window again" }[i]}: back buffer {bb.Width}x{bb.Height}, window {Window.ClientBounds}, fullscreen {fullscreen.On}");
                     renderer.SaveTexture(bb, System.IO.Path.Combine(AppContext.BaseDirectory, $"fullscreen_{i}.png"));
                 }
             }
             System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fullscreen_test.txt"), fullscreenLog.ToString());
-            if (fullscreenTest > 5f) Exit();
+            if (fullscreenTest > 7f) Exit();
         }
 
         /// <summary>(Re)builds the arena, player and enemies from the data files.</summary>
