@@ -76,11 +76,11 @@ namespace SoulRelease.Game
                 if (his > 0 && first < 0f) first = time;
                 most = Math.Max(most, his);
                 foreach (var e in enemies.Where(e => e.Rising)) if (MathF.Abs(e.Body.Feet.X - player.Body.Feet.X) < 50f) near = true;
-                if (his > 0 && time % 10f < dt) foreach (var e in enemies.Where(e => e.Master == priest && e.CanBeHit)) { all++; e.TakeHit(new HitInfo(player, e, "test", 99, e.Body.Feet), Vector2.Zero); }
+                if (his > 0 && time % 3f < dt) foreach (var e in enemies.Where(e => e.Master == priest && e.CanBeHit)) { all++; e.TakeHit(new HitInfo(player, e, "test", 99, e.Body.Feet), Vector2.Zero); }
             });
             all += enemies.Count(e => e.Master == priest && e.Alive);
             Check(first > 0f && first < 2f, $"the priest's first dead come after {first:0.0} s");
-            Check(most <= priest.Data.Summon.MaxAlive && all <= priest.Data.Summon.Total && all >= 9, $"never more than {most} of his at once, {all} in a minute");
+            Check(most <= priest.Data.Summon.MaxAlive && all > 15, $"never more than {most} of his at once, {all} in a minute");
             Check(!near, "no grave opens under the hero");
             Fresh(mid - 120f); priest = Put("bone_priest", mid + 60f);
             for (int i = 0; i < 600 && priest.Current != EnemyActor.State.Attack; i++) Step();

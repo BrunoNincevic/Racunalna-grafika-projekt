@@ -541,8 +541,7 @@
         "rareChance": 0.35,    // of a calling that has one
         "count": 3,            // how many rise at once
         "maxAlive": 5,         // no more than this many of his at a time...
-        "maxInFight": 9,       // ...none at all when this many enemies are alive...
-        "total": 12,           // ...and never more than this from one priest
+        "maxInFight": 9,       // ...none at all when this many enemies are alive. No limit in all: he goes on until he is dead
         "hold": 1.8,           // seconds his arms stay up
         "distance": [34, 130], // how far from him the graves open
         "clearOfHero": 56      // never nearer to the hero than this

@@ -263,7 +263,7 @@ namespace SoulRelease.Game
             {
                 // whom he raises, over many callings
                 var count = new Dictionary<string, int>(); int most = 0, stuck = 0, callings = 0;
-                Fresh(mid - 90f); enemyFile.Enemies.First(e => e.Id == "bone_priest").Summon.Total = 999; var p = Put("bone_priest", mid + 60f); while (p.Current == EnemyActor.State.Spawning) Step();
+                Fresh(mid - 90f); var p = Put("bone_priest", mid + 60f); while (p.Current == EnemyActor.State.Spawning) Step();
                 bool was = false;
                 for (int i = 0; i < 60 * 240; i++)
                 {
@@ -279,7 +279,7 @@ namespace SoulRelease.Game
                     }
                 }
                 int all = count.Values.Sum(), rare = count.GetValueOrDefault("shieldbearer") + count.GetValueOrDefault("ravager");
-                Say(rare > 0 && rare * 4 < all && most <= 1 && stuck == 0, $"priest raises in {callings} callings: {string.Join(", ", count.Select(c => $"{c.Value} {c.Key}"))}; at most {most} big one at once, {stuck} in stone");
+                Say(all > 50 && rare > 0 && rare * 4 < all && most <= 1 && stuck == 0, $"priest raises in {callings} callings: {string.Join(", ", count.Select(c => $"{c.Value} {c.Key}"))}; at most {most} big one at once, {stuck} in stone");
             }
 
             log.AppendLine(wrong == 0 ? "ALL OK" : $"{wrong} WRONG");
