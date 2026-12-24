@@ -27,6 +27,8 @@ namespace SoulRelease.Enemies
         /// <summary>Seconds before one who heard it moves [least, most], and between two of those.</summary>
         public float[] Delay { get; set; } = { 0.3f, 0.8f };
         public float Gap { get; set; } = 0.5f;
+        /// <summary>So many more than the limit may be after him when it is an alarm that brings them.</summary>
+        public int Extra { get; set; } = 2;
     }
 
     public sealed class HuntStep
@@ -63,10 +65,11 @@ namespace SoulRelease.Enemies
                 e.Wait(data, dt);
                 if (e.After) { after++; if (e.Shoots) shooters++; }
             }
-            if (after >= step.After) return;
+            if (after >= step.After + (data.Alarm?.Extra ?? 0)) return;
             foreach (var e in enemies)
             {
                 if (e.Impatience <= 0f || e.Shoots && shooters >= step.Shooters) continue;
+                if (!e.Heard && after >= step.After) continue;
                 if (rest > (e.Heard ? data.Gap - data.Alarm.Gap : 0f)) continue; // those who heard him follow each other closer
                 if (next == null || e.Heard && !next.Heard || e.Heard == next.Heard && e.Impatience > next.Impatience) next = e;
             }

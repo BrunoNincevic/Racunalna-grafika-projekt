@@ -55,7 +55,7 @@ namespace SoulRelease.Game
                     foreach (var e in enemies.Where(e => e.Hunting && !before.Contains(e)))
                     {
                         sent++; hunting.Add(e); knew.Add(e); if (ears.Contains(e)) { heard++; closest = MathF.Min(closest, t - last); } else least = MathF.Min(least, t - last); last = t;
-                        if (now >= limit.After) over++;
+                        if (now >= limit.After + (ears.Contains(e) ? data.Alarm.Extra : 0)) over++;
                         if (e.Shoots && shoot >= limit.Shooters) shootersOver++;
                         if (!ears.Contains(e) && t - born[e] < data.Patience[0]) early++;
                     }
