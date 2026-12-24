@@ -977,7 +977,16 @@ namespace SoulRelease.Enemies
             }
         }
 
-        /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them. Never pushes anyone into a wall.</summary>
+        /// <summary>These two can't walk through each other: a boss is in everyone's way, and crawlers turn round when they meet.</summary>
+        private static bool InTheWay(EnemyActor a, EnemyActor b) => a.Data.Boss || b.Data.Boss || a.Data.Brain == "crawler" && b.Data.Brain == "crawler";
+
+        /// <summary>One is walking past the other (or leaping over it). Side by side at the same speed is not passing: they would look like one.</summary>
+        private static bool Passing(EnemyActor a, EnemyActor b) => !a.Body.Grounded || !b.Body.Grounded || MathF.Abs(a.Body.Velocity.X - b.Body.Velocity.X) > 25f;
+
+        /// <summary>
+        /// Keeps enemies from stacking on one spot, and tells them who is in their way. While they walk they pass each other;
+        /// those who stand or run side by side draw apart until each can be seen. Never pushes anyone into a wall.
+        /// </summary>
         public static void Separate(List<EnemyActor> list, TileMap map, float dt)
         {
             foreach (var e in list) e.nearLeft = e.nearRight = false;
@@ -988,15 +997,18 @@ namespace SoulRelease.Enemies
                 if (!a.Alive || !b.Alive || a.Rising || b.Rising || a.Body.Flying != b.Body.Flying) continue;
                 if (a.Data.Brain == "wallcrawler" || b.Data.Brain == "wallcrawler") continue;
                 float dx = b.Body.Feet.X - a.Body.Feet.X;
-                float minGap = (a.Body.Width + b.Body.Width) * 0.45f;
+                bool solid = InTheWay(a, b) || a.Body.Flying;
+                bool passing = !solid && Passing(a, b);
+                if (passing && !(a.Body.Grounded && b.Body.Grounded)) continue;
+                float minGap = (a.Body.Width + b.Body.Width) * (solid ? 0.45f : 0.4f);
                 if (MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
-                if (MathF.Abs(dx) < (a.Body.Width + b.Body.Width) * 0.5f + 1f)
+                if (solid && MathF.Abs(dx) < (a.Body.Width + b.Body.Width) * 0.5f + 1f)
                 {
                     if (dx >= 0f) { a.nearRight = true; b.nearLeft = true; }
                     else { a.nearLeft = true; b.nearRight = true; }
                 }
                 if (MathF.Abs(dx) >= minGap) continue;
-                float push = (minGap - MathF.Abs(dx)) * 8f * dt * (dx >= 0 ? 1 : -1);
+                float push = (minGap - MathF.Abs(dx)) * (passing ? 3f : 8f) * dt * (dx >= 0 ? 1 : -1); // passing: just enough not to stop halfway
                 if (dx == 0f) push = 1f;
                 // whoever has a wall behind him stays, and the other one moves for both
                 float restA = -push - Shove(a, map, -push);
