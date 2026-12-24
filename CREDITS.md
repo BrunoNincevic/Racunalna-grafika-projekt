@@ -27,7 +27,7 @@ are computed from nothing by `tools/make_seraph_sounds.cs`.
 
 ## Art made by scripts
 
-The Tomb Mite (`sprites/tomb_mite`) is drawn from nothing by `tools/make_tomb_mite.py`. The Grave Crawler's grab and pull (`grave_crawler/grab`, `pull`) are its own frames with a longer arm, made by `tools/make_crawler_grab.py`.
+The Tomb Mite (`sprites/tomb_mite`) is drawn from nothing by `tools/make_tomb_mite.py`. The Grave Crawler's grab and pull (`grave_crawler/grab`, `pull`) are its own frames with a longer arm, made by `tools/make_crawler_grab.py`. So is the Ashen Duelist's climb onto a ledge (`ashen_duelist/mantle`), by `tools/make_duelist_mantle.py`.
 The Husks' falling stones, their splinters and the broken floor (`sprites/effects/rock_*`, `floor_slabs`) are drawn from nothing by `tools/make_rocks.py`.
 
 ## Code libraries
