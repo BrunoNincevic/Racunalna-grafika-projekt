@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using SoulRelease.Data;
 using SoulRelease.Physics2D;
 using SoulRelease.Presentation;
 using Stride.Core.Mathematics;
@@ -48,7 +50,14 @@ namespace SoulRelease.Enemies
             _ => new RectData { X = -34f, Y = -150f, W = 78f, H = 150f },
         }, Facing);
 
-        /// <summary>Only walking into her while she is on her feet hurts, not coming close to strike back.</summary>
+        private static readonly RectData[] ArmOut = { new() { X = 40f, Y = -90f, W = 60f, H = 38f } };
+        private static readonly RectData[] ArmDown = { new() { X = 40f, Y = -62f, W = 60f, H = 62f }, new() { X = 100f, Y = -34f, W = 34f, H = 34f } };
+
+        /// <summary>Her arm while she rakes, held out before it and stuck in the floor after it, can be struck like the rest of her.</summary>
+        public IReadOnlyList<Aabb> Limbs => Act != SeraphMove.Rake || Data.Seraph == null ? Array.Empty<Aabb>()
+            : Array.ConvertAll(moveTime < Data.Seraph.RakeTell ? ArmOut : ArmDown, r => Aabb.FromFeet(Body.Feet, r, Facing));
+
+        /// <summary>Only walking into her while she is on her feet pushes him away, not coming close to strike back.</summary>
         public bool Touches => veil < 0.4f && (Data.Seraph == null || Act == SeraphMove.None && Current == State.Chase && touchGrace <= 0f);
 
         internal void Hold(string anim, int frame) => Animator.Hold(sprites.Get(anim), frame);

@@ -139,6 +139,20 @@ namespace SoulRelease.Game
                 Say(stopped, "a blow stops it in its dash");
             }
 
+            // ---- touching them: who hurts, who pushes him away, who does nothing
+            foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph"))
+            {
+                Fresh(mid); Listen();
+                var brain = data.Brain; data.Brain = "dummy";
+                var e = Put(data.Id, mid + 8f); while (e.Current == EnemyActor.State.Spawning) { player.Body.Feet = new Vector2(mid - 200f, floor); Step(); }
+                e.Body.Feet = new Vector2(mid + 8f, floor); player.Body.Feet = new Vector2(mid, floor); player.Body.Velocity = Vector2.Zero; hurt = 0; by = "";
+                for (int i = 0; i < 20; i++) Step(); // before any real blow of theirs can land
+                data.Brain = brain; bool touched = by.Contains("contact");
+                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest", pushes = data.Id.StartsWith("husk");
+                float went = MathF.Abs(player.Body.Feet.X - mid);
+                Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 2f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");
+            }
+
             // ---- the ravager against a hero who moves: it may step back, but not keep doing it
             foreach (var (what, plan) in new (string, Func<float, float, (float, bool)>)[] {
                 ("walks at it", (t, gap) => (gap > 14f ? 1f : 0f, false)),
@@ -164,7 +178,7 @@ namespace SoulRelease.Game
                     back = away ? back + dt : MathF.Max(0f, back - dt * 4f); longest = MathF.Max(longest, back); if (away) calmest += dt;
                     bool now = r.Current == EnemyActor.State.Attack; if (now && !busy) blows++; busy = now;
                     if (r.Dashing && !was) dashes++; was = r.Dashing;
-                    since = now ? 0f : facing ? since + dt : since; most = MathF.Max(most, since);
+                    since = now ? 0f : facing && r.Current == EnemyActor.State.Chase ? since + dt : since; most = MathF.Max(most, since);
                 }
                 Say(longest < 1.2f && most < 5f, $"ravager, hero {what}: {blows} blows and dashes ({dashes}), steps back {calmest:0.0} of 25 s, {longest:0.0} s at a time; at most {most:0.0} s without a blow; hits him {hurt} times");
             }

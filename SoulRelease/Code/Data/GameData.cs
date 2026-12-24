@@ -356,10 +356,12 @@ namespace SoulRelease.Data
         public float KnockbackScale { get; set; } = 1f;
         public float HoverHeight { get; set; }
 
-        /// <summary>Hearts lost by just touching this enemy (Hollow Knight style). 0 = harmless to touch.</summary>
+        /// <summary>Hearts lost by just touching this enemy. 0 = harmless to touch: those with blows of their own hurt with these.</summary>
         public int ContactDamage { get; set; } = 1;
         /// <summary>How hard touching it throws the hero back.</summary>
         public float ContactKnockback { get; set; } = 160f;
+        /// <summary>The big ones: touching it doesn't hurt, but pushes the hero out of it at this speed (0 = he can walk through).</summary>
+        public float ContactPush { get; set; }
 
         /// <summary>Which behaviour to run: "dummy" (stands still) or "chaser" (Ghoul: chase, jump, bite).</summary>
         public string Brain { get; set; } = "dummy";

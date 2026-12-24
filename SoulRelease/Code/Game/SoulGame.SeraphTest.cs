@@ -124,6 +124,24 @@ namespace SoulRelease.Game
                 else JumpWaves();
             });
 
+            // ---- her arm while she rakes: a blow that reaches only the arm counts, before the swing and while it is stuck
+            foreach (bool stuck in new[] { false, true })
+            {
+                Meet(148f); Awake();
+                her.Body.Feet = new Vector2(left + 248f, seraph.Floor); player.Body.Feet = new Vector2(left + 178f, seraph.Floor);
+                her.Forced = EnemyActor.SeraphMove.Rake; int before = her.Health; bool only = true;
+                for (int i = 0; i < 60 * 6 && (her.Act != EnemyActor.SeraphMove.Rake || stuck && !her.Open); i++) { player.Heal(99); Step(); }
+                her.Forced = EnemyActor.SeraphMove.None;
+                for (int i = 0; i < 28; i++)
+                {
+                    int way = her.Facing; // beyond the rest of her, within reach of the arm; before the swing it is high: in a jump
+                    player.Body.Feet = her.Body.Feet + new Vector2(way * (stuck ? 160f : 130f), stuck ? 0f : -30f); player.Body.Velocity = Vector2.Zero; player.Heal(99);
+                    if (player.Attack is { } a && a.HitboxAt(player.Body.Feet, player.Facing).Intersects(her.Hurtbox)) only = false;
+                    Step(player.Facing == way ? -way : 0f, light: i == 4);
+                }
+                Say(before > her.Health && only, $"a blow on her arm {(stuck ? "stuck in the floor" : "before the swing")}: {before - her.Health} damage{(only ? "" : ", but it reached her body too")}");
+            }
+
             // ---- the released soul draws her, longer with Binding Light, and her hands go for it too
             foreach (int stacks in new[] { 0, 1, 2 })
             {
