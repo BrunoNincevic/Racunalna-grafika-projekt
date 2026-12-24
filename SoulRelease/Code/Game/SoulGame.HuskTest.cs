@@ -70,7 +70,8 @@ namespace SoulRelease.Game
                 Say(b.Aggro, "brute, hero 120 px in front of him: sees him");
             }
 
-            // ---- their moves
+            // ---- their moves; the first Gormaul is the weaker one
+            Say(Of("husk_elder").MaxHealth < Of("husk_elder_chained").MaxHealth, "the first Gormaul has less health than the Unchained");
             foreach (var id in new[] { "husk_brute", "husk_elder", "husk_elder_chained" })
             foreach (bool above in new[] { false, true })
             {
@@ -95,7 +96,9 @@ namespace SoulRelease.Game
                     fell |= !e.Alive || e.Body.Feet.Y > floor + 2f;
                 }
                 string did = string.Join(" ", used.Select(u => $"{u.Key} {u.Value}")), hurt = string.Join(" ", hits.OrderBy(h => h.Key).Select(h => $"{h.Key} {h.Value}"));
-                Say(used.Count >= (id == "husk_brute" || above ? 1 : reach < 150f ? 2 : 4) && !stone && !fell, $"{id}, hero {(above ? "out of reach" : "on his floor")}, 90 s: {did}; hits: {hurt}{(stone ? "; IN STONE" : "")}{(fell ? "; FELL OR DIED" : "")}");
+                int moves = id == "husk_brute" || above ? 1 : id == "husk_elder" || reach < 150f ? 2 : 4;
+                if (id == "husk_elder") Say(!used.ContainsKey("charge") && !used.ContainsKey("leap") && !hits.ContainsKey("elder_charge"), $"{id}: no charge and no leap");
+                Say(used.Count >= moves && !stone && !fell, $"{id}, hero {(above ? "out of reach" : "on his floor")}, 90 s: {did}; hits: {hurt}{(stone ? "; IN STONE" : "")}{(fell ? "; FELL OR DIED" : "")}");
                 if (above) Say(hits.ContainsKey("husk_stone"), $"{id}: stones hit a hero who hangs there");
             }
 
@@ -105,9 +108,15 @@ namespace SoulRelease.Game
                 foreach (var (what, at) in new[] { ("above its ceiling", new Vector2(mid, room.Top - 20f)), ("left of it", new Vector2(room.Left - 60f, floor)), ("right of it", new Vector2(room.Right + 60f, floor)) })
                 {
                     var e = Put("husk_elder_chained", new Vector2(Math.Clamp(at.X, room.Left + 60f, room.Right - 60f), floor)); e.Alert();
-                    int fell = 0;
-                    for (int i = 0; i < 60 * 25; i++) { Step(e, at); fell = Math.Max(fell, projectiles.Tremors.Stones); }
-                    Say(fell == 0, $"hero {what}: {fell} stones in 25 s");
+                    int roars = 0, astray = 0, loose = 0; // two come loose inside when he charges into the wall: those are fine
+                    for (int i = 0; i < 60 * 25; i++)
+                    {
+                        Step(e, at);
+                        if (e.HuskMoveName == "roar") roars++;
+                        loose = Math.Max(loose, projectiles.Tremors.Stones);
+                        foreach (var s in projectiles.Tremors.StoneSpots) if (s.X < room.Left || s.X > room.Right || s.Y > room.Bottom + 1f) astray++;
+                    }
+                    Say(roars == 0 && astray == 0 && loose <= 2, $"hero {what}: no roar in 25 s, no stone outside{(loose > 0 ? $", {loose} from a charge into the wall" : "")}");
                 }
                 var inside = Put("husk_elder_chained", new Vector2(mid, floor)); int seen = 0, outside = 0; float highest = 999f;
                 for (int i = 0; i < 60 * 40; i++)

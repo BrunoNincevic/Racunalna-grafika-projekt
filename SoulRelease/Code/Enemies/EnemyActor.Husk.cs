@@ -50,8 +50,8 @@ namespace SoulRelease.Enemies
     }
 
     /// <summary>
-    /// The Husks: Husk Brute (one long blow that breaks the floor open towards the hero) and Gormaul in both shapes, who also
-    /// charges, leaps on him and roars stones down from above, on platforms as well.
+    /// The Husks: Husk Brute (one long blow that breaks the floor open towards the hero) and Gormaul, who also roars
+    /// stones down from above, on platforms as well. Only his second shape, the Unchained, charges, leaps and gets angry.
     /// </summary>
     public sealed partial class EnemyActor
     {

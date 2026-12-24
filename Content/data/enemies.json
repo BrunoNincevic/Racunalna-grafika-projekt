@@ -268,13 +268,13 @@
       },
       "body": { "w": 52, "h": 76 },
       "hurtbox": { "x": -32, "y": -108, "w": 64, "h": 108 },
-      "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
+      "maxHealth": 30, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
       "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
-      // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs)
+      // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs).
+      // The first time he only has these two and no rage; the charge and the leap come with the Unchained.
       "husk": {
-        "every": [2.4, 3.6],       // seconds between two of them
-        "rageAt": 0.5, "rageEvery": 0.65, // from this part of his health on: sooner, and the plain slam sends waves too
+        "every": [2.8, 4.2],       // seconds between two of them
         "waveSpeed": 190, "waveHeight": 18, "waveReach": 260,
         "stoneWarning": 0.75,
         "quake": { // both fists into the floor: a wave runs out to each side
@@ -285,24 +285,8 @@
             "sound": "boss_slam", "damage": 2, "knockback": 320, "hitstop": 0.12
           }
         },
-        "charge": { // runs him down; into a wall it leaves him dazed for "rest" seconds
-          "range": [110, 420], "windUp": 0.6, "speed": 260, "time": 1.6, "rest": 1.2,
-          "blow": {
-            "id": "elder_charge", "anim": "roar", "activeFrames": [0, 99],
-            "hitbox": { "x": 0, "y": -84, "w": 44, "h": 84 },
-            "damage": 2, "knockback": 340, "hitstop": 0.12
-          }
-        },
-        "leap": { // jumps to where he stood
-          "range": [70, 250], "windUp": 0.45, "speed": 440, "rest": 0.7, "waves": 2,
-          "blow": {
-            "id": "elder_leap", "anim": "roar", "activeFrames": [0, 99],
-            "hitbox": { "x": -46, "y": -60, "w": 92, "h": 60 },
-            "damage": 2, "knockback": 300, "hitstop": 0.12
-          }
-        },
         "roar": { // stones from above, on platforms too
-          "range": [0, 420], "weight": 0.7, "stones": 5,
+          "range": [0, 420], "weight": 0.7, "stones": 3,
           "blow": { "id": "elder_roar", "anim": "roar", "activeFrames": [2, 3], "sound": "gormaul_roar", "damage": 1 }
         }
       },
@@ -315,7 +299,7 @@
       }
     },
     {
-      // He comes back on waves 15 and 20, in iron and broken shackles. The same moves, quicker, and he is angry sooner.
+      // He comes back on waves 15 and 20, in iron and broken shackles: more health, quicker, a charge and a leap as well, and he gets angry.
       "id": "husk_elder_chained", "name": "GORMAUL, THE UNCHAINED", "boss": true,
       "bossLine": "DEATH DID NOT HOLD HIM EITHER",
       "sprites": {
