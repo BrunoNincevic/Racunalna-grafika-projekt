@@ -54,7 +54,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 |---|---|---|
 | Grave Crawler | 1 | Crawls along its floor. Reaches for the hero's leg, drags him in, bites once and lets go; then it needs a rest. Jump when it rears up |
 | Tomb Mite | 1 | A grave spider in a human skull. Circles its ledge and ignores the hero |
-| Ghoul | 2 | Runs him down, leaps from platform to platform, claws |
+| Ghoul | 2 | Runs him down and doesn't give up soon, leaps from platform to platform and now and then forward on level ground (`hop`), claws |
 | Wraith | 3 | Flies through stone and always knows where he is. Swoops, vanishes, comes back at another spot |
 | Shieldbearer | 3 | Slow; his shield stops everything except while he strikes and just after, a pogo, a blow from below and a cutting dash |
 | Bone Caster | 4 | Keeps its distance and throws bone bolts |
@@ -62,14 +62,14 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 | Ravager | 6 | Fast. Dashes at him, over gaps too, backs off from his swings and strikes after them |
 | Husk Brute | 6 | Slow, no blow moves it. Slams, and sends a wave of stone along the floor |
 | Censer Nun | 7 | Never attacks, but hurts to touch. Heals everyone around her: kill her first |
-| Bone Priest | 8 | Raises Ghouls and Grave Crawlers the moment he sees the hero; only killing him stops it |
+| Bone Priest | 8 | Raises Ghouls and Grave Crawlers, sometimes a Shieldbearer or a Ravager (`rare`), the moment he sees the hero; only killing him stops it |
 | **Gormaul**, the Husk Elder | 5, 20 | Boss, on the one-screen maps also in wave 10. Slam, quake and a roar that brings a few stones down |
 | **Gormaul**, the Unchained | 15, 20 | A third more health and quicker. Charges and leaps too, brings down more stones, and gets angry when hurt |
 | **The Hollow Seraph** | 10 | Boss of the abbey and the castle: the statue wakes and closes the room |
 
-All numbers are in `Content/data/enemies.json`, who comes when is in `waves.json`.
+All numbers are in `Content/data/enemies.json`, who comes when is in `waves.json`, with the words on the wave banners (`title`, `titleOn`, `cleared`; the lines that belong to a map are in `maps.json`: `waveLine`, `endlessLine`, `victoryLine`).
 
-**Touching enemies**: the Tomb Mite, the Censer Nun and the Bone Priest cost a heart (`contactDamage`). The Husk Brute, Gormaul and the Seraph only push the hero away (`contactPush`, the speed of it). All others don't hurt by touch; their blows do (most 1 heart, Husk Brute's slam 2, Gormaul's 3). Nobody can be walked through, only dashed through (`EnemyActor.Solid`; a swooping or unseen Wraith and someone rushing past don't stop him). Dashing through enemies is safe, and so is the short blink after a hit.
+**Touching enemies**: the Tomb Mite, Bone Caster, Spitting Skull, Censer Nun and Bone Priest cost a heart (`contactDamage`). The Husk Brute, Gormaul and the Seraph only push the hero away (`contactPush`, the speed of it). All others don't hurt by touch; their blows do (most 1 heart, Husk Brute's slam 2, Gormaul's 3). Nobody can be walked through, only dashed through, or while the soul is out: then the hero is a ghost whom nothing touches, acid included, until the soul is back (`EnemyActor.Solid`; a swooping or unseen Wraith and someone rushing past don't stop him). Dashing through enemies is safe, and so is the short blink after a hit.
 
 **The Grave Crawler** (`EnemyActor.Grab.cs`, numbers in `grab`) hurts only with its grab. A hit on it or on him breaks its hold, and after a grab no crawler at all can take him for 2.5 s. Its frames are made by `tools/make_crawler_grab.py`, its sounds by `tools/make_grab_sounds.py`.
 

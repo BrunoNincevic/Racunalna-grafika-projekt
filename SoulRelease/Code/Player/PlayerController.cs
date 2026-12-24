@@ -131,14 +131,18 @@ namespace SoulRelease.Player
         public void Heal(int amount) { if (Alive) Health = Math.Min(Data.MaxHealth, Health + amount); }
         public bool CanBeHit => Alive && !Invulnerable;
 
+        private float soulGrace; // seconds the soul's protection lasts after it is back
+        /// <summary>His soul is out: nothing can touch him, bodies and acid included.</summary>
+        public bool Ghostly => SoulAway && Soul.Data.ProtectsHero;
+
         private float shove;
         /// <summary>Something big he has walked into pushes him away, without hurting or stopping him. A dash goes through.</summary>
         public void Shove(float speed) { if (Alive && !SoulAway) shove = speed; }
 
-        /// <summary>An enemy's body is in his way: out of it again, to the side he came from. Only a dash goes through.</summary>
+        /// <summary>An enemy's body is in his way: out of it again, to the side he came from. Only a dash goes through, or he himself while his soul is out.</summary>
         public void KeepOut(in Aabb other, TileMap map, float dt)
         {
-            if (!Alive || Current is State.Dash or State.Mantle or State.Grabbed) return;
+            if (!Alive || Ghostly || Current is State.Dash or State.Mantle or State.Grabbed) return;
             var me = Body.Box;
             if (!me.Intersects(other) || me.Bottom - other.Top < 6f) return; // skimming over its head is fine
             float side = me.Center.X != other.Center.X ? MathF.Sign(me.Center.X - other.Center.X) : -Facing;
@@ -304,7 +308,8 @@ namespace SoulRelease.Player
             }
             if (map.HasAcid && Alive)
             {
-                if (map.InAcid(Body.Box, Data.Acid.Depth)) FallInAcid();
+                soulGrace -= dt;
+                if (map.InAcid(Body.Box, Data.Acid.Depth)) { if (!Ghostly && soulGrace <= 0f) FallInAcid(); }
                 else if (Body.Grounded && FirmGround(map)) safeGround = Body.Feet;
             }
 
@@ -321,7 +326,7 @@ namespace SoulRelease.Player
             Rig?.Follow(Animator.Current?.Name, MathF.Abs(Body.Velocity.X), dt);
             bool wasAway = SoulAway;
             Soul?.Update(Body.Feet + new Vector2(0, -32), dt);
-            if (wasAway && !SoulAway && Soul.Data.ProtectsHero) { invulnTimer = MathF.Max(invulnTimer, Soul.Data.ReturnGrace); blinks = true; } // blinks: protection is ending
+            if (wasAway && !SoulAway && Soul.Data.ProtectsHero) { soulGrace = Soul.Data.ReturnGrace; invulnTimer = MathF.Max(invulnTimer, soulGrace); blinks = true; } // blinks: protection is ending
         }
 
         // ------------------------------------------------------------------ acid

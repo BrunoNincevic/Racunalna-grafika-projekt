@@ -28,6 +28,10 @@ namespace SoulRelease.Waves
         public List<SpawnGroupData> Spawns { get; set; } = new();
         /// <summary>The line under "WAVE n" (empty = the usual one).</summary>
         public string Title { get; set; }
+        /// <summary>By map id: another line there, with the same enemies.</summary>
+        public Dictionary<string, string> TitleOn { get; set; }
+        /// <summary>What stands there once it is won (empty = WAVE CLEARED).</summary>
+        public string Cleared { get; set; }
         /// <summary>By map id: a different wave with this number on that map.</summary>
         public Dictionary<string, WaveData> OnMap { get; set; }
     }
@@ -105,7 +109,8 @@ namespace SoulRelease.Waves
         private float fightTime;
 
         private readonly string mapId;
-        public string Title => currentWave.Title;
+        public string Title => mapId != null && currentWave.TitleOn != null && currentWave.TitleOn.TryGetValue(mapId, out var here) ? here : currentWave.Title;
+        public string ClearedLine => currentWave.Cleared ?? "WAVE CLEARED";
         /// <summary>Is this enemy part of the wave now running?</summary>
         public bool Has(string enemyId) => currentWave.Spawns.Any(s => s.Enemy == enemyId);
 

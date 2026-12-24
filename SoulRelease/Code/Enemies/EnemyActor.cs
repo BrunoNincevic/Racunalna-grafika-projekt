@@ -159,6 +159,7 @@ namespace SoulRelease.Enemies
         {
             var feel = FeelData.Current;
             Health -= hit.Damage;
+            hopping = false;
             veilTimer = 0f; // a blow finds it in the dark: it shows again
             if (Data.NeedsSight) Alert();
             if (Data.Ravager != null) RavagerHit();
@@ -281,6 +282,14 @@ namespace SoulRelease.Enemies
             bool landed = Body.Grounded && !wasGrounded;
             wasGrounded = Body.Grounded;
 
+            if (Body.Grounded || navMove != null) hopping = false;
+            else if (hopping && Body.WallContact == 0)
+            {
+                Body.Velocity.X = Facing * hopSpeed;
+                Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
+                return Facing;
+            }
+
             // In the air (jumping or falling): steer to where the current move lands, else keep going
             if (!Body.Grounded)
             {
@@ -387,6 +396,7 @@ namespace SoulRelease.Enemies
                         moveX = backing ? away * Data.StalkSpeed : 0f;
                     }
                 }
+                if (mine != null && theirs == mine && sameLevel && !target.IsSoul && !backing && moveX != 0f && BeginHop(ctx.Map, dx, dt)) return MathF.Sign(dx);
                 if (mine == null && Body.WallContact != 0 && moveX != 0f && Data.CanJump && jumpCooldown <= 0f)
                 {
                     Body.Velocity.Y = -Data.JumpVelocity; // unknown spot: hop over the obstacle

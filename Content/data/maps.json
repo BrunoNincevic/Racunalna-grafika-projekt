@@ -1,14 +1,19 @@
 // Maps offered on the start menu, in order. "level" is the tile layout (Content/levels),
+// "waveLine", "endlessLine" and "victoryLine" are the words under and over the wave banners there (waves.json "title" goes first).
 // "theme" picks the placeholder look, "background"/"tiles" (optional, under Content/) swap in real art.
 {
   "maps": [
     { "id": "abbey", "name": "The Fallen Abbey", "subtitle": "Three screens of ruins, and tunnels below",
-      "level": "levels/abbey.txt", "theme": "graveyard", "world": "levels/abbey_art.json" },
+      "level": "levels/abbey.txt", "theme": "graveyard", "world": "levels/abbey_art.json",
+      "waveLine": "THE ABBEY IS NOT EMPTY", "victoryLine": "THE ABBEY FALLS SILENT" },
     { "id": "castle", "name": "The Broken Castle", "subtitle": "Mind the pit under the great hall",
-      "level": "levels/castle.txt", "theme": "graveyard", "world": "levels/castle_art.json" },
+      "level": "levels/castle.txt", "theme": "graveyard", "world": "levels/castle_art.json",
+      "waveLine": "THE OLD GARRISON WAKES", "victoryLine": "THE CASTLE FALLS SILENT" },
     { "id": "graveyard", "name": "Cathedral Graveyard", "subtitle": "Moonlight over the ruined cathedral",
-      "level": "levels/arena.txt", "theme": "graveyard" },
+      "level": "levels/arena.txt", "theme": "graveyard",
+      "waveLine": "THE SOULLESS STIR", "victoryLine": "THE GRAVEYARD FALLS SILENT" },
     { "id": "crypt", "name": "The Sunken Crypt", "subtitle": "Below the graveyard, where the bones climb",
-      "level": "levels/crypt.txt", "theme": "crypt" }
+      "level": "levels/crypt.txt", "theme": "crypt",
+      "waveLine": "THE BONES ARE CLIMBING", "endlessLine": "THE DARK DOES NOT END", "victoryLine": "THE CRYPT FALLS SILENT" }
   ]
 }

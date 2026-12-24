@@ -50,11 +50,10 @@ namespace SoulRelease.Game
 
             // ---- the hero falls in
             var start = new Vector2(left - 24f - 88f, floorY); // on the floor well before the edge block
-            foreach (var how in new[] { "walking off", "in a dash", "while blinking", "with his soul away" })
+            foreach (var how in new[] { "walking off", "in a dash", "while blinking" })
             {
                 var h = Hero(start);
                 var stood = h.Body.Feet;
-                if (how == "with his soul away") { Step(0f, soul: true); for (int i = 0; i < 240 && h.Soul.Current != SoulOrb.State.Out; i++) Step(0f); }
                 h.Body.Feet = new Vector2(left + 40f, how == "in a dash" ? row * 16f + 1f : floorY - 30f);
                 if (how == "while blinking") h.TakeHit(new HitInfo(this, h, "test", 1, h.Body.Feet), Vector2.Zero);
                 int before = h.Health, falls = 0, wet = 0;
@@ -63,6 +62,16 @@ namespace SoulRelease.Game
                 float back = Vector2.Distance(h.Body.Feet, stood);
                 Say(before - h.Health == 1 || how == "in a dash" && h.Health == h.Data.MaxHealth - 1, $"{how}: hearts {before} -> {h.Health}");
                 Say(back < 2f && h.Body.Grounded && wet == 0, $"{how}: back at {h.Body.Feet.X:0},{h.Body.Feet.Y:0} (stood at {stood.X:0},{stood.Y:0}), frames left in the acid {wet}, blinking {h.Invulnerable}");
+            }
+            {
+                // without his soul he wades through it, out on the other side; once it is back the acid burns again
+                var h = Hero(start); Step(0f, soul: true); h.Body.Feet = new Vector2(left + 40f, floorY - 30f);
+                int hp = h.Health, wet = 0; bool ghost = true, landed = false;
+                for (int i = 0; i < 600 && h.Health == hp; i++) { Step(0f); if (Wet()) { wet++; ghost &= h.Ghostly || h.Invulnerable; } }
+                Say(wet > 60 && ghost && h.Health == hp - 1 && !Wet(), $"soul away: {wet / 60f:0.0} s in the acid without harm, then hearts {hp} -> {h.Health}");
+                h = Hero(start); Step(0f, soul: true); h.Body.Feet = new Vector2(right - 60f, floorY - 30f);
+                for (int i = 0; i < 180 && !landed; i++) { Step(1f, jump: h.Body.Grounded || h.Body.WallContact != 0 && i % 8 == 0, held: true); landed = h.Body.Grounded && h.Body.Feet.X > right + 12f; }
+                Say(landed && h.Health == h.Data.MaxHealth, $"soul away: climbs out on the other side with {h.Health} hearts");
             }
             {
                 var h = Hero(start); int died = 0; GameEvents.PlayerDied += () => died++;

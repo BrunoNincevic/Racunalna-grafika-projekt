@@ -55,7 +55,8 @@
     }
   },
 
-  // ACID (some maps): falling in costs hearts whatever he is doing (dash, blink and an absent soul don't help),
+  // ACID (some maps): falling in costs hearts whatever he is doing (dash and blink don't help; while his
+  // soul is out he can wade through it, but it burns him if he is still in there once the soul is back),
   // then he is back on the last ground where he stood well away from the edge.
   "acid": {
     "damage": 1,

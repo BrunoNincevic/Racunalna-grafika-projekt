@@ -1178,14 +1178,14 @@ namespace SoulRelease.Game
             {
                 case WaveDirector.Phase.Banner when !args.Contains("--tour") && !args.Contains("--duel") && !args.Contains("--showcase") && !args.Contains("--ledge-show") && !args.Contains("--wing-show"):
                     big = $"WAVE {waves.Wave}";
-                    small = waves.Title != null ? waves.Title : waves.IsBossWave ? "SOMETHING OLD IS WAKING" : waves.Endless ? "THE NIGHT DOES NOT END" : "THE SOULLESS STIR";
+                    small = waves.Title ?? (waves.IsBossWave ? "SOMETHING OLD IS WAKING" : waves.Endless ? maps.Maps[mapIndex].EndlessLine : maps.Maps[mapIndex].WaveLine);
                     break;
                 case WaveDirector.Phase.Cleared:
-                    big = "WAVE CLEARED";
+                    big = waves.ClearedLine;
                     small = "BREATHE";
                     break;
                 case WaveDirector.Phase.Victory:
-                    big = "THE GRAVEYARD FALLS SILENT";
+                    big = maps.Maps[mapIndex].VictoryLine;
                     small = $"ALL {waves.TotalWaves} WAVES SURVIVED   -   NOW THE ENDLESS NIGHT";
                     break;
             }
