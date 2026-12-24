@@ -105,7 +105,7 @@ namespace SoulRelease.Game
             Say(!Door(0) && Door(1), "she finds the left door blocked, the right one open");
             for (int i = 0; i < 60 * 9 && seraph.Current != SeraphFight.Stage.Fighting; i++) { player.Heal(99); Step(); }
             Say(!Door(0) && !Door(1) && map.Get(104, 27) == TileKind.Solid && map.Get(93, 34) == TileKind.Empty && map.Get(106, 34) == TileKind.Empty, "her scream: both doors blocked, low ledges gone, high ledge still there");
-            Say(!hall.WallsLoose, "during the fight the walls hold: he can kick off them");
+            Say(hall.WallsLoose, "her scream: the side walls are broken");
             Say(!player.DoubleJump, "no double jump while she lives");
             Kill(seraph.Boss);
             for (int i = 0; i < 60 * 6; i++) Step();

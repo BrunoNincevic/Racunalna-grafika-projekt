@@ -161,6 +161,27 @@ namespace SoulRelease.Game
             Awake();
             Say(her.CanBeHit && ledges.All(l => Tile(l) == TileKind.Empty), "awake: the ledges are gone");
             if (chandelier != null) Say(Tile(chandelier) != TileKind.Empty, "the chandelier still hangs");
+            // the walls of the broken room: jump beside one and press jump again at any moment before he is down
+            foreach (int side in new[] { -1, 1 })
+            foreach (var (how, push) in new[] { ("pushing into it", 1f), ("no direction", 0f), ("moving away", -1f) })
+            {
+                int tries = 0, kicks = 0; string missed = "";
+                for (int again = 5; again <= 44; again++)
+                {
+                    player.Heal(99);
+                    player.Body.Feet = new Vector2(side < 0 ? seraph.Left + 9f : seraph.Right - 9f, seraph.Floor); player.Body.Velocity = Vector2.Zero;
+                    for (int i = 0; i < 25; i++) Step();
+                    for (int i = 0; i < again; i++) Step(push < 0f && i < again - 3 ? side : side * push, jump: i == 0, hold: true);
+                    if (player.Body.Grounded || seraph.Floor - player.Body.Feet.Y < 22f) continue; // that near the floor he jumps from the floor
+                    tries++;
+                    bool kicked = false;
+                    for (int i = 0; i < 3; i++) { Step(side * push, jump: i == 0, hold: true); kicked |= player.KickedOff == side; }
+                    if (kicked) kicks++; else missed += $" {again}";
+                }
+                Say(tries > 25 && kicks == tries, $"broken {(side < 0 ? "left" : "right")} wall, {how}: kicks off it {kicks} of {tries} times{(missed == "" ? "" : ", not at frames" + missed)}");
+            }
+            player.Body.Feet = sunken ? new Vector2(room.StatueX - 80f, seraph.Floor) : new Vector2(left + 148f, seraph.Floor); player.Body.Velocity = Vector2.Zero;
+            for (int i = 0; i < 30; i++) Step();
             her.Forced = null;
             var seen = new System.Collections.Generic.Dictionary<string, int>();
             var was = EnemyActor.SeraphMove.None; float began2 = t, fellAt = 0f, darkest = 0f; bool twice = false; string before2 = "";
