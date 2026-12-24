@@ -24,15 +24,15 @@ namespace SoulRelease.Enemies
         /// <summary>Called up this frame, by whom: the game puts them in the fight once everybody has moved.</summary>
         public readonly List<(string Id, Vector2 Feet, EnemyActor Master)> Summoned = new();
 
-        private readonly Dictionary<(float, float, float, float, float, bool), NavGraph> navs = new();
+        private readonly Dictionary<(float, float, float, float, float, bool, float), NavGraph> navs = new();
         private TileMap navMap;
         private int navVersion;
         /// <summary>Path graph for walkers with this jump (built once per map and kind of jumper).</summary>
-        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false)
+        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false, float stepUp = 0f)
         {
             if (navMap != Map || navVersion != Map.Version) { navs.Clear(); navMap = Map; navVersion = Map.Version; }
-            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
-            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
+            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero, stepUp);
+            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero, stepUp);
             return g;
         }
     }
@@ -346,7 +346,7 @@ namespace SoulRelease.Enemies
             }
 
             // Find the way: which platform are we on, which is the target on, what's the next move?
-            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
+            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width, stepUp: Data.StepUp);
             var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
             // standing right on a floor line counts as standing there, even with its middle past the edge
             bool standing = MathF.Abs(target.Feet.Y - MathF.Round(target.Feet.Y / TileMap.TileSize) * TileMap.TileSize) < 1.5f;
@@ -696,7 +696,7 @@ namespace SoulRelease.Enemies
         {
             int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + reach));
             for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); ty <= TileMap.ToTile(Body.Feet.Y - 1f); ty++)
-                if (map.Get(tx, ty) == TileKind.Solid) return true;
+                if (map.Get(tx, ty) == TileKind.Solid) return !StepAt(map, tx, out _);
             return false;
         }
 
@@ -708,7 +708,7 @@ namespace SoulRelease.Enemies
         {
             float fx = Body.Feet.X + dir * (Body.Width * 0.5f + reach);
             int tx = TileMap.ToTile(fx), ty = TileMap.ToTile(Body.Feet.Y + 1f);
-            return map.Get(tx, ty) is TileKind.Empty or TileKind.Acid;
+            return (map.Get(tx, ty) is TileKind.Empty or TileKind.Acid) && !StepDownAt(map, tx);
         }
 
         /// <summary>True when stepping off this way would end in acid, anywhere within this many pixels of the body's front.</summary>
@@ -969,7 +969,7 @@ namespace SoulRelease.Enemies
                 return;
             }
             if (Data.ThroughStone && Physics.InStone(Body, map)) return; // died inside a wall: fades where it is
-            Physics.Move(Body, map, dt);
+            MoveOnSteps(map, dt);
             if (!Body.Flying && !splashed && map.InAcid(Body.Box, 4f))
             {
                 splashed = true;
@@ -1085,8 +1085,8 @@ namespace SoulRelease.Enemies
                 var (at, angle) = Clinging;
                 r.DrawRotated(Animator.Current, Animator.Frame, at, angle, tint, flip: Facing != Animator.Current.Facing, white: FlashAmount);
             }
-            else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, Body.Feet, Facing, tint, edge);
-            else r.DrawSprite(Animator, Body.Feet, Facing, tint, FlashAmount);
+            else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, ArtFeet, Facing, tint, edge);
+            else r.DrawSprite(Animator, ArtFeet, Facing, tint, FlashAmount);
             DrawHealing(r, "front");
             DrawRise(r, "front");
 

@@ -445,7 +445,7 @@ namespace SoulRelease.Game
         {
             var d = enemyFile.Enemies.FirstOrDefault(e => e.Id == id);
             if (d == null || d.Flying || d.Seraph != null) return true;
-            var nav = enemyContext.NavFor(d.CanJump ? d.JumpVelocity : 0f, d.Gravity, d.LeapSpeed > 0f ? d.LeapSpeed : d.MoveSpeed * 1.7f, d.Body.H, d.Body.W);
+            var nav = enemyContext.NavFor(d.CanJump ? d.JumpVelocity : 0f, d.Gravity, d.LeapSpeed > 0f ? d.LeapSpeed : d.MoveSpeed * 1.7f, d.Body.H, d.Body.W, stepUp: d.StepUp);
             var start = nav.SegmentAt(from, true);
             var goal = nav.SegmentAt(to, false);
             return goal == null || start == goal || nav.NextMove(start, goal) != null;
@@ -1354,6 +1354,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--tricks-test")) { game.TricksTest(); game.Exit(); return; }
                 if (game.args.Contains("--husk-test")) { game.HuskTest(); game.Exit(); return; }
                 if (game.args.Contains("--group-test")) { game.GroupTest(); game.Exit(); return; }
+                if (game.args.Contains("--step-test")) { game.StepTest(); game.Exit(); return; }
                 if (game.args.Contains("--hunt-test")) { game.HuntTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }

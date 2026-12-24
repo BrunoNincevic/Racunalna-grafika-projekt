@@ -55,11 +55,13 @@ namespace SoulRelease.Enemies
         private readonly int headroom; // free tiles a walker needs above its feet
         private readonly float bodyW, bodyH;
         private readonly bool hero;
+        private readonly int steps; // so many tiles of stone it walks up like a stair
 
         /// <param name="hero">For where the hero can go: over a dry gap no farther than he really jumps.</param>
         /// <param name="jumpVelocity">Walker's jump speed (0: can't jump), with its gravity and sideways leap speed.</param>
-        public NavGraph(TileMap map, float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false)
+        public NavGraph(TileMap map, float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false, float stepUp = 0f)
         {
+            steps = (int)(stepUp / TileMap.TileSize);
             this.map = map; this.hero = hero;
             bodyW = bodyWidth; bodyH = bodyHeight;
             headroom = Math.Max(2, (int)MathF.Ceiling(bodyHeight / TileMap.TileSize));
@@ -140,6 +142,15 @@ namespace SoulRelease.Enemies
             foreach (int dir in new[] { -1, 1 })
             {
                 int col = dir < 0 ? s.X0 - 1 : s.X1 + 1;
+                for (int up = 1; up <= steps && col >= 0 && col < map.Width; up++)
+                {
+                    if (map.Get(col, s.Floor - up) != TileKind.Solid) break;
+                    if (byTile[col, s.Floor - up] is not { } next) continue;
+                    // up a step: just walk on
+                    float wall = dir < 0 ? s.Left : s.Right;
+                    Add(s, new Link { Kind = Move.WalkOff, To = next, FromMin = wall - dir * (bodyW * 0.5f + 2f), FromMax = wall - dir * (bodyW * 0.5f + 2f), LandX = wall + dir * 6f, Cost = 0.05f });
+                    break;
+                }
                 if (col < 0 || col >= map.Width || !Free(col, s.Floor - 1) || Supports(col, s.Floor)) continue;
                 float edge = dir < 0 ? s.Left : s.Right;
                 // The whole body has to clear the edge before it falls, and there must be room for it beside the ledge

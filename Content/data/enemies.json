@@ -445,6 +445,7 @@
       "maxHealth": 6, "moveSpeed": 124, "accel": 800, "knockbackScale": 0.6,
       "contactDamage": 0,
       "rise": "rise_ghoul", "riseSelf": true, "brain": "ravager", "canJump": false,
+      "stepUp": 16, // px: stone no higher than this (a third of its height) it walks up like stairs; the rest is a wall to it
       "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
       "aggroSight": 1.4, "loseAggroTime": 4.0, "patrolSpeed": 0.4,
       "attackRange": 66, "attackCooldown": 0.4,

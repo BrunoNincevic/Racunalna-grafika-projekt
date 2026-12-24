@@ -105,8 +105,8 @@ namespace SoulRelease.Presentation
             var src = anim.SourceOf(frame);
             float s = anim.Scale;
             bool flip = e.Facing != anim.Facing;
-            float left = r.Snap(e.Body.Feet.X - (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s);
-            float top = r.Snap(e.Body.Feet.Y - anim.PivotYOf(frame) * s);
+            float left = r.Snap(e.ArtFeet.X - (flip ? src.Width - anim.Pivot.X : anim.Pivot.X) * s);
+            float top = r.Snap(e.ArtFeet.Y - anim.PivotYOf(frame) * s);
             float size = MathF.Max(1f, MathF.Round(s));
 
             var pts = files[file];

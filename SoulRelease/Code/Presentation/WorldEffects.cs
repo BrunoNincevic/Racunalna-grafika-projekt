@@ -78,7 +78,7 @@ namespace SoulRelease.Presentation
         {
             var anim = e.Animator.Current;
             int count = anim?.Painted == null ? 0 : anim.Painted[e.Animator.Frame].Length;
-            if (count > 0) return anim.PaintedPoint(e.Animator.Frame, solid.Random.Next(count), e.Body.Feet, e.Facing);
+            if (count > 0) return anim.PaintedPoint(e.Animator.Frame, solid.Random.Next(count), e.ArtFeet, e.Facing);
             var box = e.Body.Box;
             return new Vector2(box.X + solid.Range(0f, box.W), box.Y + solid.Range(0f, box.H));
         }
