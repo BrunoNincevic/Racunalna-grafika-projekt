@@ -470,6 +470,7 @@
         "calm": 0.22,             // his swing is over when he hasn't swung for this long
         "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
         "patienceRange": 88,      // ...from this far away
+        "nerve": 1.1,             // his swings can hold it off this long in all, then it comes in with the heavy blow
         "retreat": 0.8,           // part of moveSpeed
         "evadeAfter": 2, "evadeSpeed": 240,
         "dash": { // rushes at him, over gaps too, and straight into a sweep

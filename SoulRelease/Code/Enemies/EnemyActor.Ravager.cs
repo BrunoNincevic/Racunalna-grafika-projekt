@@ -31,6 +31,8 @@ namespace SoulRelease.Enemies
         /// <summary>A hero who keeps swinging for this many seconds in a row gets the heavy blow right through it, from this far away.</summary>
         public float Patience { get; set; } = 1.4f;
         public float PatienceRange { get; set; } = 88f;
+        /// <summary>His swings can hold it off for this many seconds in all; then it goes in with the heavy blow, swings or not.</summary>
+        public float Nerve { get; set; } = 1.1f;
         /// <summary>Speed of a step back, as a part of moveSpeed.</summary>
         public float Retreat { get; set; } = 0.8f;
         /// <summary>After this many hits in a row it leaps away (0 = never), at this speed.</summary>
@@ -62,6 +64,7 @@ namespace SoulRelease.Enemies
     {
         private bool sawSwing;      // he swung at it, it is waiting for the end of that
         private float annoyed;      // how long he has kept swinging
+        private float heldOff;      // how long his swings have kept it away since its last blow
         private int hitsInRow;
         private float sinceHit = 9f;
         private bool evading;
@@ -89,7 +92,10 @@ namespace SoulRelease.Enemies
             int toward = dx < 0f ? -1 : 1;
             if (!target.IsSoul && BeginDash(map, target)) return 0f;
             if (target.IsSoul || MathF.Abs(target.Feet.Y - Body.Feet.Y) >= 24f || gap > v.Engage || !InView(map, target.Center))
+            {
+                evading = false; // far enough: or it would leap away again every time it comes back
                 return UpdateChaser(ctx, target, dt); // not in front of him yet: finds its way there
+            }
 
             navMove = null;
             wasGrounded = true;
@@ -100,7 +106,9 @@ namespace SoulRelease.Enemies
             calm = swings ? 0f : calm + dt;
             bool flurry = calm < v.Calm;
             annoyed = hero.Current == PlayerController.State.Attack ? annoyed + dt : MathF.Max(0f, annoyed - dt * 0.4f);
-            if (annoyed > v.Patience && attackCooldown <= 0f)
+            if (flurry) heldOff += dt;
+            bool leaving = hero.Body.Velocity.X * toward > 40f; // no stepping back from someone who runs away
+            if ((annoyed > v.Patience || heldOff > v.Nerve) && attackCooldown <= 0f)
             {
                 // he just keeps swinging: in, and the heavy blow right through it
                 evading = false;
@@ -121,7 +129,8 @@ namespace SoulRelease.Enemies
                 case Plan.Watch:
                     if (flurry) { sawSwing = true; move = -toward * v.Retreat; }
                     else if (sawSwing) { sawSwing = false; GoIn(); }             // his swing is over: now
-                    else if (gap < v.Spacing - 16f) move = -toward * v.Retreat;
+                    else if (gap <= Data.AttackRange && attackCooldown <= 0f) GoIn(); // he has come within reach himself
+                    else if (gap < v.Spacing - 16f && !leaving) move = -toward * v.Retreat;
                     else if (gap > v.Spacing + 24f) move = toward;
                     bool cornered = move == -toward * v.Retreat && !room;
                     if (cornered && attackCooldown <= 0f && gap <= Data.AttackRange) { Strike(heavy: true); return 0f; }
@@ -141,7 +150,7 @@ namespace SoulRelease.Enemies
 
                 case Plan.BackOff:
                     move = -toward * v.Retreat;
-                    if (planTimer <= 0f || gap >= v.Spacing + 20f || !room) { plan = Plan.Watch; planTimer = Between(v.Wait); }
+                    if (planTimer <= 0f || gap >= v.Spacing + 20f || !room || leaving && !flurry) { plan = Plan.Watch; planTimer = Between(v.Wait); }
                     break;
             }
             if (move != 0f && !Footing(map, MathF.Sign(move))) move = 0f;
@@ -149,7 +158,7 @@ namespace SoulRelease.Enemies
             return move;
 
             void GoIn() { plan = Plan.GoIn; planTimer = 1.6f; }
-            void Strike(bool heavy) => StartAttack(heavy && v.Heavy != null ? v.Heavy : Data.Attack);
+            void Strike(bool heavy) { heldOff = 0f; StartAttack(heavy && v.Heavy != null ? v.Heavy : Data.Attack); }
         }
 
         // ------------------------------------------------------------------ the dash
@@ -188,6 +197,7 @@ namespace SoulRelease.Enemies
             dashing = true;
             dashPhase = 0;
             dashTime = 0f;
+            heldOff = 0f;
             GameEvents.RaiseEnemyAttackStarted(this);
             return true;
         }
