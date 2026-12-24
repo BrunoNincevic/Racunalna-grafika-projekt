@@ -168,7 +168,7 @@ namespace SoulRelease.Game
                 e.Body.Feet = new Vector2(mid + 8f, floor); player.Body.Feet = new Vector2(mid, floor); player.Body.Velocity = Vector2.Zero; hurt = 0; by = "";
                 for (int i = 0; i < 20; i++) Step(); // before any real blow of theirs can land
                 data.Brain = brain; bool touched = by.Contains("contact");
-                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest" or "bone_caster" or "spitting_skull", pushes = data.Id.StartsWith("husk");
+                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest" or "bone_caster" or "spitting_skull" or "husk_brute", pushes = data.Id.StartsWith("husk_elder");
                 float went = MathF.Abs(player.Body.Feet.X - mid);
                 // the harmless ones only let him out of where they were put on top of each other
                 Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 22f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");

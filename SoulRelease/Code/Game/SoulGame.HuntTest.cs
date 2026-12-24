@@ -25,7 +25,7 @@ namespace SoulRelease.Game
             var data = GameData.Load<WaveFileData>("data/waves.json").Hunt;
             var log = new StringBuilder(); var random = new Random(3);
             int wrong = 0, sent = 0, found = 0, gaveUp = 0, early = 0;
-            float sumAfter = 0f, sumAlive = 0f, sumTime = 0f, least = 99f;
+            float sumAfter = 0f, sumAlive = 0f, sumTime = 0f, least = 99f, closest = 99f; int heard = 0;
             void Check(bool ok, string what) { if (!ok) wrong++; log.AppendLine($"{(ok ? "ok   " : "WRONG")} {what}"); }
             var missed = new SortedDictionary<string, (int All, int Lost)>();
             int over = 0, shootersOver = 0;
@@ -47,16 +47,17 @@ namespace SoulRelease.Game
                     foreach (var e in enemies) { if (!born.ContainsKey(e)) born[e] = t; e.Update(enemyContext, dt); if (e.Aggro) knew.Add(e); }
                     foreach (var e in hunting.ToList()) if (!e.Hunting) { hunting.Remove(e); if (e.Aggro) found++; }
                     var before = enemies.Where(e => e.Hunting).ToHashSet();
-                    if (!off) hunt.Update(enemies, wave, dt);
+                    var ears = enemies.Where(e => e.Heard).ToHashSet();
+                    if (!off) hunt.Update(enemies, map, wave, dt);
                     foreach (var e in before) if (!e.Hunting) { gaveUp++; hunting.Remove(e); }
                     // besides the one that has just set out (whoever gave up in this very step no longer counts)
                     int now = enemies.Count(e => e.After) - 1, shoot = enemies.Count(e => e.After && e.Shoots) - 1;
                     foreach (var e in enemies.Where(e => e.Hunting && !before.Contains(e)))
                     {
-                        sent++; hunting.Add(e); knew.Add(e); least = MathF.Min(least, t - last); last = t;
+                        sent++; hunting.Add(e); knew.Add(e); if (ears.Contains(e)) { heard++; closest = MathF.Min(closest, t - last); } else least = MathF.Min(least, t - last); last = t;
                         if (now >= limit.After) over++;
                         if (e.Shoots && shoot >= limit.Shooters) shootersOver++;
-                        if (t - born[e] < data.Patience[0]) early++;
+                        if (!ears.Contains(e) && t - born[e] < data.Patience[0]) early++;
                     }
                     SpawnSummoned();
                     EnemyActor.Separate(enemies, map, dt); BringBackStranded(dt);
@@ -76,6 +77,7 @@ namespace SoulRelease.Game
                 Check(sent > 5 && over == 0, $"{sent} set out to look for him, {over} of them over the limit");
                 Check(shootersOver == 0, $"{shootersOver} shooters over their limit");
                 Check(least > data.Gap - 0.05f, $"never less than {least:0.0} s between two");
+                Check(closest > data.Alarm.Gap - 0.05f, $"{heard} of them had heard an alarm, never less than {closest:0.0} s between two");
                 Check(early == 0, $"{early} set out sooner than after {data.Patience[0]:0} s");
                 Check(found > gaveUp, $"{found} found him, {gaveUp} gave up");
             }

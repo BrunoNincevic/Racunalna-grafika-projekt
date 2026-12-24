@@ -42,7 +42,7 @@ namespace SoulRelease.Enemies
             if (dash || pogo || below || swinging || openTimer > 0f) return false;
 
             // Up with the shield, whatever it was doing, and turned to the blow
-            Alert();
+            Alert(); calls = true;
             Attack = null;
             Current = State.Chase;
             guardUp = true;

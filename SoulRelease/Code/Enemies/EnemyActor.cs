@@ -161,7 +161,7 @@ namespace SoulRelease.Enemies
             Health -= hit.Damage;
             hopping = false;
             veilTimer = 0f; // a blow finds it in the dark: it shows again
-            if (Data.NeedsSight) Alert();
+            if (Data.NeedsSight) { Alert(); calls = true; }
             if (Data.Ravager != null) RavagerHit();
             flashTimer = feel.EnemyFlash.Time;
             if (Data.Shield != null && Attack != null) SwingDone(); // hit in its own swing: a moment to hit it again
@@ -492,7 +492,7 @@ namespace SoulRelease.Enemies
             float reach = Aggro ? sx * Data.AggroSight : dx * Facing >= 0f ? sx : Data.SightBehind;
             if (MathF.Abs(dx) <= reach && dy <= (Aggro ? sy * Data.AggroSight : sy) && InView(map, target.Center))
             {
-                if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
+                if (!Aggro) { spotMark = 0.7f; calls = true; GameEvents.RaiseEnemySpotted(this); }
                 Alert();
             }
             else if (Hunting) lostTimer = 0.01f; // knows where to go, but doesn't see him: no shooting yet

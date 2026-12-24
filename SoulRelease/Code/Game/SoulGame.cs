@@ -537,7 +537,7 @@ namespace SoulRelease.Game
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
             SpawnSummoned();
-            hunt.Update(enemies, waves.Wave, dt);
+            hunt.Update(enemies, map, waves.Wave, dt);
             EnemyActor.HealNearby(enemies, dt);
             bossHud.Update(enemies, dt);
             if (seraph != null)

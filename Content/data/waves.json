@@ -10,8 +10,10 @@
   // Whoever hasn't seen the hero for "patience" seconds comes looking for him, one every "gap" seconds, and gives up after "giveUp".
   // "limits": from that wave on another one sets out only while fewer than "after" are after him, and fewer than "shooters" of those
   // who shoot (Bone Caster, Spitting Skull). Whoever sees him comes anyway.
+  // "alarm": one sees him or is struck, and those within "radius" px (not behind stone) set out after "delay" instead of waiting, within the same limits.
   "hunt": {
     "patience": [6, 10], "gap": 1.5, "giveUp": 15,
+    "alarm": { "radius": 220, "delay": [0.3, 0.8], "gap": 0.5 },
     "limits": [ { "wave": 1, "after": 2, "shooters": 1 }, { "wave": 6, "after": 3, "shooters": 1 },
                 { "wave": 11, "after": 4, "shooters": 2 }, { "wave": 16, "after": 5, "shooters": 2 } ]
   },

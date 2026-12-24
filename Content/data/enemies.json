@@ -204,7 +204,7 @@
       },
       "body": { "w": 28, "h": 48 },
       "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0, // no blow moves it
-      "contactDamage": 0, "contactPush": 220, // bumping into it only pushes him away
+      "contactDamage": 1, "contactKnockback": 220,
       "brain": "chaser", "canJump": false,
       "needsSight": true, "sightRange": [190, 80], "sightBehind": 90, "sightDown": 200, // wanders until it sees him
       "aggroSight": 1.4, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
