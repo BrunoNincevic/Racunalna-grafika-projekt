@@ -236,8 +236,9 @@ namespace SoulRelease.Presentation
                 for (; s.WallCarry >= 0.8f; s.WallCarry -= 0.8f)
                     solid.Emit(WallPoint(body, s.Wall), new Vector2(-s.Wall * solid.Range(8f, 55f), solid.Range(-70f, -10f)), solid.Range(0.35f, 0.75f), WallDust, DustDark, 40f, solid.Range(2.5f, 5.5f), Look.Puff);
             }
-            else if (hero.Current != PlayerController.State.WallSlide && s.Wall != 0)
+            else if (hero.Current != PlayerController.State.WallSlide && (s.Wall != 0 || hero.KickedOff != 0))
             {
+                if (hero.KickedOff != 0) s.Wall = hero.KickedOff;
                 // kicked off the wall: a puff where his feet were
                 if (body.Velocity.Y < -100f)
                     for (int i = 0; i < 34; i++)
@@ -355,6 +356,7 @@ namespace SoulRelease.Presentation
                 for (; s.Carry >= 7f; s.Carry -= 7f)
                     solid.Emit(body.Box.Center + new Vector2(solid.Range(-5f, 5f), solid.Range(-5f, 5f)), new Vector2(solid.Range(-8f, 8f), solid.Range(-10f, 5f)), solid.Range(0.3f, 0.55f), Dust, DustDark, 160f);
             }
+            else if (body.Flying && e.Seen < 0.4f) return; // unseen: nothing gives it away
             else if (body.Flying && !StuffOf(e).Ghostly) return; // a solid flier: nothing trails behind it
             else if (body.Flying)
             {
@@ -371,6 +373,7 @@ namespace SoulRelease.Presentation
             }
             else
             {
+                if (e.SlamAt is { } slam) Land(slam, 40f, 420f);
                 GroundDust(body, s, moved, body.Width > 25f ? 2.5f : 4f); // the big and the crawling ones stir up more
                 // torn off at the waist: it leaves drops behind
                 if (e.Data.Id == "grave_crawler" && body.Grounded && MathF.Abs(moved.X) > solid.Range(0f, 12f))

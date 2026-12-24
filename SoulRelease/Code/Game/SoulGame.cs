@@ -237,16 +237,21 @@ namespace SoulRelease.Game
                 if (data != null) SpawnEnemy(data, feet);
             }
             projectiles = new ProjectileSystem(GameData.Load<ProjectileDataFile>("data/projectiles.json"), library);
+            projectiles.Tremors.Arena = arenaArt.World != null && SeraphRoom.OnMap.TryGetValue(runMap, out var bossRoom) ? bossRoom.Box : null;
             waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
             waves.CanReach = CanWalkTo;
             waves.IsBoss = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Boss ?? false;
+            waves.IsGhost = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.ThroughStone ?? false;
             waves.HeroCanReach = (from, to) =>
             {
-                var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width);
+                var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width, hero: true);
                 NavGraph.Segment a = nav.SegmentAt(from, false), b = nav.SegmentAt(to, false);
                 return a != null && (a == b || nav.NextMove(a, b) != null);
             };
+            stranded.Clear();
+            var entrance = map.FindMarker('P', player.Body.Feet);
+            enemyContext.HeroCanGo = map.Width <= 44 ? null : feet => HeroCanGo(entrance, feet, false, 0f);
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             if (arenaArt.World != null && SeraphRoom.OnMap.TryGetValue(runMap, out var keeps) && keeps.Keeps)
             {
@@ -392,6 +397,42 @@ namespace SoulRelease.Game
             }
         }
 
+        private readonly Dictionary<EnemyActor, float> stranded = new(); // seconds it has been where the hero can't go
+
+        private bool HeroCanGo(Vector2 from, Vector2 feet, bool grounded, float halfWidth)
+        {
+            var nav = enemyContext.NavFor(player.Data.JumpVelocity, player.Data.Gravity, player.Data.RunSpeed, player.Body.Height, player.Body.Width, hero: true);
+            NavGraph.Segment a = nav.SegmentAt(from, false), b = nav.SegmentAt(feet, grounded, halfWidth);
+            return a == null || b == null || a == b || nav.NextMove(a, b) != null;
+        }
+
+        /// <summary>Is it in a place the hero can't get to, neither from here nor from the start? (Ghosts come through the stone, bosses have their rooms.)</summary>
+        private bool Stranded(EnemyActor e)
+        {
+            if (map.Width <= 44 || !e.Alive || e.Data.ThroughStone || e.Data.Boss || !e.Body.Grounded && !e.Body.Flying) return false;
+            float half = e.Body.Width * 0.5f;
+            return !HeroCanGo(map.FindMarker('P', player.Body.Feet), e.Body.Feet, e.Body.Grounded, half) && !HeroCanGo(player.Body.Feet, e.Body.Feet, e.Body.Grounded, half);
+        }
+
+        /// <summary>A wave can only end when everyone is dead: whoever is stuck out of his reach and sight for 4 s comes back somewhere else.</summary>
+        private void BringBackStranded(float dt)
+        {
+            if (dt <= 0f || map.Width <= 44 || (strandedCheck += dt) < 0.5f) return; // twice a second is enough
+            dt = strandedCheck;
+            strandedCheck = 0f;
+            foreach (var e in enemies)
+            {
+                if (!Stranded(e) || !map.StoneBetween(e.Body.Box.Center, player.Body.Box.Center)) { stranded.Remove(e); continue; }
+                float t = stranded[e] = stranded.GetValueOrDefault(e) + dt;
+                if (t < 4f) continue;
+                stranded.Remove(e);
+                broughtBack++;
+                e.Relocate(waves.PlaceFor(e.Data.Id, e.Data.Shield != null || e.Data.Ravager != null, player.Body.Feet));
+            }
+        }
+        private int broughtBack;
+        private float strandedCheck;
+
         /// <summary>Is there a way for this enemy from these feet to those (for picking spawn places)?</summary>
         private bool CanWalkTo(string id, Vector2 from, Vector2 to)
         {
@@ -511,6 +552,7 @@ namespace SoulRelease.Game
             if (waves.Wave != submittedWave) SubmitRun();
             projectiles.Update(map, player, player.Body.Box.Center, dt);
             EnemyActor.Separate(enemies, map, dt);
+            BringBackStranded(dt);
             enemies.RemoveAll(e => e.Remove);
             ContactDamage();
             RunDust(dt);
@@ -1299,6 +1341,9 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--path-test")) { game.PathTest(); game.Exit(); return; }
                 if (game.args.Contains("--acid-test")) { game.AcidTest(); game.Exit(); return; }
                 if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
+                if (game.args.Contains("--lure-test")) { game.LureTest(); game.Exit(); return; }
+                if (game.args.Contains("--tricks-test")) { game.TricksTest(); game.Exit(); return; }
+                if (game.args.Contains("--husk-test")) { game.HuskTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }
                 if (game.args.Contains("--double-jump-test")) { game.DoubleJumpTest(); game.Exit(); return; }

@@ -41,9 +41,9 @@ namespace SoulRelease.Game
             TileMap room2 = null;
             int side = 1; // +1: the block is on his right
             float X(float x) => side > 0 ? x : 640f - x;
-            void Step(float move, bool jump = false, bool held = false, bool dash = false, bool down = false)
+            void Step(float move, bool jump = false, bool held = false, bool dash = false, bool down = false, bool light = false)
             {
-                input.Override(move * side, jump, held, down, false, false, dash, false);
+                input.Override(move * side, jump, held, down, light, false, dash, false);
                 player.Update(input, room2, nobody, dt);
             }
             void Put(TileMap m, float x, float y, float vy = 0f, float vx = 0f)
@@ -75,7 +75,7 @@ namespace SoulRelease.Game
 
                 // ---- dashing at the ledge with the feet this far under its top
                 foreach (var (room, name) in new[] { (stone, "stone"), (wood, "wood") })
-                foreach (float below in new[] { -8f, 0f, 1f, 4f, 5f, 8f, 12f, 16f, 20f, 21f, 28f })
+                foreach (float below in new[] { -8f, 0f, 1f, 4f, 5f, 8f, 12f, 16f, 20f, 21f, 26f, 27f, 34f })
                 {
                     Put(room, 251f, top + below);
                     bool mantled = false, inStone = false; float jump = 0f; var last = player.Body.Feet; int landed = -1;
@@ -141,6 +141,46 @@ namespace SoulRelease.Game
                 bool squeezed = false;
                 for (int i = 0; i < 40; i++) { Step(1f, dash: i == 0); squeezed |= Physics.InStone(player.Body, low) || player.Current == PlayerController.State.Mantle; }
                 Say(!squeezed, $"{at}, a ledge with no room to stand over it: stays outside");
+
+                // ---- straight up under a wooden platform 96 px up: through it, unless he holds Down or lets go
+                var over = Room(22, '=', mirror: s < 0);
+                foreach (var (what, move, hold, down, should) in new[] {
+                    ("jump held", 0f, 90, false, true), ("jump held, moving", 0.4f, 90, false, true), ("Down held", 0f, 90, true, false), ("jump let go at once", 0f, 3, false, false) })
+                {
+                    Put(over, 390f, floor - 1f);
+                    for (int i = 0; i < 6; i++) Step(0f);
+                    for (int i = 0; i < 90; i++) Step(move, jump: i == 0, held: i < hold, down: down && i > 0);
+                    bool up = MathF.Abs(player.Body.Feet.Y - 352f) < 1f;
+                    Say(up == should, $"{at}, straight up under wood, {what}: {(up ? "on top" : "stays below")}");
+                }
+                // ---- swinging on the way to a ledge a little too high
+                {
+                    var high = Room(22, mirror: s < 0);
+                    Put(high, 290f, floor - 1f);
+                    for (int i = 0; i < 6; i++) Step(0f);
+                    for (int i = 0; i < 90; i++) Step(1f, jump: i == 0, held: true, light: i == 4);
+                    Say(MathF.Abs(player.Body.Feet.Y - 352f) < 1f, $"{at}, an air attack on the way to a ledge: {(player.Body.Feet.Y < 353f ? "on top" : "missed")}");
+                }
+                // ---- kicks off a wall he isn't sliding down
+                foreach (var (what, x, y, vy, first, press, swing, wings, should) in new[] {
+                    ("on the way up", 311f, 200f, -250f, 1f, 1f, false, false, true),
+                    ("on the way up, no direction", 311f, 200f, -250f, 0f, 0f, false, false, true),
+                    ("just let go of it, already moving away", 311f, 200f, 60f, 1f, -1f, false, false, true),
+                    ("in the middle of an air attack", 311f, 200f, 0f, 1f, 1f, true, false, true),
+                    ("falling 20 px over the floor", 311f, floor - 34f, 10f, 1f, 1f, false, false, true),
+                    ("40 px from the wall", 271f, 200f, -100f, 0f, 0f, false, false, false),
+                    ("second jump ready, rising along it", 311f, 200f, -250f, 1f, 1f, false, true, false),
+                    ("second jump ready, moving away", 311f, 200f, -250f, 0f, -1f, false, true, true) })
+                {
+                    Put(pillar, x, y, vy);
+                    player.DoubleJump = wings;
+                    for (int i = 0; i < 8; i++) Step(first, held: true, light: swing && i == 4);
+                    if (press == -1f && first == 1f) for (int i = 0; i < 3; i++) Step(press, held: true);
+                    bool kicked = false; float vx = 0f;
+                    for (int i = 0; i < 6; i++) { Step(press, jump: i == 0, held: true); if (player.KickedOff != 0) { kicked = true; vx = player.Body.Velocity.X * side; } }
+                    Say(kicked == should && (!kicked || vx < -150f), $"{at}, jump at a wall, {what}: {(kicked ? "kicks off" : "no kick")}");
+                    player.DoubleJump = false;
+                }
 
                 // ---- wall jump, still holding into the wall
                 Put(pillar, 305f, 150f, 50f);

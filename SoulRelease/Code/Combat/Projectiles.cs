@@ -29,10 +29,13 @@ namespace SoulRelease.Combat
         /// <summary>Shots that just burst (only those with a "hit" animation).</summary>
         private readonly List<(SpriteAnim Anim, Vector2 At, float Age)> bursts = new();
         public int TotalFired { get; private set; }
+        /// <summary>Waves in the floor and falling stones (the Husks).</summary>
+        public readonly Tremors Tremors;
 
         public ProjectileSystem(ProjectileDataFile file, SpriteLibrary library)
         {
             foreach (var p in file.Projectiles) types[p.Id] = (p, library.LoadSet(p.Sprites));
+            Tremors = new Tremors(library);
         }
 
         public void Fire(string id, Vector2 from, Vector2 direction, object owner)
@@ -48,6 +51,7 @@ namespace SoulRelease.Combat
         public void Update(TileMap map, IHittable target, Vector2 targetCenter, float dt)
         {
             if (dt <= 0f) return;
+            Tremors.Update(map, target, dt);
             foreach (var p in Active)
             {
                 p.Age += dt;
@@ -88,10 +92,11 @@ namespace SoulRelease.Combat
             Active.RemoveAll(p => p.Dead);
         }
 
-        public void Clear() { Active.Clear(); bursts.Clear(); }
+        public void Clear() { Active.Clear(); bursts.Clear(); Tremors.Clear(); }
 
         public void Draw(PixelRenderer r)
         {
+            Tremors.Draw(r);
             foreach (var p in Active)
             {
                 var anim = p.Sprites.Get("fly");

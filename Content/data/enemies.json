@@ -9,33 +9,47 @@
     {
       // Easy enemy: a dead man torn off at the waist, dragging himself along. Can't jump. Patrols its floor edge to edge; chases you only while you're in
       // its sight box (wide, but short up and down). Drops off edges to follow you down, gives up when
-      // it loses you. Its swipe is just for show: only touching it hurts.
+      // it loses you. Touching it is harmless: it reaches for your leg, pulls you in and bites ("grab", code: EnemyActor.Grab.cs).
       "id": "grave_crawler", "name": "Grave Crawler",
       "sprites": {
         "folder": "grave_crawler", "facing": 1, "pivot": [42, 60],
         "animations": {
           "idle":   { "folder": "idle",   "fps": 6,  "loop": true },
           "walk":   { "folder": "walk",   "fps": 9,  "loop": true },
-          "attack": { "folder": "attack", "fps": 10, "loop": false },
+          "attack": { "folder": "grab",   "fps": 11, "loop": false },
+          "pull":   { "folder": "pull",   "fps": 9,  "loop": false },
           "hurt":   { "folder": "hurt",   "fps": 12, "loop": false },
           "death":  { "folder": "death",  "fps": 10, "loop": false }
         }
       },
       "body": { "w": 34, "h": 22 },
       "maxHealth": 2, "moveSpeed": 42, "accel": 500, "knockbackScale": 0.8,
-      "contactDamage": 1,
+      "contactDamage": 0,
       "brain": "crawler", "canJump": false,
       "rise": "rise_crawler", // how it climbs out when a Bone Priest calls it (see "effects" at the end)
       "sightRange": [170, 40], "loseAggroTime": 1.8, "patrolSpeed": 0.6,
-      "attackRange": 22, "attackCooldown": 1.4,
-      "attack": { "id": "crawler_swipe", "anim": "attack" }
+      "attackRange": 54, "attackCooldown": 1.6, // seconds before it tries again after a miss
+      "attack": {
+        "id": "crawler_grab", "anim": "attack",
+        "activeFrames": [4, 6],                 // rears up for four frames first
+        "hitbox": { "x": -2, "y": -14, "w": 43, "h": 14 },
+        "lunge": 170, "lungeFrame": 4,          // throws itself forward with it
+        "damage": 1, "knockback": 170           // when it bites, after the pull
+      },
+      "grab": {
+        "pull": 0.55,     // seconds it drags him
+        "near": 24,       // to this far from it (px)
+        "back": 60,       // crawling backwards at this speed
+        "cooldown": 4.0,  // seconds before this one grabs again
+        "safe": 2.5       // seconds in which no crawler at all can grab him
+      }
     },
     {
-      // Easy enemy. Lives on a ledge and crawls round and round it (paces left-right on the ground).
+      // Easy enemy. A grave spider in a human skull (art: tools/make_tomb_mite.py). Lives on a ledge and crawls round and round it (paces left-right on the ground).
       // Never notices you; it's just in the way. Touching it costs a heart.
       "id": "tomb_mite", "name": "Tomb Mite",
       "sprites": {
-        "folder": "tomb_mite", "facing": 1, "pivot": [12, 14],
+        "folder": "tomb_mite", "facing": 1, "pivot": [15, 17],
         "animations": {
           "idle":  { "folder": "idle",  "fps": 4,  "loop": true },
           "walk":  { "folder": "walk",  "fps": 10, "loop": true },
@@ -89,20 +103,20 @@
         "id": "ghoul_claw", "anim": "attack",
         "activeFrames": [4, 6],
         "hitbox": { "x": 2, "y": -38, "w": 34, "h": 32 },
-        "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
+        "sound": "enemy_claw", "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
       },
       "runAttackRange": 66,
       "runAttack": { // thrown out of a full run, without stopping first
         "id": "ghoul_claw_run", "anim": "attack_run", "carryRun": true,
         "activeFrames": [4, 6],
         "hitbox": { "x": 2, "y": -38, "w": 34, "h": 32 },
-        "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
+        "sound": "enemy_claw", "damage": 1, "knockback": 170, "hitstop": 0.06, "lunge": 190, "lungeFrame": 4
       }
     },
     {
       // Slow and careful. Wanders with its guard lowered; near the hero the shield goes up and stops every blow. Open only
       // while it swings and just after, to a dash that cuts (Reaping Step), a pogo from above and a blow from below.
-      // Stays on stone floors, so hardly anyone gets below it.
+      // Comes down from platforms after the hero (over the edge or through the wood), but never climbs.
       "id": "shieldbearer", "name": "Shieldbearer",
       "sprites": {
         "folder": "shieldbearer", "facing": 1, "pivot": [44, 82],
@@ -123,14 +137,14 @@
       "maxHealth": 7, "moveSpeed": 50, "accel": 500, "knockbackScale": 0.5,
       "contactDamage": 1,
       "brain": "shieldbearer", "canJump": false,
-      "needsSight": true, "sightRange": [170, 70], "sightBehind": 90, // notices him easily...
+      "needsSight": true, "sightRange": [170, 70], "sightBehind": 90, "sightDown": 240, // notices him easily...
       "aggroSight": 1.1, "loseAggroTime": 1.0, "patrolSpeed": 0.5,    // ...and loses him easily
       "attackRange": 48, "attackCooldown": 1.0,
       "attack": {
         "id": "shield_sword", "anim": "attack",
         "activeFrames": [6, 7],
         "hitbox": { "x": 2, "y": -54, "w": 42, "h": 52 },
-        "damage": 1, "knockback": 200, "hitstop": 0.07, "lunge": 120, "lungeFrame": 6
+        "sound": "enemy_swing", "damage": 1, "knockback": 200, "hitstop": 0.07, "lunge": 120, "lungeFrame": 6
       },
       "shield": {
         "openFrame": 6,          // from this frame of its swing on the guard is down (the blow itself)
@@ -161,6 +175,11 @@
     "contactDamage": 1,
       "brain": "flier",
       "corpseTime": 0.15,         // its death art already fades: gone right after it
+      "veil": {                   // after every swoop it vanishes and comes back somewhere else around you
+        "time": 1.7, "fade": 0.3, // seconds unseen (a blow still finds it, but it can't hurt you), and to fade
+        "ready": 0.8,             // seconds you see it again before it swoops
+        "speed": 210, "side": [80, 130], "up": [30, 90], "clear": 62 // px: where it comes back, and how far it stays from you on the way
+      },
       "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
       "attackCooldown": 1.8,
       "attack": {
@@ -182,15 +201,28 @@
         }
       },
       "body": { "w": 28, "h": 48 },
-      "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0.25,
-    "contactDamage": 1, "contactKnockback": 220, // bumping it: 1 heart; its slam: 2
+      "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0, // no blow moves it
+      "contactDamage": 1, "contactKnockback": 220, // bumping it: 1 heart; its slam: 2
       "brain": "chaser", "canJump": false,
+      "needsSight": true, "sightRange": [190, 80], "sightBehind": 90, "sightDown": 200, // wanders until it sees him
+      "aggroSight": 1.4, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
+      "husk": { // from farther away it strikes the floor, and a wave of broken stone runs at him: jump over it
+        "every": [2.6, 4.0], "waveSpeed": 160, "waveHeight": 15, "waveReach": 190,
+        "quake": {
+          "range": [48, 190], "waves": 1,
+          "blow": {
+            "id": "brute_quake", "anim": "attack", "activeFrames": [7, 8],
+            "hitbox": { "x": 0, "y": -46, "w": 42, "h": 46 },
+            "sound": "enemy_slam", "damage": 2, "knockback": 260, "hitstop": 0.1
+          }
+        }
+      },
       "attackRange": 40, "attackCooldown": 1.6,
       "attack": {
         "id": "brute_slam", "anim": "attack",
         "activeFrames": [7, 8],
         "hitbox": { "x": 0, "y": -46, "w": 42, "h": 46 },
-        "damage": 2, "knockback": 260, "hitstop": 0.1, "lunge": 30
+        "sound": "enemy_slam", "damage": 2, "knockback": 260, "hitstop": 0.1, "lunge": 30
       }
     },
     {
@@ -239,16 +271,51 @@
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
       "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
+      // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs)
+      "husk": {
+        "every": [2.4, 3.6],       // seconds between two of them
+        "rageAt": 0.5, "rageEvery": 0.65, // from this part of his health on: sooner, and the plain slam sends waves too
+        "waveSpeed": 190, "waveHeight": 18, "waveReach": 260,
+        "stoneWarning": 0.75,
+        "quake": { // both fists into the floor: a wave runs out to each side
+          "range": [40, 260], "waves": 2,
+          "blow": {
+            "id": "elder_quake", "anim": "attack", "activeFrames": [7, 8],
+            "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
+            "sound": "boss_slam", "damage": 2, "knockback": 320, "hitstop": 0.12
+          }
+        },
+        "charge": { // runs him down; into a wall it leaves him dazed for "rest" seconds
+          "range": [110, 420], "windUp": 0.6, "speed": 260, "time": 1.6, "rest": 1.2,
+          "blow": {
+            "id": "elder_charge", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": 0, "y": -84, "w": 44, "h": 84 },
+            "damage": 2, "knockback": 340, "hitstop": 0.12
+          }
+        },
+        "leap": { // jumps to where he stood
+          "range": [70, 250], "windUp": 0.45, "speed": 440, "rest": 0.7, "waves": 2,
+          "blow": {
+            "id": "elder_leap", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": -46, "y": -60, "w": 92, "h": 60 },
+            "damage": 2, "knockback": 300, "hitstop": 0.12
+          }
+        },
+        "roar": { // stones from above, on platforms too
+          "range": [0, 420], "weight": 0.7, "stones": 5,
+          "blow": { "id": "elder_roar", "anim": "roar", "activeFrames": [2, 3], "sound": "gormaul_roar", "damage": 1 }
+        }
+      },
       "attackRange": 60, "attackCooldown": 1.2,
       "attack": {
         "id": "elder_slam", "anim": "attack",
         "activeFrames": [7, 8],
         "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
-        "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
+        "sound": "boss_slam", "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
       }
     },
     {
-      // He comes back on waves 15 and 20, in iron and broken shackles. Same moves.
+      // He comes back on waves 15 and 20, in iron and broken shackles. The same moves, quicker, and he is angry sooner.
       "id": "husk_elder_chained", "name": "GORMAUL, THE UNCHAINED", "boss": true,
       "bossLine": "DEATH DID NOT HOLD HIM EITHER",
       "sprites": {
@@ -267,12 +334,47 @@
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
       "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
+      // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs)
+      "husk": {
+        "every": [1.9, 3.0],       // seconds between two of them
+        "rageAt": 0.75, "rageEvery": 0.65, // from this part of his health on: sooner, and the plain slam sends waves too
+        "waveSpeed": 190, "waveHeight": 18, "waveReach": 260,
+        "stoneWarning": 0.65,
+        "quake": { // both fists into the floor: a wave runs out to each side
+          "range": [40, 260], "waves": 2,
+          "blow": {
+            "id": "elder_quake", "anim": "attack", "activeFrames": [7, 8],
+            "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
+            "sound": "boss_slam", "damage": 2, "knockback": 320, "hitstop": 0.12
+          }
+        },
+        "charge": { // runs him down; into a wall it leaves him dazed for "rest" seconds
+          "range": [110, 420], "windUp": 0.6, "speed": 290, "time": 1.6, "rest": 1.2,
+          "blow": {
+            "id": "elder_charge", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": 0, "y": -84, "w": 44, "h": 84 },
+            "damage": 2, "knockback": 340, "hitstop": 0.12
+          }
+        },
+        "leap": { // jumps to where he stood
+          "range": [70, 250], "windUp": 0.45, "speed": 440, "rest": 0.7, "waves": 2,
+          "blow": {
+            "id": "elder_leap", "anim": "roar", "activeFrames": [0, 99],
+            "hitbox": { "x": -46, "y": -60, "w": 92, "h": 60 },
+            "damage": 2, "knockback": 300, "hitstop": 0.12
+          }
+        },
+        "roar": { // stones from above, on platforms too
+          "range": [0, 420], "weight": 0.7, "stones": 7,
+          "blow": { "id": "elder_roar", "anim": "roar", "activeFrames": [2, 3], "sound": "gormaul_roar", "damage": 1 }
+        }
+      },
       "attackRange": 60, "attackCooldown": 1.2,
       "attack": {
         "id": "elder_slam", "anim": "attack",
         "activeFrames": [7, 8],
         "hitbox": { "x": 0, "y": -76, "w": 72, "h": 76 },
-        "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
+        "sound": "boss_slam", "damage": 3, "knockback": 320, "hitstop": 0.12, "lunge": 50
       }
     },
     {
@@ -331,7 +433,7 @@
       "aggroSight": 1.2, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
       "keepDistance": [90, 170],  // how far to the side it hovers...
       "hoverOffset": [0, -56],    // ...and how high above him
-      "attackCooldown": 2.2,
+      "attackCooldown": 1.7,
       "attack": {
         "id": "skull_spit", "anim": "spit",
         "projectile": "skull_bolt", "fireFrame": 4, "muzzle": [13, -19]
@@ -354,38 +456,42 @@
         }
       },
       "body": { "w": 24, "h": 46 },
-      "maxHealth": 6, "moveSpeed": 105, "accel": 800, "knockbackScale": 0.6,
+      "maxHealth": 6, "moveSpeed": 118, "accel": 800, "knockbackScale": 0.6,
       "contactDamage": 1,
       "brain": "ravager", "canJump": false,
-      "needsSight": true, "sightRange": [200, 80], "sightBehind": 100,
+      "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
       "aggroSight": 1.4, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
       "attackRange": 66, "attackCooldown": 0.5,
       "attack": { // the quick one: a wide sweep
         "id": "ravager_sweep", "anim": "attack_sweep",
         "activeFrames": [4, 5],
         "hitbox": { "x": 0, "y": -42, "w": 54, "h": 42 },
-        "damage": 1, "knockback": 180, "hitstop": 0.06, "lunge": 200, "lungeFrame": 3
+        "sound": "enemy_swing", "damage": 1, "knockback": 180, "hitstop": 0.06, "lunge": 200, "lungeFrame": 3
       },
       "ravager": {
         "heavy": { // the slow one: the sword goes up and stays there a moment, then comes down for two hearts
           "id": "ravager_heavy", "anim": "attack_heavy",
           "activeFrames": [6, 7],
           "hitbox": { "x": 0, "y": -52, "w": 54, "h": 54 },
-          "damage": 2, "knockback": 240, "hitstop": 0.09, "lunge": 240, "lungeFrame": 5
+          "sound": "enemy_slam", "damage": 2, "knockback": 240, "hitstop": 0.09, "lunge": 240, "lungeFrame": 5
         },
         "heavyRange": 54,
         "heavyChance": 0.35,      // how often it picks the heavy blow when both reach
-        "followUp": 0.4,          // how often one comes right after a sweep
+        "followUp": 0.6,          // how often one comes right after a sweep
         "engage": 170,            // farther away than this it just runs at him
         "spacing": 84,            // distance it keeps while it looks for an opening
-        "wait": [0.2, 0.6],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
+        "wait": [0.1, 0.4],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
         "backOff": [0.3, 0.7],    // seconds it steps back after a swing
         "wary": 84,               // steps back when he swings nearer than this
         "calm": 0.22,             // his swing is over when he hasn't swung for this long
         "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
         "patienceRange": 88,      // ...from this far away
         "retreat": 0.8,           // part of moveSpeed
-        "evadeAfter": 2, "evadeSpeed": 240
+        "evadeAfter": 2, "evadeSpeed": 240,
+        "dash": { // rushes at him, over gaps too, and straight into a sweep
+          "range": [95, 230], "speed": 430, "stop": 48, // px: only from this far away; ends this far short of him
+          "windUp": 0.3, "cooldown": 5.0
+        }
       }
     },
     {
@@ -412,21 +518,21 @@
       "aggroSight": 1.2, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
       "keepDistance": [90, 200], // walks away when he comes nearer than the first number
       "heal": {
-        "radius": 150,       // pixels in every direction (the screen is 640 wide)
+        "radius": 190,       // pixels in every direction (the screen is 640 wide)
         "perSecond": 0.1,    // part of its full health each one gets back per second...
-        "least": 0.5,        // ...but at least this many health points (a light slash takes 1)...
+        "least": 0.8,        // ...but at least this many health points (a light slash takes 1)...
         "most": 1.2          // ...and at most this many
       }
     },
     {
-      // Keeps his distance and raises Ghouls and Grave Crawlers. A blow that lands before his arms go up stops him.
+      // Keeps his distance and raises Ghouls and Grave Crawlers, the first ones the moment he sees the hero. Only killing him stops it.
       "id": "bone_priest", "name": "Bone Priest",
       "sprites": {
         "folder": "bone_priest", "facing": -1, "pivot": [57, 90],
         "animations": {
           "idle":         { "folder": "idle",         "fps": 8,  "loop": true },
           "walk":         { "folder": "walk",         "fps": 9,  "loop": true },
-          "summon_start": { "folder": "summon_start", "fps": 9,  "loop": false },
+          "summon_start": { "folder": "summon_start", "fps": 14, "loop": false },
           "summon_loop":  { "folder": "summon_loop",  "fps": 9,  "loop": true },
           "summon_end":   { "folder": "summon_end",   "fps": 9,  "loop": false },
           "hurt":         { "folder": "hurt",         "fps": 14, "loop": false },
@@ -437,19 +543,18 @@
       "maxHealth": 5, "moveSpeed": 45, "accel": 500, "knockbackScale": 0.8,
       "contactDamage": 1,
       "brain": "summoner", "canJump": false,
-      "needsSight": true, "sightRange": [260, 120], "sightBehind": 120,
+      "needsSight": true, "sightRange": [300, 150], "sightBehind": 120,
       "aggroSight": 1.2, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
       "keepDistance": [100, 230],
-      "attackCooldown": 7.0,   // seconds between two callings
-      "attack": { "id": "raise_dead", "anim": "summon_start", "fireFrame": 6 },
+      "attackCooldown": 5.5,   // seconds between two callings
+      "attack": { "id": "raise_dead", "anim": "summon_start", "fireFrame": 3 },
       "summon": {
         "enemies": ["ghoul", "grave_crawler"],
-        "count": 2,            // how many rise at once
-        "maxAlive": 3,         // no more than this many of his at a time...
+        "count": 3,            // how many rise at once
+        "maxAlive": 5,         // no more than this many of his at a time...
         "maxInFight": 9,       // ...none at all when this many enemies are alive...
-        "total": 8,            // ...and never more than this from one priest
+        "total": 12,           // ...and never more than this from one priest
         "hold": 1.8,           // seconds his arms stay up
-        "stopped": 3.0,        // seconds before he tries again when a blow stopped him
         "distance": [34, 130], // how far from him the graves open
         "clearOfHero": 56      // never nearer to the hero than this
       }

@@ -6,6 +6,10 @@
 #   pixel closest to where the eye was in the frame before (at most 6 pixels away); none (a blink) = stays put;
 # - eyes that are just dark sockets (Ghoul, Bone Caster): template matching. It cuts a small square around the eye
 #   from frame_000 and, in each next frame, looks for the spot near the last one where that square fits best.
+# - "near": the most blue-green pixel within 4 pixels of the last place, none = stays put (Shieldbearer, Ravager, Bone Priest);
+# - "hand": exactly where you marked them. The Hollow Seraph has no painted eyes: hers are marked in the dark of her hood.
+# One mark for the whole animation, or @{ frame = eyes } to mark it again where the head jumps ($null = no eyes from there on).
+# Enemies not listed here (Gormaul) keep the lines they have in eyes.json.
 # - teal eyes (the starved Ghoul): simply the most blue-green pixel of the frame, wherever it is; none = no eye (null).
 #
 # Run:  powershell -ExecutionPolicy Bypass -File tools\find_eyes.ps1 [-Preview <folder>]
@@ -20,6 +24,8 @@ $sprites = Join-Path $root "Content\sprites"
 
 # sprite folder, animation folder, "painted", "teal" or "socket" (see above),
 # eye x,y on frame_000 (pixels from the frame's top-left, as the art faces); two eyes = 4 numbers
+$hood = @(97, 107, 104, 105, 100, 113, 106, 112) # a few of them, first place = the one that is followed
+function Hood($x, $y) { $h = @(); for ($i = 0; $i -lt $hood.Count; $i += 2) { $h += ($hood[$i] + $x - 101); $h += ($hood[$i + 1] + $y - 110) }; return ,$h }
 $marks = @(
     @("ghoul",         "idle",   "socket",  @(20, 20)),
     @("ghoul",         "attack", "socket",  @(20, 20)),
@@ -46,14 +52,47 @@ $marks = @(
     @("grave_crawler", "walk",   "painted", @(59, 39)),
     @("grave_crawler", "attack", "painted", @(59, 36)),
     @("grave_crawler", "hurt",   "painted", @(59, 36)),
+    @("tomb_mite",     "idle",   "hand",    @(20, 9)),
+    @("tomb_mite",     "walk",   "hand",    @(20, 9)),
+    @("bone_caster",   "cast",   "hand",    @{ 0 = @(35, 14); 1 = @(34, 17); 2 = @(34, 19); 3 = @(33, 20); 4 = @(34, 20); 6 = @(34, 22); 7 = @(34, 19) }),
+    @("shieldbearer",  "idle",   "near",    @(55, 38)),
+    @("shieldbearer",  "walk",   "near",    @(56, 38)),
+    @("shieldbearer",  "raise",  "near",    @{ 0 = @(55, 38); 2 = @(57, 35) }),
+    @("shieldbearer",  "lower",  "near",    @(55, 38)),
+    @("shieldbearer",  "guard",  "socket",  @(57, 35)), # just over the rim of the shield
+    @("shieldbearer",  "guard_walk", "socket", @(57, 35)),
+    @("shieldbearer",  "block",  "socket",  @{ 0 = @(47, 37); 5 = @(55, 36); 6 = @(57, 35) }),
+    @("shieldbearer",  "attack", "near",    @{ 0 = @(57, 35); 1 = @(48, 37); 2 = @(46, 36); 3 = @(44, 35); 5 = @(46, 35); 6 = @(64, 45); 8 = @(63, 43); 9 = @(61, 41); 10 = @(58, 39); 11 = @(56, 39) }),
+    @("shieldbearer",  "hurt",   "near",    @{ 0 = @(30, 34); 1 = @(34, 32); 3 = @(55, 38) }),
     @("spitting_skull", "hover", "socket", @(37, 35)),
+    @("spitting_skull", "spit",  "socket", @{ 0 = @(37, 34); 1 = @(57, 26); 5 = @(23, 26); 7 = @(32, 31); 8 = @(36, 34) }),
+    @("spitting_skull", "hurt",  "socket", @{ 0 = @(37, 35); 1 = @(49, 31); 3 = @(44, 34); 4 = @(37, 35) }),
     @("ravager",       "idle",   "socket",  @(30, 46)),
     @("ravager",       "run",    "socket",  @(30, 46)),
+    @("ravager",       "attack_sweep", "near", @{ 0 = @(30, 46); 1 = @(33, 46); 2 = @(37, 46); 4 = @(36, 46); 6 = @(34, 46); 7 = @(32, 46); 8 = @(30, 46) }),
+    @("ravager",       "attack_heavy", "near", @{ 0 = @(30, 47); 1 = @(35, 44); 2 = @(56, 34); 5 = @(52, 36); 6 = @(41, 52); 7 = @(39, 50); 8 = @(37, 47); 9 = @(30, 47) }),
+    @("ravager",       "hurt",   "near",    @{ 0 = @(30, 46); 1 = @(57, 37); 2 = @(55, 37); 3 = @(41, 42); 4 = @(30, 47) }),
     @("censer_nun",    "idle",   "socket",  @(44, 37)),
     @("censer_nun",    "walk",   "socket",  @(44, 37)),
+    @("censer_nun",    "heal_start", "near", @{ 0 = @(44, 37); 1 = @(46, 31); 2 = @(49, 24); 3 = @(52, 21) }),
+    @("censer_nun",    "heal_loop", "hand", @(52, 21)),
+    @("censer_nun",    "heal_end", "near",  @{ 0 = @(51, 21); 1 = @(48, 24); 2 = @(46, 31); 3 = @(45, 35); 4 = @(44, 36) }),
+    @("censer_nun",    "hurt",   "near",    @{ 0 = @(44, 36); 1 = @(63, 34); 2 = @(56, 33); 3 = @(50, 34); 4 = @(45, 36) }),
     @("bone_priest",   "idle",   "socket",  @(39, 53, 42, 53)),
     @("bone_priest",   "walk",   "socket",  @(39, 53, 42, 53)),
-    @("bone_priest",   "summon_loop", "socket", @(53, 40, 57, 40))
+    @("bone_priest",   "summon_loop", "socket", @(53, 40, 57, 40)),
+    @("bone_priest",   "summon_start", "near", @{ 0 = @(39, 53, 42, 53); 1 = @(38, 57, 41, 57); 2 = @(36, 61, 39, 61); 3 = @(35, 63, 38, 63); 4 = @(37, 58, 40, 58); 5 = @(42, 52, 45, 52); 6 = @(52, 44); 7 = @(53, 40, 57, 40) }),
+    @("bone_priest",   "summon_end", "near", @{ 0 = @(51, 42, 54, 42); 1 = @(45, 47, 48, 47); 2 = @(39, 53, 42, 53) }),
+    @("bone_priest",   "hurt",   "near",    @{ 0 = @(39, 53, 42, 53); 1 = @(51, 52, 54, 52); 2 = @(48, 52, 51, 52); 3 = @(44, 52, 47, 52); 4 = @(39, 53, 42, 53) }),
+    @("hollow_seraph", "idle",   "socket",  $hood),
+    @("hollow_seraph", "walk",   "socket",  $hood),
+    @("hollow_seraph", "rake",   "socket",  @{ 0 = $hood; 7 = (Hood 102 114); 8 = (Hood 85 125) }),
+    @("hollow_seraph", "scream", "socket",  @{ 0 = $hood; 1 = (Hood 101 101); 2 = (Hood 128 57) }),
+    @("hollow_seraph", "slam",   "socket",  @{ 0 = $hood; 3 = (Hood 107 89); 4 = (Hood 114 71); 12 = (Hood 100 105); 13 = $null }),
+    @("hollow_seraph", "charge", "socket",  @{ 0 = $hood; 2 = (Hood 84 123); 3 = @(64, 138); 4 = @(58, 142); 5 = @(56, 134) }),
+    @("hollow_seraph", "hands",  "socket",  @{ 0 = $hood; 1 = (Hood 88 117); 2 = (Hood 77 166) }),
+    @("hollow_seraph", "stun",   "socket",  @{ 0 = $hood; 2 = (Hood 84 142); 3 = @(82, 172, 88, 176); 4 = @(82, 179, 88, 183); 5 = @(80, 174, 86, 178) }),
+    @("hollow_seraph", "leap",   "socket",  @{ 0 = $hood; 3 = (Hood 100 88); 4 = (Hood 96 46); 5 = (Hood 95 15); 6 = $null })
 )
 
 Add-Type -AssemblyName System.Drawing
@@ -119,6 +158,29 @@ public static class EyeTracker
         return result;
     }
 
+    /// <summary>The most blue-green pixel within 4 of the last place; none = stays there.</summary>
+    public static int[][] Near(string[] files, int x0, int y0)
+    {
+        var result = new int[files.Length][];
+        for (int i = 0; i < files.Length; i++)
+        {
+            var bmp = new Bitmap(files[i]);
+            int w = bmp.Width, h = bmp.Height;
+            var px = Pixels(bmp);
+            bmp.Dispose();
+            int best = 30, bx = x0, by = y0;
+            for (int y = y0 - 4; y <= y0 + 4; y++)
+            for (int x = x0 - 4; x <= x0 + 4; x++)
+            {
+                int p = At(px, w, h, x, y), score = Math.Min((p >> 8) & 255, p & 255) - ((p >> 16) & 255) - 3 * (Math.Abs(x - x0) + Math.Abs(y - y0));
+                if (((p >> 24) & 255) >= 128 && score > best) { best = score; bx = x; by = y; }
+            }
+            x0 = bx; y0 = by;
+            result[i] = new[] { x0, y0 };
+        }
+        return result;
+    }
+
     /// <summary>
     /// Eye position (x, y) in every frame, following frame 0's mark. Painted eyes: the eye-coloured pixel closest
     /// to the last position, or the last position during a blink. Socket eyes: template matching.
@@ -174,14 +236,27 @@ $json = [ordered]@{}
 foreach ($m in $marks) {
     $folder, $anim, $kind, $eye = $m
     $files = @(Get-ChildItem (Join-Path $sprites "$folder\$anim") -Filter *.png | Sort-Object Name | ForEach-Object FullName)
-    $track = if ($kind -eq "teal") { [EyeTracker]::Teal($files) } else { [EyeTracker]::Track($files, $eye[0], $eye[1], $kind -eq "painted") }
+    $parts = if ($eye -is [hashtable]) { $eye } else { @{ 0 = $eye } }
+    $starts = @($parts.Keys | Sort-Object)
     $frames = @()
-    foreach ($p in $track) {
-        if ($null -eq $p) { $frames += ,$null; continue }
-        $dx = $p[0] - $eye[0]; $dy = $p[1] - $eye[1]
-        $pts = @($p[0], $p[1])
-        if ($eye.Count -ge 4) { $pts += @(($eye[2] + $dx), ($eye[3] + $dy)) }
-        $frames += ,$pts
+    for ($n = 0; $n -lt $starts.Count; $n++) {
+        $end = if ($n + 1 -lt $starts.Count) { $starts[$n + 1] } else { $files.Count }
+        $eye = $parts[$starts[$n]]
+        [string[]]$some = $files[$starts[$n]..($end - 1)]
+        if ($null -eq $eye) { foreach ($f in $some) { $frames += ,$null }; continue }
+        $track = switch ($kind) {
+            "teal"  { ,[EyeTracker]::Teal($some) }
+            "near"  { ,[EyeTracker]::Near($some, $eye[0], $eye[1]) }
+            "hand"  { ,@($some | ForEach-Object { ,@($eye[0], $eye[1]) }) }
+            default { ,[EyeTracker]::Track($some, $eye[0], $eye[1], $kind -eq "painted") }
+        }
+        foreach ($p in $track) {
+            if ($null -eq $p) { $frames += ,$null; continue }
+            $dx = $p[0] - $eye[0]; $dy = $p[1] - $eye[1]
+            $pts = @()
+            for ($k = 0; $k + 1 -lt $eye.Count; $k += 2) { $pts += @(($eye[$k] + $dx), ($eye[$k + 1] + $dy)) }
+            $frames += ,$pts
+        }
     }
     if (-not $json.Contains($folder)) { $json[$folder] = [ordered]@{} }
     $json[$folder][$anim] = $frames
@@ -215,6 +290,8 @@ $lines = @("// Made by tools/find_eyes.ps1: eye positions in every frame (PNG fi
            "// x, y in frame pixels as the art faces (x2, y2 for a second eye) GlowEffects lights them gold in the dark.",
            "{")
 $folders = @($json.Keys)
+$out = Join-Path $root "Content\data\eyes.json"
+$others = @([System.IO.File]::ReadAllLines($out) | Where-Object { $_ -match '^  "(\w+)": \{.*\},?$' -and -not $json.Contains($Matches[1]) } | ForEach-Object { $_.TrimEnd(",") })
 for ($f = 0; $f -lt $folders.Count; $f++) {
     $lines += "  `"$($folders[$f])`": {"
     $anims = @($json[$folders[$f]].Keys)
@@ -222,9 +299,9 @@ for ($f = 0; $f -lt $folders.Count; $f++) {
         $list = ($json[$folders[$f]][$anims[$a]] | ForEach-Object { if ($null -eq $_) { "null" } else { "[" + ($_ -join ", ") + "]" } }) -join ", "
         $lines += "    `"$($anims[$a])`": [$list]" + $(if ($a -lt $anims.Count - 1) { "," } else { "" })
     }
-    $lines += "  }" + $(if ($f -lt $folders.Count - 1) { "," } else { "" })
+    $lines += "  }" + $(if ($f -lt $folders.Count - 1 -or $others.Count) { "," } else { "" })
 }
+if ($others.Count) { $lines += ($others -join ",`r`n") }
 $lines += "}"
-$out = Join-Path $root "Content\data\eyes.json"
 [System.IO.File]::WriteAllLines($out, $lines)
 Write-Host "wrote $out"

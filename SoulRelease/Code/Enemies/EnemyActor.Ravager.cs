@@ -1,7 +1,9 @@
 using System;
 using SoulRelease.Data;
+using SoulRelease.Game;
 using SoulRelease.Physics2D;
 using SoulRelease.Player;
+using SoulRelease.Presentation;
 using Stride.Core.Mathematics;
 
 namespace SoulRelease.Enemies
@@ -34,6 +36,22 @@ namespace SoulRelease.Enemies
         /// <summary>After this many hits in a row it leaps away (0 = never), at this speed.</summary>
         public int EvadeAfter { get; set; } = 2;
         public float EvadeSpeed { get; set; } = 240f;
+        /// <summary>The dash that brings it to him, over gaps too (null = none).</summary>
+        public RavagerDash Dash { get; set; }
+    }
+
+    /// <summary>The Ravager's dash (enemies.json "dash" in "ravager").</summary>
+    public sealed class RavagerDash
+    {
+        /// <summary>Only when the hero is this far away [nearest, farthest].</summary>
+        public float[] Range { get; set; } = { 95f, 230f };
+        public float Speed { get; set; } = 430f;
+        /// <summary>Seconds it crouches first: the warning.</summary>
+        public float WindUp { get; set; } = 0.3f;
+        /// <summary>How far short of him it stops.</summary>
+        public float Stop { get; set; } = 48f;
+        /// <summary>Seconds between two dashes.</summary>
+        public float Cooldown { get; set; } = 5f;
     }
 
     /// <summary>
@@ -48,8 +66,14 @@ namespace SoulRelease.Enemies
         private float sinceHit = 9f;
         private bool evading;
 
-        /// <summary>In the middle of a heavy blow: hits hurt it but don't stop it.</summary>
-        private bool Poised => Data.Ravager?.Heavy != null && Current == State.Attack && Attack?.Data == Data.Ravager.Heavy;
+        private bool dashing;
+        private int dashPhase;      // 0 = crouching, 1 = on its way
+        private float dashTime, dashCooldown = 1f, dashEnd, dashStart;
+        /// <summary>Rushing at him right now.</summary>
+        public bool Dashing => dashing && dashPhase == 1;
+
+        /// <summary>In the middle of a heavy blow, or a priest calling the dead (or about to, the first time): hits hurt it but don't stop it.</summary>
+        private bool Poised => Data.Summon != null && (Current == State.Attack || called == 0) || Data.Ravager?.Heavy != null && Current == State.Attack && Attack?.Data == Data.Ravager.Heavy;
 
         private float UpdateRavager(EnemyContext ctx, Target target, float dt)
         {
@@ -63,6 +87,7 @@ namespace SoulRelease.Enemies
 
             float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx);
             int toward = dx < 0f ? -1 : 1;
+            if (!target.IsSoul && BeginDash(map, target)) return 0f;
             if (target.IsSoul || MathF.Abs(target.Feet.Y - Body.Feet.Y) >= 24f || gap > v.Engage || !InView(map, target.Center))
                 return UpdateChaser(ctx, target, dt); // not in front of him yet: finds its way there
 
@@ -125,6 +150,94 @@ namespace SoulRelease.Enemies
 
             void GoIn() { plan = Plan.GoIn; planTimer = 1.6f; }
             void Strike(bool heavy) => StartAttack(heavy && v.Heavy != null ? v.Heavy : Data.Attack);
+        }
+
+        // ------------------------------------------------------------------ the dash
+
+        /// <summary>Where a dash at him would end: on floor of the same height, just short of him, with nothing solid on the way.</summary>
+        private float? DashSpot(TileMap map, Target target)
+        {
+            var d = Data.Ravager.Dash;
+            float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx), half = Body.Width * 0.5f;
+            if (gap < d.Range[0] || gap > d.Range[1] || MathF.Abs(target.Feet.Y - Body.Feet.Y) > 12f || !InView(map, target.Center)) return null;
+            int dir = dx < 0f ? -1 : 1, under = TileMap.ToTile(Body.Feet.Y + 1f);
+            // as far short of him as it likes; if there is no floor there (he stands near the edge of a gap) closer to him, or else farther away
+            for (float more = 0f; more <= d.Stop - 26f; more += 4f) if (At(gap - d.Stop + more) is { } near) return near;
+            for (float far = gap - d.Stop; far >= d.Range[0] - d.Stop; far -= 6f) if (At(far) is { } spot) return spot;
+            return null;
+
+            float? At(float far)
+            {
+                float x = Body.Feet.X + dir * far;
+                if (!Floor(x - half + 1f) || !Floor(x + half - 1f)) return null;
+                for (int c = TileMap.ToTile(MathF.Min(x, Body.Feet.X) - half + 1f); c <= TileMap.ToTile(MathF.Max(x, Body.Feet.X) + half - 1f); c++)
+                    for (int r = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); r < under; r++)
+                        if (map.Get(c, r) == TileKind.Solid) return null;
+                return x;
+            }
+            bool Floor(float x) => map.Get(TileMap.ToTile(x), under) is TileKind.Solid or TileKind.OneWay;
+        }
+
+        private bool BeginDash(TileMap map, Target target)
+        {
+            if (Data.Ravager.Dash == null || dashCooldown > 0f || attackCooldown > 0f || evading || DashSpot(map, target) == null) return false;
+            Facing = target.Feet.X < Body.Feet.X ? -1 : 1;
+            Current = State.Attack;
+            Attack = null;
+            huskMove = null;
+            dashing = true;
+            dashPhase = 0;
+            dashTime = 0f;
+            GameEvents.RaiseEnemyAttackStarted(this);
+            return true;
+        }
+
+        private void UpdateDash(EnemyContext ctx, Target target, float dt)
+        {
+            var d = Data.Ravager.Dash;
+            dashTime += dt;
+            if (dashPhase == 0)
+            {
+                Animator.Hold(sprites.Get(Data.Attack.Anim), dashTime < d.WindUp * 0.35f ? 1 : 2); // the sword goes back, it crouches
+                Body.Velocity.X = 0f;
+                if (dashTime < d.WindUp) return;
+                // at where he is now; if he has got out of the way it doesn't go at all
+                if (!target.Valid || (target.Feet.X - Body.Feet.X) * Facing < 0f || DashSpot(ctx.Map, target) is not { } spot) { End(1.5f); return; }
+                dashEnd = spot;
+                dashStart = Body.Feet.X;
+                dashPhase = 1;
+                Body.Feet.Y -= 1f; // clear of the floor's edge on the other side of a gap
+                dashTime = 0f;
+                GameEvents.RaiseBossSound("ravager_dash", Body.Feet);
+            }
+            Animator.Hold(sprites.Get("run"), 4); // one long stride
+            Body.Velocity = new Vector2(Facing * d.Speed, 0f);
+            float left = (dashEnd - Body.Feet.X) * Facing;
+            if (left < d.Speed * dt) Body.Velocity.X = Facing * MathF.Max(0f, left) / dt; // exactly there
+            if (left > 0.5f && dashTime < 0.8f && Body.WallContact != Facing) return;
+            Body.Velocity.X = 0f;
+            End(d.Cooldown);
+            // out of the dash straight into a sweep, if he is still there
+            float dx = target.Feet.X - Body.Feet.X;
+            if (target.Valid && MathF.Abs(dx) <= Data.AttackRange && MathF.Abs(target.Feet.Y - Body.Feet.Y) < 24f && InView(ctx.Map, target.Center))
+            {
+                Facing = dx < 0f ? -1 : 1;
+                StartAttack();
+            }
+
+            void End(float rest) { dashing = false; dashCooldown = rest; Current = State.Chase; plan = Plan.Watch; planTimer = Between(Data.Ravager.Wait); }
+        }
+
+        /// <summary>Pale shapes of itself behind it while it rushes.</summary>
+        private void DrawDash(PixelRenderer r)
+        {
+            if (!Dashing) return;
+            for (int i = 3; i >= 1; i--)
+            {
+                if (MathF.Abs(Body.Feet.X - dashStart) < i * 15f) continue;
+                float k = 0.34f - i * 0.08f;
+                r.DrawSilhouette(Animator.Current, Animator.Frame, Body.Feet - new Vector2(Facing * i * 15f, 0f), Facing, new Color((byte)(110 * k), (byte)(165 * k), (byte)(170 * k), (byte)(200 * k)));
+            }
         }
 
         /// <summary>Its swing is over: sometimes the heavy blow comes right after a sweep, otherwise it steps back.</summary>

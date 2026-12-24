@@ -21,6 +21,8 @@ namespace SoulRelease.Player
         public float Blink { get; set; } = 1.3f;
         /// <summary>Safe ground must reach this far to both sides of him, in pixels.</summary>
         public float FromEdge { get; set; } = 20f;
+        /// <summary>Pixels per second his body goes under when he dies in it.</summary>
+        public float SinkSpeed { get; set; } = 14f;
     }
 
     /// <summary>
@@ -47,7 +49,7 @@ namespace SoulRelease.Player
     /// </summary>
     public sealed class PlayerController : IHittable
     {
-        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast, WallSlide, Mantle }
+        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast, WallSlide, Mantle, Grabbed }
 
         public readonly PlayerData Data;
         public readonly Body2D Body;
@@ -96,6 +98,10 @@ namespace SoulRelease.Player
         private float comboTimer;
         private float wallJumpLockTimer;
         private float landStunTimer;
+        private int wallSide;        // the wall he touches or has just left (-1 left, 1 right)
+        private float wallTimer;     // ...and how long he can still kick off it
+        /// <summary>The side of the wall he kicked off in this step (0 = he didn't).</summary>
+        public int KickedOff { get; private set; }
         private int wallJumpAway;    // looking away from the wall he jumped off, until he moves back towards it (0 = no)
         private float mantleTimer;
         private bool leapt;          // in the air because he jumped or dashed, not because he walked off an edge
@@ -124,6 +130,54 @@ namespace SoulRelease.Player
 
         public void Heal(int amount) { if (Alive) Health = Math.Min(Data.MaxHealth, Health + amount); }
         public bool CanBeHit => Alive && !Invulnerable;
+
+        // ------------------------------------------------------------------ caught by the leg
+
+        private object grabber;
+        private float grabHold, grabSafe, dragTo;
+
+        /// <summary>Someone's hand closes on him: he can do nothing until it lets go. False when it can't hold him now.</summary>
+        public bool Grab(object by)
+        {
+            if (!CanBeHit || grabSafe > 0f || Current == State.Grabbed) return false;
+            grabber = by;
+            grabHold = 0.12f;
+            dragTo = Body.Feet.X;
+            Attack = null;
+            bufferedAttack = null;
+            moveAnim = null;
+            ComboStep = 0;
+            jumpBufferTimer = dashBufferTimer = 0f;
+            Current = State.Grabbed;
+            if (by is Enemies.EnemyActor e && e.Body.Feet.X != Body.Feet.X) Facing = e.Body.Feet.X < Body.Feet.X ? -1 : 1;
+            return true;
+        }
+
+        /// <summary>Call every frame while holding him: he is dragged to this x. False when he is free (hit by another, dead).</summary>
+        public bool Drag(object by, float x)
+        {
+            if (Current != State.Grabbed || grabber != by) return false;
+            grabHold = 0.12f; // whoever holds him may die or be struck: then nobody calls this, and he is free
+            dragTo = x;
+            return true;
+        }
+
+        /// <summary>The hand opens. For a while nobody can grab him again.</summary>
+        public void LetGo(object by, float safe)
+        {
+            if (grabber != by) return;
+            grabber = null;
+            grabSafe = safe;
+            if (Current == State.Grabbed) Current = State.Normal;
+        }
+
+        private void UpdateGrabbed(float dt)
+        {
+            grabHold -= dt;
+            if (grabHold <= 0f) { LetGo(grabber, 1.5f); return; }
+            Body.Velocity.X = Math.Clamp((dragTo - Body.Feet.X) / dt, -260f, 260f);
+            if (sprites.Has("hurt")) { var art = sprites.Get("hurt"); Animator.Hold(art, (int)(art.Frames.Length * 0.7f)); } // leaning back against it
+        }
 
         public void TakeHit(in HitInfo hit, Vector2 knockback)
         {
@@ -163,10 +217,13 @@ namespace SoulRelease.Player
             else coyoteTimer -= dt;
 
             jumpBufferTimer = input.JumpPressed ? Data.JumpBuffer : jumpBufferTimer - dt;
+            KickedOff = 0;
+            FeelWalls(input, map, dt);
             dashCooldownTimer -= dt;
             dashBufferTimer -= dt;
             dashCutTimer -= dt;
             invulnTimer -= dt;
+            grabSafe -= dt;
             if (invulnTimer <= 0f) blinks = false;
             bufferTimer -= dt;
             wallJumpLockTimer -= dt;
@@ -185,6 +242,7 @@ namespace SoulRelease.Player
                 case State.Attack: UpdateAttack(input, targets, map, dt); break;
                 case State.Dash: UpdateDash(targets, map, dt); break;
                 case State.SoulCast: UpdateSoulCast(dt); break;
+                case State.Grabbed: UpdateGrabbed(dt); break;
                 case State.Hurt:
                     hurtTimer -= dt;
                     Run(0f, 0f, dt * 0.3f);
@@ -196,7 +254,7 @@ namespace SoulRelease.Player
             }
 
             // Gravity (heavier when falling, so jumps feel snappy)
-            if (Current is not (State.Dash or State.Mantle))
+            if (Current is not (State.Dash or State.Mantle) && !sunk)
             {
                 float g = Data.Gravity * (Body.Velocity.Y > 0f ? Data.FallGravityMultiplier : 1f);
                 Body.Velocity.Y = MathF.Min(Body.Velocity.Y + g * dt, Data.MaxFallSpeed);
@@ -217,6 +275,12 @@ namespace SoulRelease.Player
                 mantled = false;
             }
             if (!Body.Grounded) lastAirY = fallStartY;
+            if (map.HasAcid && !Alive && map.InAcid(Body.Box, Data.Acid.Depth))
+            {
+                if (!sunk) { sunk = true; GameEvents.RaiseAcidTouched(this, Body.Feet); } // killed over the pool, falls in
+                Body.Velocity.X = 0f;
+                Body.Velocity.Y = Data.Acid.SinkSpeed;
+            }
             if (map.HasAcid && Alive)
             {
                 if (map.InAcid(Body.Box, Data.Acid.Depth)) FallInAcid();
@@ -240,6 +304,8 @@ namespace SoulRelease.Player
         }
 
         // ------------------------------------------------------------------ acid
+
+        private bool sunk; // his body lies in it
 
         /// <summary>Floor under him and to both sides, with room to stand.</summary>
         private bool FirmGround(TileMap map)
@@ -268,6 +334,7 @@ namespace SoulRelease.Player
             GameEvents.RaiseAcidTouched(this, at);
             if (Health <= 0)
             {
+                sunk = true; // stays in it and slowly goes under
                 Current = State.Dead;
                 Animator.Play(sprites.Get("death"), restart: true);
                 GameEvents.RaisePlayerDied();
@@ -311,6 +378,11 @@ namespace SoulRelease.Player
             else if (jumpBufferTimer > 0f && coyoteTimer > 0f)
             {
                 Jump(-Data.JumpVelocity);
+            }
+            else if (WantsWallJump(input, map))
+            {
+                WallJump(-wallSide);
+                return;
             }
             else if (jumpBufferTimer > 0f && DoubleJump && airJumpReady && !Body.Grounded && !(Body.Velocity.Y > 0f && FloorWithin(map, Body.Velocity.Y * 0.05f)))
             {
@@ -383,8 +455,11 @@ namespace SoulRelease.Player
         private void TryMantle(GameInput input, TileMap map, Vector2 velocity)
         {
             if (!leapt || velocity.Y > Data.Mantle.MaxFall) return; // walking off an edge and falling are never a mantle
-            if (Current is not (State.Normal or State.Dash) || Body.Grounded || input.DownHeld || Body.DropThroughTimer > 0f) return;
+            // an air attack doesn't keep him from a ledge once its blow is out
+            bool swung = Current == State.Attack && Attack != null && Animator.Frame > Attack.Data.ActiveFrames[1];
+            if (Current is not (State.Normal or State.Dash) && !swung || Body.Grounded || input.DownHeld || Body.DropThroughTimer > 0f) return;
             int dir = Current == State.Dash ? Facing : MathF.Sign(input.MoveX);
+            if (Current == State.Normal && TryMantleThrough(input, map, velocity)) return;
             if (dir == 0 || wallJumpLockTimer > 0f) return;
 
             float half = Body.Width * 0.5f, front = Body.Feet.X + dir * (half + (Body.WallContact == dir ? 1f : 0f));
@@ -406,7 +481,30 @@ namespace SoulRelease.Player
             float edge = dir > 0 ? tx * TileMap.TileSize : (tx + 1) * TileMap.TileSize;
             var on = new Vector2(edge + dir * (Data.Mantle.Forward - half), top);
             if ((on.X - up.X) * dir < 0f) on = up;
-            if (Physics.InStone(Body, map, up - Body.Feet) || Physics.InStone(Body, map, on - Body.Feet)) return; // no room up there
+            GetOnto(up, on, below, dir, velocity, map);
+        }
+
+        /// <summary>He jumped straight up under a wooden platform and his feet stay just under its top: up through it, as long as he holds jump, up or a direction.</summary>
+        private bool TryMantleThrough(GameInput input, TileMap map, Vector2 velocity)
+        {
+            if (velocity.Y < 0f || !input.JumpHeld && input.MoveX == 0f && !input.UpHeld) return false; // still rising: he may clear it by himself
+            int row = TileMap.ToTile(Body.Feet.Y - 0.1f);
+            int x0 = TileMap.ToTile(Body.Feet.X - Body.Width * 0.5f + 0.1f), x1 = TileMap.ToTile(Body.Feet.X + Body.Width * 0.5f - 0.1f);
+            for (int y = row; Body.Feet.Y - y * TileMap.TileSize <= Data.Mantle.Reach; y--)
+            for (int x = x0; x <= x1; x++)
+            {
+                if (map.Get(x, y) != TileKind.OneWay) continue;
+                var up = new Vector2(Body.Feet.X, y * TileMap.TileSize);
+                return GetOnto(up, up, Body.Feet.Y - up.Y, input.MoveX != 0f ? MathF.Sign(input.MoveX) : Facing, velocity, map);
+            }
+            return false;
+        }
+
+        /// <summary>Puts him on the ledge (a hair too low) or starts the pull. False when there is no room up there.</summary>
+        private bool GetOnto(Vector2 up, Vector2 on, float below, int dir, Vector2 velocity, TileMap map)
+        {
+            if (Physics.InStone(Body, map, up - Body.Feet) || Physics.InStone(Body, map, on - Body.Feet)) return false;
+            if (Current == State.Attack) EndAttack();
 
             wallJumpAway = 0;
             if (below <= Data.Mantle.Pop)
@@ -414,7 +512,7 @@ namespace SoulRelease.Player
                 artLift = below;
                 Body.Feet = up;
                 Body.Velocity = new Vector2(velocity.X, 0f);
-                return;
+                return true;
             }
             if (Current == State.Dash) invulnTimer = MathF.Max(invulnTimer, Data.DashAfterInvulnerability);
             Current = State.Mantle;
@@ -426,6 +524,7 @@ namespace SoulRelease.Player
             mantleFrom = Body.Feet;
             mantleTo = on;
             Animator.Play(sprites.Get(sprites.Has("mantle") ? "mantle" : "land"), restart: true);
+            return true;
         }
 
         /// <summary>Up beside the ledge first, then over it, so he never passes through its corner.</summary>
@@ -456,14 +555,7 @@ namespace SoulRelease.Player
 
             if (jumpBufferTimer > 0f)
             {
-                // Wall jump: up and away from the wall
-                Current = State.Normal;
-                Facing = away;
-                Body.Velocity.X = away * Data.WallJumpVelocity[0];
-                Jump(-Data.WallJumpVelocity[1]);
-                wallJumpLockTimer = Data.WallJumpLock;
-                wallJumpAway = away;
-                if (sprites.Has("wallJump")) PlayMove("wallJump");
+                WallJump(away);
                 return;
             }
 
@@ -480,6 +572,57 @@ namespace SoulRelease.Player
                 Current = State.Normal;
                 StartDash(Facing);
             }
+        }
+
+        /// <summary>
+        /// Remembers the wall beside him for a moment, so that a jump pressed just after he let go of it still kicks off.
+        /// He doesn't have to be sliding down it: touching it is enough, on the way up as well.
+        /// </summary>
+        private void FeelWalls(GameInput input, TileMap map, float dt)
+        {
+            wallTimer -= dt;
+            if (Body.Grounded || Data.WallSlideSpeed <= 0f) { wallTimer = 0f; return; }
+            int first = Body.WallContact != 0 ? Body.WallContact : input.MoveX < 0f ? -1 : 1;
+            foreach (int side in new[] { first, -first })
+            {
+                // a real wall, from his feet to his chest; the side of a thin platform is none
+                if (!WallAt(map, side, -4f) || !WallAt(map, side, -Body.Height * 0.6f)) continue;
+                if (map.NoGrip(TileMap.ToTile(Body.Feet.X + side * (Body.Width * 0.5f + 2f)), TileMap.ToTile(Body.Feet.Y - Body.Height * 0.5f))) continue;
+                wallSide = side;
+                wallTimer = Data.WallCoyote;
+                return;
+            }
+        }
+
+        /// <summary>Jump pressed in the air at a wall he isn't sliding down. With the second jump ready he has to mean the wall: away from it, or falling along it.</summary>
+        private bool WantsWallJump(GameInput input, TileMap map)
+        {
+            if (jumpBufferTimer <= 0f || wallTimer <= 0f || Body.Grounded || coyoteTimer > 0f || wallJumpLockTimer > 0f || !sprites.Has("wallSlide")) return false;
+            if (FloorWithin(map, Body.Velocity.Y > 0f ? MathF.Max(6f, Body.Velocity.Y * 0.05f) : 6f)) return false; // the floor is nearer: that jump comes from there
+            int push = MathF.Sign(input.MoveX);
+            if (push == wallSide && Body.Velocity.Y < 0f)
+            {
+                // this jump takes him over the top of it anyway: a second press on the way must not throw him back
+                float rise = Body.Velocity.Y * Body.Velocity.Y / (2f * Data.Gravity) + Data.Mantle.Reach;
+                if (!WallAt(map, wallSide, -rise)) return false;
+            }
+            if (!DoubleJump || !airJumpReady) return true;
+            return push == -wallSide || push == wallSide && Body.Velocity.Y > 0f;
+        }
+
+        /// <summary>Up and away from the wall.</summary>
+        private void WallJump(int away)
+        {
+            Current = State.Normal;
+            Facing = away;
+            KickedOff = -away;
+            wallTimer = 0f;
+            RefreshAir();
+            Body.Velocity.X = away * Data.WallJumpVelocity[0];
+            Jump(-Data.WallJumpVelocity[1]);
+            wallJumpLockTimer = Data.WallJumpLock;
+            wallJumpAway = away;
+            if (sprites.Has("wallJump")) PlayMove("wallJump");
         }
 
         /// <summary>Floor, wall or a pogo: the air dash and the second jump are his again.</summary>
@@ -578,6 +721,12 @@ namespace SoulRelease.Player
                 StartDash(input.MoveX);
                 return;
             }
+            if (WantsWallJump(input, map)) // so does a kick off a wall
+            {
+                EndAttack();
+                WallJump(-wallSide);
+                return;
+            }
             Run(input.MoveX, Attack.Data.MoveControl, dt);
 
             if (Attack.IsActiveOnFrame(Animator.Frame))
@@ -589,6 +738,7 @@ namespace SoulRelease.Player
                     // Down-air pogo: bounce off what you hit
                     Body.Velocity.Y = -Attack.Data.Pogo;
                     jumpCutDone = true;
+                    leapt = true;
                     RefreshAir();
                 }
             }

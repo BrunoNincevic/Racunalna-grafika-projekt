@@ -52,6 +52,19 @@
     "bolt_hit":    { "files": ["audio/sfx/bolt_hit_1.ogg", "audio/sfx/bolt_hit_2.ogg"], "volume": 0.4, "pitch": [0.95, 1.15] },
     // a Bone Priest opens graves: earth breaking up, with bones in it (the corpses' dust, slowed down)
     "grave_rise":  { "files": ["audio/sfx/vanish_brute_1.wav", "audio/sfx/vanish_brute_2.wav"], "volume": 0.55, "pitch": [0.5, 0.6], "gap": 0.3, "with": "bones" },
+    // blows landing (named by "sound" in enemies.json), and the Censer Nun lifting her censer
+    "enemy_swing": { "files": ["audio/sfx/swing_heavy_1.ogg", "audio/sfx/swing_heavy_2.ogg"], "volume": 0.35, "pitch": [0.8, 0.92], "gap": 0.08 },
+    "enemy_claw":  { "files": ["audio/sfx/swing_1.ogg", "audio/sfx/swing_2.ogg", "audio/sfx/swing_3.ogg"], "volume": 0.2, "pitch": [1.1, 1.25], "gap": 0.08 },
+    "enemy_slam":  { "files": ["audio/sfx/land_1.ogg", "audio/sfx/land_2.ogg"], "volume": 0.6, "pitch": [0.55, 0.65], "gap": 0.08, "with": "enemy_swing" },
+    "boss_slam":   { "files": ["audio/sfx/seraph_slam.wav"], "volume": 0.6, "pitch": [0.8, 0.9], "gap": 0.2 },
+    "quake":       { "files": ["audio/sfx/seraph_burst.wav"], "volume": 0.4, "pitch": [0.7, 0.8], "gap": 0.1 }, // the floor breaks open under a Husk's blow
+    "stone_fall":  { "files": ["audio/sfx/seraph_crack.wav"], "volume": 0.3, "pitch": [1.1, 1.35], "gap": 0.05 },
+    // a Grave Crawler catches his boot and drags him in (made by tools/make_grab_sounds.py)
+    "grab":        { "files": ["audio/sfx/grab_1.wav", "audio/sfx/grab_2.wav"], "volume": 0.55, "pitch": [0.92, 1.06] },
+    "drag":        { "files": ["audio/sfx/drag_1.wav", "audio/sfx/drag_2.wav"], "volume": 0.4, "pitch": [0.95, 1.05] },
+    "ravager_dash": { "files": ["audio/sfx/dash.ogg"], "volume": 0.4, "pitch": [0.66, 0.74], "with": "enemy_swing" },
+    "wraith_vanish": { "files": ["audio/sfx/vanish_spirit_1.wav", "audio/sfx/vanish_spirit_2.wav"], "volume": 0.12, "pitch": [1.6, 1.8], "gap": 0.1 },
+    "nun_heal":    { "files": ["audio/sfx/soul_cast.ogg"], "volume": 0.16, "pitch": [1.2, 1.3], "gap": 1.5 },
     // corpses falling to dust (made by tools/make_vanish_sounds.py)
     // Their length fits the picture (WorldEffects), so keep the pitch near 1. The enemies' own pitch is not used here.
     "dust":        { "files": ["audio/sfx/vanish_dust_1.wav", "audio/sfx/vanish_dust_2.wav", "audio/sfx/vanish_dust_3.wav"], "volume": 0.2, "pitch": [0.96, 1.04], "gap": 0.06 },
@@ -96,7 +109,7 @@
   // Which sound each enemy makes. pitch: big ones use the same growls, slower and deeper.
   "enemies": {
     "grave_crawler": { "spot": "growl", "attack": "growl", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust", "pitch": 0.9 },
-    "tomb_mite":     { "death": "bones", "vanish": "dust_small", "pitch": 1.6 },
+    "tomb_mite":     { "hurt": "bones", "death": "bones", "vanish": "dust_small", "pitch": 1.6 },
     "ghoul":         { "spot": "growl", "attack": "enemy_attack", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust", "pitch": 1.0 },
     "shieldbearer":  { "spot": "growl", "attack": "enemy_attack", "hurt": "enemy_hurt", "death": "enemy_death", "vanish": "dust_brute", "pitch": 0.82 },
     "wraith":        { "spot": "whisper", "attack": "whisper", "hurt": "whisper", "death": "whisper", "vanish": "dissolve", "pitch": 1.35 },

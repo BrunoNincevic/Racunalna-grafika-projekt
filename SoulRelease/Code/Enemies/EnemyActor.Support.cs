@@ -33,8 +33,6 @@ namespace SoulRelease.Enemies
         public int Total { get; set; } = 8;
         /// <summary>Seconds his arms stay up while they climb out.</summary>
         public float Hold { get; set; } = 1.8f;
-        /// <summary>Seconds before he tries again when a blow stopped him.</summary>
-        public float Stopped { get; set; } = 3f;
         /// <summary>Graves open this far from him [nearest, farthest], never this close to the hero.</summary>
         public float[] Distance { get; set; } = { 34f, 130f };
         public float ClearOfHero { get; set; } = 56f;
@@ -136,7 +134,7 @@ namespace SoulRelease.Enemies
             else if (healsTimer > 0f)
             {
                 // censer up, and it stays up while anyone is in reach
-                if (now is not ("heal_start" or "heal_loop")) Animator.Play(sprites.Get("heal_start"), restart: true);
+                if (now is not ("heal_start" or "heal_loop")) { Animator.Play(sprites.Get("heal_start"), restart: true); Game.GameEvents.RaiseBossSound("nun_heal", Body.Feet); }
                 else if (now == "heal_start" && Animator.Finished) Animator.Play(sprites.Get("heal_loop"));
             }
             else if (now is "heal_start" or "heal_loop") Animator.Play(sprites.Get("heal_end"), restart: true);
@@ -175,9 +173,8 @@ namespace SoulRelease.Enemies
         private float UpdateSummoner(EnemyContext ctx, Target target, float dt)
         {
             if (!Body.Grounded || !target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
-            bool knew = Aggro;
             if (!Notices(ctx.Map, target, dt)) return Wander(ctx.Map, dt);
-            if (Aggro && !knew) attackCooldown = MathF.Max(attackCooldown, 0.8f);
+            if (called == 0) attackCooldown = 0f; // the first time at once: he sees him, his hands go down
 
             if (attackCooldown <= 0f && !target.IsSoul && lostTimer <= 0f && MayCall(ctx) > 0 && Graves(ctx.Map, target.Feet, 1).Count > 0)
             {
@@ -199,7 +196,7 @@ namespace SoulRelease.Enemies
             return Math.Min(Math.Min(s.Count, s.Total - called), Math.Min(s.MaxAlive - his, s.MaxInFight - all));
         }
 
-        /// <summary>Hands to the ground, arms up while the dead climb out, arms down. A blow that makes him flinch before his arms go up stops it.</summary>
+        /// <summary>Hands to the ground, arms up while the dead climb out, arms down. Hits don't stop him: only his death does.</summary>
         private void UpdateSummon(EnemyContext ctx, Target target, float dt)
         {
             string now = Animator.Current?.Name;

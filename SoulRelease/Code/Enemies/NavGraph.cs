@@ -54,11 +54,13 @@ namespace SoulRelease.Enemies
         private readonly float jumpV, gravity, leapSpeed;
         private readonly int headroom; // free tiles a walker needs above its feet
         private readonly float bodyW, bodyH;
+        private readonly bool hero;
 
+        /// <param name="hero">For where the hero can go: over a dry gap no farther than he really jumps.</param>
         /// <param name="jumpVelocity">Walker's jump speed (0: can't jump), with its gravity and sideways leap speed.</param>
-        public NavGraph(TileMap map, float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f)
+        public NavGraph(TileMap map, float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false)
         {
-            this.map = map;
+            this.map = map; this.hero = hero;
             bodyW = bodyWidth; bodyH = bodyHeight;
             headroom = Math.Max(2, (int)MathF.Ceiling(bodyHeight / TileMap.TileSize));
             jumpV = jumpVelocity; this.gravity = gravity; this.leapSpeed = leapSpeed;
@@ -66,7 +68,7 @@ namespace SoulRelease.Enemies
             byTile = new Segment[map.Width, map.Height + 1];
             BuildSegments();
             foreach (var s in Segments) BuildLinks(s, maxJumpTiles);
-            if (map.HasAcid && maxJumpTiles > 0) foreach (var s in Segments) AddLeaps(s, maxJumpTiles);
+            if (maxJumpTiles > 0) foreach (var s in Segments) AddLeaps(s, maxJumpTiles);
         }
 
         private bool Supports(int x, int y) => map.Get(x, y) is TileKind.Solid or TileKind.OneWay;
@@ -237,36 +239,39 @@ namespace SoulRelease.Enemies
             }
         }
 
-        /// <summary>How much faster than usual a walker leaps across acid.</summary>
+        /// <summary>How much faster than usual a walker leaps across acid or a wide gap.</summary>
         private const float LongLeap = 1.4f;
 
         /// <summary>
-        /// Leaps over acid, to a floor up to maxUp tiles higher or 4 lower: with a run-up, so faster than a climb, and only
-        /// where the flight comes down well inside the other floor. Everywhere else a gap is walked round.
+        /// Leaps over a gap, to a floor up to maxUp tiles higher or 10 lower (over acid 4): from edge to edge, with a run-up
+        /// when it is wide, and only where the flight comes down well inside the other floor.
         /// </summary>
         private void AddLeaps(Segment s, int maxUp)
         {
-            float speed = leapSpeed * LongLeap;
             foreach (var to in Segments)
             {
                 int up = s.Floor - to.Floor;
-                if (to == s || up > maxUp || up < -4) continue;
+                if (to == s || up > maxUp || up < -10) continue;
                 int dir = to.X0 > s.X1 ? 1 : to.X1 < s.X0 ? -1 : 0;
                 if (dir == 0) continue;
                 float edge = dir > 0 ? s.Right : s.Left, near = dir > 0 ? to.Left : to.Right;
-                if (!map.AcidBelow((int)((edge + near) / 2f / TileMap.TileSize), Math.Min(s.Floor, to.Floor))) continue;
+                bool acid = map.AcidBelow((int)((edge + near) / 2f / TileMap.TileSize), Math.Min(s.Floor, to.Floor));
+                if (acid && up < -4) continue;
                 float take = edge - dir * 4f, land = near + dir * MathF.Min(22f, (to.Right - to.Left) / 2f);
                 if (HitsStone(take, s.FeetY)) continue;
+                bool found = false;
+                foreach (float speed in acid ? new[] { leapSpeed * LongLeap } : hero ? new[] { leapSpeed } : new[] { leapSpeed, leapSpeed * LongLeap })
                 foreach (float lift in new[] { 1f, 0.9f, 0.8f, 0.7f }) // a full jump, or a flatter one under a low ceiling
                 {
+                    if (found) break;
                     float v = jumpV * lift, rest = v * v / (2f * gravity) - up * TileMap.TileSize;
-                    if (rest <= 0f) break;
+                    if (rest < 6f) break; // it has to clear the edge, not just touch it
                     float airTime = v / gravity + MathF.Sqrt(2f * rest / gravity);
                     if (MathF.Abs(near - edge) > speed * airTime) break;
                     // also from a step further back: it doesn't always stop on the exact pixel
                     if (!ClearPath(s, to, take, land, false, speed, lift) || !ClearPath(s, to, take - dir * 7f, land, false, speed, lift)) continue;
-                    Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take - (dir > 0 ? 5f : 0f), FromMax = take + (dir > 0 ? 0f : 5f), LandX = land, Speed = speed, Lift = lift, Cost = airTime + 0.4f });
-                    break;
+                    Add(s, new Link { Kind = Move.Jump, To = to, FromMin = take - (dir > 0 ? 5f : 0f), FromMax = take + (dir > 0 ? 0f : 5f), LandX = land, Speed = speed, Lift = lift, Cost = airTime + (acid ? 0.4f : 0.1f) });
+                    found = true;
                 }
             }
         }

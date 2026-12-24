@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SoulRelease.Combat;
 using SoulRelease.Data;
 using SoulRelease.Game;
@@ -42,6 +43,17 @@ namespace SoulRelease.Enemies
         /// <summary>The bosses change this room for good (HallRuins): the doors stay blocked, its walls can't be clung to any
         /// more, and whoever beats her gets her wings, the double jump, to leave by the roof.</summary>
         public bool Keeps { get; set; }
+
+        /// <summary>The whole room in world pixels, from the ceiling down to the lowest floor.</summary>
+        public Physics2D.Aabb Box
+        {
+            get
+            {
+                const float T = Physics2D.TileMap.TileSize;
+                float floor = Room[2] * T, bottom = MathF.Max(floor, StatueRow * T);
+                return new(Room[0] * T, floor - Ceiling, (Room[1] + 1 - Room[0]) * T, bottom - floor + Ceiling);
+            }
+        }
 
         /// <summary>Her rooms by map id.</summary>
         public static readonly Dictionary<string, SeraphRoom> OnMap = new()
@@ -337,6 +349,7 @@ namespace SoulRelease.Enemies
         private void Fell()
         {
             WantsDark = false;
+            hall?.LoseGrip(); // not before: during the fight he kicks off the broken walls to get over her charge
             waves.Clear(); feathers.Clear(); hands.Clear();
             Sound("seraph_death", Boss.Body.Feet.X);
             ScreenShake.Add(6f);
@@ -388,10 +401,16 @@ namespace SoulRelease.Enemies
             waves.Add(new Wave { X = x + 30f, Dir = 1f });
         }
 
-        /// <summary>One volley: feathers all across the room, one of them where he stands now.</summary>
+        /// <summary>For tests: where the hands are that still follow someone.</summary>
+        public IEnumerable<float> Aimed => hands.Where(h => h.Follows).Select(h => h.X);
+
+        /// <summary>What her feathers and hands go for: the soul while it draws her, otherwise the hero.</summary>
+        private float PreyX => Boss.Lured ? hero.Soul.Position.X : hero.Body.Feet.X;
+
+        /// <summary>One volley: feathers all across the room, one of them where he (or his soul) is now.</summary>
         public void DropFeathers()
         {
-            float gap = Data.FeatherGap, first = Left + 10f + (hero.Body.Feet.X - Left - 10f) % gap;
+            float gap = Data.FeatherGap, first = Left + 10f + (MathUtil.Clamp(PreyX, Left + 10f, Right) - Left - 10f) % gap;
             for (float x = first; x < Right - 6f; x += gap)
                 feathers.Add(new Feather { X = x, Delay = Data.FeatherWarning + dust.Range(0f, 0.12f), Y = Overhead(x), Frame = dust.Random.Next(featherArt.Frames.Length) });
         }
@@ -406,7 +425,7 @@ namespace SoulRelease.Enemies
         /// <summary>Hands from below. last: a whole row, to be jumped.</summary>
         public void SendHands(bool last)
         {
-            float x = hero.Body.Feet.X;
+            float x = PreyX;
             for (int i = last ? -2 : 0; i <= (last ? 2 : 0); i++)
                 hands.Add(new Hand { X = x, Offset = i * 46f, Follows = true, Lock = Data.HandsEvery - Data.HandsLock, Rise = Data.HandsEvery, Frame = dust.Random.Next(handArt.Frames.Length), Height = 34f });
         }
@@ -451,7 +470,7 @@ namespace SoulRelease.Enemies
                 h.Age += dt;
                 if (h.Follows)
                 {
-                    h.X = MathUtil.Clamp(hero.Body.Feet.X + hero.Body.Velocity.X * 0.1f, Left + 12f, Right - 12f);
+                    h.X = MathUtil.Clamp(PreyX + (Boss.Lured ? 0f : hero.Body.Velocity.X * 0.1f), Left + 12f, Right - 12f);
                     if (h.Age >= h.Lock) h.Follows = false;
                 }
                 float x = h.X + h.Offset;

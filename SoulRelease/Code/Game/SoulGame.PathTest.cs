@@ -20,7 +20,7 @@ namespace SoulRelease.Game
         private void PathTest()
         {
             const float dt = 1f / 60f, seconds = 30f;
-            var text = new StringBuilder();
+            StringBuilder text = new(), each = new(); // each: the time of every case, to compare two versions
             if (args.Contains("crypt"))
             {
                 // A crawler in the left pit (a pillar stands at x 160-192): it must see the hero in there, but not behind the pillar
@@ -38,11 +38,12 @@ namespace SoulRelease.Game
             foreach (var data in GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.Where(e => e.Brain is "chaser" or "crawler"))
             {
                 data.SpawnTime = 0.01f;
+                data.Husk = null; // only how they walk: their moves reach farther than their feet
                 bool chases = data.Brain == "chaser";
                 var sprites = library.LoadSet(data.Sprites);
                 float leap = data.LeapSpeed > 0f ? data.LeapSpeed : data.MoveSpeed * 1.7f, half = data.Body.W / 2f;
                 var nav = enemyContext.NavFor(chases && data.CanJump ? data.JumpVelocity : 0f, data.Gravity, leap, data.Body.H, data.Body.W);
-                int cases = 0, ways = 0, late = 0, shaky = 0;
+                int cases = 0, ways = 0, late = 0, shaky = 0; float took = 0f; int leapt = 0;
                 bool big = map.Width > 60; // a big map: one start per platform, or it takes hours
                 foreach (var from in nav.Segments)
                 foreach (float x in big ? new[] { (from.Left + from.Right) / 2f } : new[] { from.Left - half + 3f, from.Left + 4f, (from.Left + from.Right) / 2f, from.Right - 4f, from.Right + half - 3f })
@@ -67,8 +68,8 @@ namespace SoulRelease.Game
                             if (dir != 0) { turns++; if (t - lastTurn < 0.35f) quick++; lastTurn = t; }
                             dir = e.Facing;
                         }
-                        cases++;
-                        if (way) ways++;
+                        cases++; if (way) each.AppendLine($"{data.Id} {from.Id} {x:0} {to.Id} {t:0.00}");
+                        if (way) { ways++; took += t; if (nav.NextMove(from, to, x, player.Body.Feet.X, data.MoveSpeed) is { Kind: NavGraph.Move.Jump } l && l.To.Floor >= from.Floor) leapt++; }
                         bool missed = way && !there, shakes = quick > 4;
                         if (missed) late++;
                         if (shakes) shaky++;
@@ -76,31 +77,44 @@ namespace SoulRelease.Game
                     }
                 }
                 if (chases && data.CanJump && !big) SpreadTest(text, data, sprites, nav);
-                text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}");
+                text.AppendLine($"{data.Id}: {cases} cases, {ways} with a way, never arrived {late}, shaking {shaky}; {took / Math.Max(1, ways):0.00} s on average, {leapt} begin with a leap across a gap");
             }
-            if (map.Width > 44) SpawnTest(text); // on one-screen maps walkers may start on a high ledge and come down
+            if (map.Width > 44) { SpawnTest(text, "spawns"); FillPit(); SpawnTest(text, "spawns after the Seraph"); } // on one-screen maps walkers may start on a high ledge and come down
             System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_test_{runMap}.txt"), text.ToString());
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, $"path_times_{runMap}.txt"), each.ToString());
         }
 
-        /// <summary>Plays the spawns of 25 waves with the hero in different places: no walker may appear where he can't go.</summary>
-        private void SpawnTest(StringBuilder text)
+        /// <summary>The floor as the Seraph leaves it: the hole in it closed.</summary>
+        private void FillPit()
+        {
+            if (!SeraphRoom.OnMap.TryGetValue(runMap, out var room)) return;
+            for (int x = room.Pit[0]; x <= room.Pit[2]; x++)
+            for (int y = room.Pit[1]; y <= room.Pit[3]; y++) map.Set(x, y, TileKind.Solid);
+            if (room.StatueRow > room.Room[2]) map.RaiseMarkers(room.Pit[0], room.Pit[2], room.StatueRow * 16f, room.Room[2] * 16f);
+        }
+
+        /// <summary>Plays the spawns of 25 waves with the hero in different places: nobody may appear where he can't go, except ghosts, which go through stone to him.</summary>
+        private void SpawnTest(StringBuilder text, string title)
         {
             var file = GameData.Load<EnemyDataFile>("data/enemies.json").Enemies;
             bool Flies(string id) => file.First(e => e.Id == id).Flying;
+            bool Ghost(string id) => file.First(e => e.Id == id).ThroughStone;
+            var who = new SortedDictionary<string, int>();
             var start = map.Markers.First(m => m.Id == 'P').Feet;
             var places = map.Markers.Where(m => m.Id == 'S' && waves.HeroCanReach(start, m.Feet)).Select(m => m.Feet).Append(start).ToList();
-            var director = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map, Flies, runMap) { HeroCanReach = waves.HeroCanReach };
+            var director = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map, Flies, runMap) { HeroCanReach = waves.HeroCanReach, IsGhost = Ghost };
             int walkers = 0, lost = 0;
             for (int wave = 1; wave <= 25; wave++, director.SkipWave())
                 for (int i = 0; i < 4000 && director.Current is WaveDirector.Phase.Banner or WaveDirector.Phase.Fighting && director.Wave == wave; i++)
                     foreach (var s in director.Update(0.05f, 0, places[i % places.Count]))
                     {
-                        if (Flies(s.EnemyId)) continue;
+                        if (Ghost(s.EnemyId)) continue;
                         walkers++;
-                        if (!waves.HeroCanReach(start, s.Feet)) lost++;
+                        if (waves.HeroCanReach(start, s.Feet)) continue;
+                        lost++; who[s.EnemyId] = who.GetValueOrDefault(s.EnemyId) + 1;
                     }
             var closed = map.Markers.Where(m => m.Id == 'S' && !waves.HeroCanReach(start, m.Feet)).Select(m => $"{m.Feet.X / 16f:0},{m.Feet.Y / 16f:0}");
-            text.AppendLine($"spawns: {walkers} walkers, {lost} where the hero can't go{(lost == 0 ? " ok" : " WRONG")}; spots left out: {string.Join(" ", closed)}");
+            text.AppendLine($"{title}: {walkers} enemies, {lost} where the hero can't go{(lost == 0 ? " ok" : " WRONG " + string.Join(", ", who.Select(w => $"{w.Key} {w.Value}")))}; spots left out: {string.Join(" ", closed)}");
         }
 
         /// <summary>

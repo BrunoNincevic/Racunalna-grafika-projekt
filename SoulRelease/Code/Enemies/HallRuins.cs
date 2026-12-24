@@ -72,6 +72,7 @@ namespace SoulRelease.Enemies
             art.Take("chandelier", Room.Chandelier);
             foreach (var (image, column, _) in Room.Smashed) while (art.Take(image, column, 0.3f) != null) { }
             LooseWalls();
+            LoseGrip();
             looseTime = 99f;
         }
 
@@ -143,15 +144,23 @@ namespace SoulRelease.Enemies
 
         // ------------------------------------------------------------------ walls
 
-        /// <summary>Her scream shakes the side walls loose: from now on nobody slides down them or kicks off from them.</summary>
+        /// <summary>Her scream shakes the side walls loose. He can still kick off them, until LoseGrip.</summary>
         public void LooseWalls()
         {
             if (WallsLoose) return;
             WallsLoose = true; looseTime = 0f;
-            int top = Room.Holes.Length > 0 ? Room.Holes[0][3] + 1 : 0, l = Room.Room[0] - 1, r = Room.Room[1] + 1;
-            for (int y = top; y < Room.Room[2]; y++) { map.SetNoGrip(l, y); map.SetNoGrip(r, y); }
+            int top = WallTop;
             for (float y = top * T; y < Floor; y += 20f)
                 foreach (float x in new[] { Left + 4f, Right - 4f }) { Wreck.Puff(new Vector2(x, y), 3, 50f, 30f); if (Wreck.Dust.Range(0f, 3f) < 1f) Wreck.Debris(new Vector2(x, y), 3); }
+        }
+
+        private int WallTop => Room.Holes.Length > 0 ? Room.Holes[0][3] + 1 : 0;
+
+        /// <summary>She is dead: from now on nobody slides down the loose walls or kicks off from them.</summary>
+        public void LoseGrip()
+        {
+            int l = Room.Room[0] - 1, r = Room.Room[1] + 1;
+            for (int y = WallTop; y < Room.Room[2]; y++) { map.SetNoGrip(l, y); map.SetNoGrip(r, y); }
         }
 
         // ------------------------------------------------------------------ every frame

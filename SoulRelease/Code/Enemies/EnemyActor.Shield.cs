@@ -77,8 +77,9 @@ namespace SoulRelease.Enemies
             Animator.Play(sprites.Get("lower"), restart: true);
         }
 
-        private float UpdateShieldbearer(TileMap map, Target target, PlayerController hero, float dt)
+        private float UpdateShieldbearer(EnemyContext ctx, Target target, PlayerController hero, float dt)
         {
+            var map = ctx.Map;
             var s = Data.Shield;
             sinceBlock += dt;
             // While he keeps swinging at it, it stays behind the shield and waits: no answering blow into a flurry
@@ -86,6 +87,7 @@ namespace SoulRelease.Enemies
             if (hero != null && hero.Current == PlayerController.State.Attack && MathF.Abs(hero.Body.Feet.X - Body.Feet.X) < 110f) calm = 0f;
             bool quiet = calm >= s.Calm;
             blockTimer -= dt;
+            if (!Body.Grounded && navMove != null) return UpdateChaser(ctx, target, dt); // on its way down to him
             if (!Body.Grounded) { Animator.Play(sprites.Get("idle")); return 0f; }
             if (!target.Valid) { guardUp = false; Animator.Play(sprites.Get("idle")); return 0f; }
 
@@ -110,6 +112,16 @@ namespace SoulRelease.Enemies
             float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx);
             int toward = dx < 0f ? -1 : 1;
             bool sameLevel = MathF.Abs(target.Feet.Y - Body.Feet.Y) < 30f;
+            if (target.Feet.Y - Body.Feet.Y >= 30f)
+            {
+                // he is below: down after him, over the edge or through the wood
+                LowerGuard();
+                plan = Plan.Watch;
+                planTimer = 0.3f;
+                return lowerTimer > 0f ? 0f : UpdateChaser(ctx, target, dt);
+            }
+            navMove = null;
+            wasGrounded = true;
             Facing = toward; // it never turns its back on him
 
             // Guard: up as soon as he is near, down again when he is well away
@@ -156,11 +168,11 @@ namespace SoulRelease.Enemies
             return move;
         }
 
-        /// <summary>Stone floor to step on that way, and no wall. It stays off wooden ledges, where it could be hit from below.</summary>
+        /// <summary>Floor to step on that way (stone or wood), and no wall.</summary>
         private bool Room(TileMap map, int dir)
         {
             int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + 4f)), ty = TileMap.ToTile(Body.Feet.Y + 1f);
-            return map.Get(tx, ty) == TileKind.Solid && !WallAhead(map, dir, 3f);
+            return map.Get(tx, ty) is TileKind.Solid or TileKind.OneWay && !WallAhead(map, dir, 3f);
         }
     }
 }
