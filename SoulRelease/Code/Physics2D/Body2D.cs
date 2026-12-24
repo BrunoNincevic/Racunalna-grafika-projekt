@@ -58,10 +58,9 @@ namespace SoulRelease.Physics2D
         }
 
         /// <summary>True when the body is inside stone.</summary>
-        public static bool InStone(Body2D b, TileMap map, Vector2 offset = default)
+        public static bool InStone(Body2D b, TileMap map, Vector2 offset = default, float slack = 0.1f) // touching is not overlapping
         {
             float x = b.Feet.X + offset.X, y = b.Feet.Y + offset.Y, half = b.Width * 0.5f;
-            const float slack = 0.1f; // touching is not overlapping
             for (int ty = TileMap.ToTile(y - b.Height + slack); ty <= TileMap.ToTile(y - slack); ty++)
             for (int tx = TileMap.ToTile(x - half + slack); tx <= TileMap.ToTile(x + half - slack); tx++)
                 if (map.Get(tx, ty) == TileKind.Solid) return true;
@@ -75,7 +74,8 @@ namespace SoulRelease.Physics2D
             for (float left = MathF.Abs(dx); left > 0f; left -= 1f)
             {
                 float step = MathF.Sign(dx) * MathF.Min(left, 1f);
-                if (InStone(b, map, new Vector2(step, 0f))) break;
+                // exact here: a body left even a hair inside a wall would stand on the wall's tiles in mid-air (StepY)
+                if (InStone(b, map, new Vector2(step, 0f), Skin * 0.5f)) break;
                 b.Feet.X += step;
             }
             return b.Feet.X - from;

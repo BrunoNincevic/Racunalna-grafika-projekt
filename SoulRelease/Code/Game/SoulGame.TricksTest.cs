@@ -159,6 +159,30 @@ namespace SoulRelease.Game
                 Say(rushes == 5 && (how == "stands" ? struck >= 4 : struck == 0), $"ravager's dash at a hero who {how}: {struck} of {rushes} hit him");
             }
 
+            // ---- killed in the air while something big pushes him against a wall: his body falls to the floor
+            {
+                int hung = 0, tries = 0; string where = "";
+                foreach (int side in new[] { -1, 1 })
+                for (int k = 0; k < 24; k++)
+                {
+                    Fresh(mid);
+                    // the nearest wall on that side, a few tiles over the floor
+                    float x = mid, half = player.Body.Width * 0.5f, y = floor - 70f - k * 0.7f;
+                    while (map.Get(TileMap.ToTile(x), TileMap.ToTile(y)) != TileKind.Solid && x > 0f && x < map.PixelWidth) x += side;
+                    player.Body.Feet = new Vector2(x - side * (half + 3f + k * 0.37f), y); player.Body.Velocity = Vector2.Zero;
+                    if (Physics.InStone(player.Body, map)) continue;
+                    tries++;
+                    input.Override(0f, false, false, false, false, false, false, false);
+                    for (int i = 0; i < 6; i++) { player.Shove(side * 260f); player.Update(input, map, enemies, dt); }
+                    player.TakeHit(new HitInfo(this, player, "test", 99, player.Body.Feet), new Vector2(side * 170f, -80f));
+                    for (int i = 0; i < 240; i++) player.Update(input, map, enemies, dt);
+                    int row = TileMap.ToTile(player.Body.Feet.Y + 2f); bool stands = false;
+                    for (float dx = -half + 1f; dx <= half - 1f; dx += 1f) stands |= map.Get(TileMap.ToTile(player.Body.Feet.X + dx), row) != TileKind.Empty;
+                    if (!stands) { hung++; where = $", last at {player.Body.Feet.X:0.00},{player.Body.Feet.Y:0.0}"; }
+                }
+                Say(tries > 10 && hung == 0, $"killed against a wall in the air: {hung} of {tries} bodies stay up there{where}");
+            }
+
             // ---- touching them: who hurts, who pushes him away, who does nothing
             foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph" && !(castle && e.Boss))) // (in the castle he waits for the hero in the hall)
             {
