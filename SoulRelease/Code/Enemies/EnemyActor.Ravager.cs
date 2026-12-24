@@ -52,6 +52,8 @@ namespace SoulRelease.Enemies
         public float WindUp { get; set; } = 0.3f;
         /// <summary>How far short of him it stops.</summary>
         public float Stop { get; set; } = 48f;
+        /// <summary>What it does to a hero who is still in the way: jump, get away or dash through it (null = nothing).</summary>
+        public AttackData Blow { get; set; }
         /// <summary>Seconds between two dashes.</summary>
         public float Cooldown { get; set; } = 5f;
     }
@@ -71,6 +73,7 @@ namespace SoulRelease.Enemies
 
         private bool dashing;
         private int dashPhase;      // 0 = crouching, 1 = on its way
+        private Combat.AttackInstance dashBlow; // this dash's, so it hits him once
         private float dashTime, dashCooldown = 1f, dashEnd, dashStart;
         /// <summary>Rushing at him right now.</summary>
         public bool Dashing => dashing && dashPhase == 1;
@@ -216,12 +219,14 @@ namespace SoulRelease.Enemies
                 dashEnd = spot;
                 dashStart = Body.Feet.X;
                 dashPhase = 1;
+                dashBlow = d.Blow == null ? null : new Combat.AttackInstance(d.Blow, this);
                 Body.Feet.Y -= 1f; // clear of the floor's edge on the other side of a gap
                 dashTime = 0f;
                 GameEvents.RaiseBossSound("ravager_dash", Body.Feet);
             }
             Animator.Hold(sprites.Get("run"), 4); // one long stride
             Body.Velocity = new Vector2(Facing * d.Speed, 0f);
+            dashBlow?.Resolve(Body.Feet, Facing, new Combat.IHittable[] { ctx.Player }, ctx.Map, Body.Box);
             float left = (dashEnd - Body.Feet.X) * Facing;
             if (left < d.Speed * dt) Body.Velocity.X = Facing * MathF.Max(0f, left) / dt; // exactly there
             if (left > 0.5f && dashTime < 0.8f && Body.WallContact != Facing) return;

@@ -477,7 +477,9 @@
         "evadeAfter": 2, "evadeSpeed": 240,
         "dash": { // rushes at him, over gaps too, and straight into a sweep
           "range": [95, 230], "speed": 430, "stop": 48, // px: only from this far away; ends this far short of him
-          "windUp": 0.3, "cooldown": 4.0
+          "windUp": 0.3, "cooldown": 4.0,
+          // the blade held out in front: dash through it, jump over it or be out of its way
+          "blow": { "id": "ravager_dash", "hitbox": { "x": 0, "y": -40, "w": 50, "h": 38 }, "damage": 1, "knockback": 200, "hitstop": 0.07 }
         }
       }
     },

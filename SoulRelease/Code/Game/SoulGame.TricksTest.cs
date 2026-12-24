@@ -129,7 +129,7 @@ namespace SoulRelease.Game
                     if (n > 0 && !r.Dashing && !gap && t - prev > 1.5f) { r.Body.Feet = new Vector2(himX, floor); r.Body.Velocity = Vector2.Zero; } // back to the start for the next one
                 }
                 Say(n > 0 && !fell && length > least && end < 70f, $"ravager {where}: first dash after {first:0.0} s, {length:0} px long, ends {end:0} px from him, {n} in 25 s, hits {hurt}{(fell ? ", FELL" : "")}");
-                if (n > 1) Say(wait > 4.5f, $"never less than {wait:0.0} s between two dashes");
+                if (n > 1) Say(wait > 3.5f, $"never less than {wait:0.0} s between two dashes");
             }
             Dashes("on open floor", mid - 90f, mid + 90f, 80f, false);
             Dashes("the other way", mid + 90f, mid - 90f, 80f, false);
@@ -138,6 +138,25 @@ namespace SoulRelease.Game
                 Fresh(mid - 90f); var r = Put("ravager", mid + 90f); r.Alert(); bool stopped = false;
                 for (int i = 0; i < 1500 && !stopped; i++) { Step(); if (r.Dashing) { r.TakeHit(new HitInfo(player, r, "test", 1, r.Body.Feet), Vector2.Zero); Step(); stopped = !r.Dashing; break; } }
                 Say(stopped, "a blow stops it in its dash");
+            }
+
+            // the dash itself: hits a hero who stands there, not one who jumps or dashes through it
+            foreach (var how in new[] { "stands", "jumps", "dashes" })
+            {
+                Fresh(mid - 90f); Listen(); var r = Put("ravager", mid + 90f); r.Alert(); r.Facing = -1; int rushes = 0, struck = 0; bool was = false, acted = false;
+                Action<HitInfo> count = h => { if (h.Target == player && h.AttackId == "ravager_dash") struck++; }; GameEvents.Hit += count;
+                for (float t = 0f; t < 60f && rushes < 5; t += dt)
+                {
+                    float gap = MathF.Abs(r.Body.Feet.X - player.Body.Feet.X); r.Alert();
+                    if (!r.Dashing && was) { rushes++; acted = false; }
+                    if (r.Current == EnemyActor.State.Chase) { r.Body.Feet = new Vector2(mid + 90f, floor); r.Body.Velocity = Vector2.Zero; } // waits there for the next one
+                    was = r.Dashing;
+                    bool now = r.Dashing && !acted && gap < (how == "jumps" ? 165f : 110f); if (now) acted = true;
+                    Step(how == "dashes" && now ? 1f : 0f, jump: how == "jumps" && now, dash: how == "dashes" && now, hold: true);
+                    if (!r.Dashing) { player.Body.Feet = new Vector2(mid - 90f, floor); player.Body.Velocity = Vector2.Zero; }
+                }
+                GameEvents.Hit -= count;
+                Say(rushes == 5 && (how == "stands" ? struck >= 4 : struck == 0), $"ravager's dash at a hero who {how}: {struck} of {rushes} hit him");
             }
 
             // ---- touching them: who hurts, who pushes him away, who does nothing

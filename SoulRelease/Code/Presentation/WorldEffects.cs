@@ -121,6 +121,7 @@ namespace SoulRelease.Presentation
         /// <summary>Gameplay step (GameClock.Delta), so hitstop freezes the sparks with everything else.</summary>
         public void Update(PlayerController hero, IReadOnlyList<EnemyActor> enemies, TileMap map, float dt)
         {
+            floors = map;
             if (dt <= 0f) return;
             if (hero.Alive) HeroSteps(hero);
             if (wingTime >= 0f && wingBeat != null && (wingTime += dt) >= wingBeat.Duration) wingTime = -1f;
@@ -373,7 +374,12 @@ namespace SoulRelease.Presentation
             }
             else
             {
-                if (e.SlamAt is { } slam) Land(slam, 40f, 420f);
+                if (e.SlamAt is { } slam)
+                {
+                    // a blow that reaches out over the edge of a platform: the dust comes off the edge, not out of the air
+                    for (float dir = MathF.Sign(body.Feet.X - slam.X); !OnFloor(slam) && (body.Feet.X - slam.X) * dir > 4f;) slam.X += dir * 4f;
+                    Land(slam, 40f, 420f);
+                }
                 GroundDust(body, s, moved, body.Width > 25f ? 2.5f : 4f); // the big and the crawling ones stir up more
                 // torn off at the waist: it leaves drops behind
                 if (e.Data.Id == "grave_crawler" && body.Grounded && MathF.Abs(moved.X) > solid.Range(0f, 12f))
@@ -397,6 +403,10 @@ namespace SoulRelease.Presentation
                     sparks.Emit(SpotOn(e) - moved * sparks.Range(0f, 1f), e.Body.Velocity * sparks.Range(-0.12f, 0.3f), sparks.Range(0.25f, 0.55f), stuff.Wet, stuff.WetDark, 0f, sparks.Range(1.2f, 2.4f), Look.Streak);
         }
 
+        private TileMap floors;
+        /// <summary>Is there floor right under this spot? Dust comes off nothing else.</summary>
+        private bool OnFloor(Vector2 at) => floors == null || floors.Get(TileMap.ToTile(at.X), TileMap.ToTile(at.Y + 3f)) is TileKind.Solid or TileKind.OneWay;
+
         private void Land(Vector2 feet, float width, float speed)
         {
             int count = (int)((8f + MathF.Min(speed, 420f) / 28f) * Math.Clamp(width / 22f, 0.8f, 1.8f)); // heavier and from higher: more
@@ -404,14 +414,18 @@ namespace SoulRelease.Presentation
             for (int i = 0; i < count; i++)
             {
                 float side = i % 2 == 0 ? 1f : -1f;
-                solid.Emit(feet + new Vector2(side * solid.Range(2f, width * 0.45f), -2f), new Vector2(side * solid.Range(15f, 85f), solid.Range(-48f, -5f)) * force, solid.Range(0.25f, 0.55f), Dust, DustDark, 0f, solid.Range(3f, 6.5f), Look.Puff);
+                var at = feet + new Vector2(side * solid.Range(2f, width * 0.45f), -2f);
+                if (OnFloor(at)) solid.Emit(at, new Vector2(side * solid.Range(15f, 85f), solid.Range(-48f, -5f)) * force, solid.Range(0.25f, 0.55f), Dust, DustDark, 0f, solid.Range(3f, 6.5f), Look.Puff);
             }
         }
 
         private void TakeOff(Vector2 feet, float width, float dir)
         {
             for (int i = 0; i < 14; i++)
-                solid.Emit(feet + new Vector2(solid.Range(-0.4f, 0.4f) * width, -2f), new Vector2(solid.Range(-36f, 36f) - dir * 25f, solid.Range(-40f, -4f)), solid.Range(0.2f, 0.45f), Dust, DustDark, 0f, solid.Range(3f, 6.5f), Look.Puff);
+            {
+                var at = feet + new Vector2(solid.Range(-0.4f, 0.4f) * width, -2f);
+                if (OnFloor(at)) solid.Emit(at, new Vector2(solid.Range(-36f, 36f) - dir * 25f, solid.Range(-40f, -4f)), solid.Range(0.2f, 0.45f), Dust, DustDark, 0f, solid.Range(3f, 6.5f), Look.Puff);
+            }
         }
 
         /// <summary>Blood on the floor: in the world layer, under the fighters.</summary>

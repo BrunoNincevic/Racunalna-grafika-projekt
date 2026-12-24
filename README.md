@@ -59,7 +59,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 | Shieldbearer | 3 | Slow; his shield stops everything except while he strikes and just after, a pogo, a blow from below and a cutting dash |
 | Bone Caster | 4 | Keeps its distance and throws bone bolts |
 | Spitting Skull | 4 | Hovers beside him and spits; stone stops it |
-| Ravager | 6 | Fast. Dashes at him, over gaps too, backs off from his swings and strikes after them |
+| Ravager | 6 | Fast. Dashes at him, over gaps too, and the dash itself costs a heart (jump over it or dash through it); backs off from his swings and strikes after them |
 | Husk Brute | 6 | Slow, no blow moves it. Slams, and sends a wave of stone along the floor |
 | Censer Nun | 7 | Never attacks, but hurts to touch. Heals everyone around her: kill her first |
 | Bone Priest | 8 | Raises Ghouls and Grave Crawlers, sometimes a Shieldbearer or a Ravager (`rare`), the moment he sees the hero; only killing him stops it |
