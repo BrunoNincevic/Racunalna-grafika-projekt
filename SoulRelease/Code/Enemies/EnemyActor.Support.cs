@@ -30,10 +30,8 @@ namespace SoulRelease.Enemies
         public int Count { get; set; } = 2;
         /// <summary>He waits while this many of his are alive...</summary>
         public int MaxAlive { get; set; } = 3;
-        /// <summary>...or this many enemies of any kind...</summary>
+        /// <summary>...or this many enemies of any kind. There is no limit in all: he goes on until he is dead.</summary>
         public int MaxInFight { get; set; } = 9;
-        /// <summary>...and after this many in his life he has no more to call.</summary>
-        public int Total { get; set; } = 8;
         /// <summary>Seconds his arms stay up while they climb out.</summary>
         public float Hold { get; set; } = 1.8f;
         /// <summary>Graves open this far from him [nearest, farthest], never this close to the hero.</summary>
@@ -196,7 +194,7 @@ namespace SoulRelease.Enemies
             var s = Data.Summon;
             int his = 0, all = 0;
             if (ctx.Enemies != null) foreach (var e in ctx.Enemies) if (e.Alive) { all++; if (e.Master == this) his++; }
-            return Math.Min(Math.Min(s.Count, s.Total - called), Math.Min(s.MaxAlive - his, s.MaxInFight - all));
+            return Math.Min(s.Count, Math.Min(s.MaxAlive - his, s.MaxInFight - all));
         }
 
         /// <summary>Hands to the ground, arms up while the dead climb out, arms down. Hits don't stop him: only his death does.</summary>
