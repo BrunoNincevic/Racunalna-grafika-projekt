@@ -237,6 +237,7 @@ namespace SoulRelease.Game
                 if (data != null) SpawnEnemy(data, feet);
             }
             projectiles = new ProjectileSystem(GameData.Load<ProjectileDataFile>("data/projectiles.json"), library);
+            projectiles.Tremors.Arena = arenaArt.World != null && SeraphRoom.OnMap.TryGetValue(runMap, out var bossRoom) ? bossRoom.Box : null;
             waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
             waves.CanReach = CanWalkTo;

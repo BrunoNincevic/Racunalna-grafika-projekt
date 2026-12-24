@@ -73,7 +73,7 @@ namespace SoulRelease.Enemies
             if (!raging && h.RageAt > 0f && Health <= MaxHealth * h.RageAt)
             {
                 raging = true;
-                if (h.Roar != null) { StartHusk(h.Roar, target); return true; }
+                if (h.Roar != null && RoarFits(ctx, target)) { StartHusk(h.Roar, target); return true; }
             }
             if (huskTimer > 0f) return false;
 
@@ -82,12 +82,12 @@ namespace SoulRelease.Enemies
             var fits = new List<HuskMove>(4);
             float total = 0f;
             void Add(HuskMove m, bool ok) { if (m != null && ok && gap >= m.Range[0] && gap <= m.Range[1]) { fits.Add(m); total += Chance(m); } }
-            // never the same one twice if there is another; out of his reach stones are all there is
+            // hardly ever the same one twice; out of his reach stones are all there is
             float Chance(HuskMove m) => m.Weight * (m == lastHuskMove ? 0.15f : 1f);
             Add(h.Quake, level);
             Add(h.Charge, level);
             Add(h.Leap, level && LeapSpot(ctx.Map, target.Feet.X) != null);
-            Add(h.Roar, true);
+            Add(h.Roar, RoarFits(ctx, target));
             if (fits.Count == 0) return false;
             float pick = (float)Random.Shared.NextDouble() * total;
             var move = fits[^1];
@@ -95,6 +95,9 @@ namespace SoulRelease.Enemies
             StartHusk(move, target);
             return true;
         }
+
+        /// <summary>His roar shakes only his own arena: both of them have to be in it (someone on his way there gets no stone on the head).</summary>
+        private bool RoarFits(EnemyContext ctx, Target target) => ctx.Projectiles == null || ctx.Projectiles.Tremors.InArena(Body.Feet) && ctx.Projectiles.Tremors.InArena(target.Feet);
 
         private void StartHusk(HuskMove move, Target target)
         {

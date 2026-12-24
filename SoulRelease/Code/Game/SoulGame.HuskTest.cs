@@ -42,7 +42,8 @@ namespace SoulRelease.Game
             }
             var nav = enemyContext.NavFor(0f, 1100f, 100f, 76f, 52f);
             // the longest floor of this map with room for the big one
-            var ground = nav.Segments.Where(s => !s.OneWay).OrderByDescending(s => s.Right - s.Left).First();
+            var arena = projectiles.Tremors.Arena; // where stones may fall: on the maps with a boss room it all happens in there
+            var ground = nav.Segments.Where(s => !s.OneWay && projectiles.Tremors.InArena(new Vector2((s.Left + s.Right) / 2f, s.FeetY))).OrderByDescending(s => s.Right - s.Left).First();
             float floor = ground.FeetY, mid = (ground.Left + ground.Right) / 2f, reach = MathF.Min(200f, (ground.Right - ground.Left) / 2f - 40f);
 
             // ---- the brute: nothing moves him, and he has to see the hero
@@ -96,6 +97,26 @@ namespace SoulRelease.Game
                 string did = string.Join(" ", used.Select(u => $"{u.Key} {u.Value}")), hurt = string.Join(" ", hits.OrderBy(h => h.Key).Select(h => $"{h.Key} {h.Value}"));
                 Say(used.Count >= (id == "husk_brute" || above ? 1 : reach < 150f ? 2 : 4) && !stone && !fell, $"{id}, hero {(above ? "out of reach" : "on his floor")}, 90 s: {did}; hits: {hurt}{(stone ? "; IN STONE" : "")}{(fell ? "; FELL OR DIED" : "")}");
                 if (above) Say(hits.ContainsKey("husk_stone"), $"{id}: stones hit a hero who hangs there");
+            }
+
+            // ---- stones only in the arena: hero on his way there, all around it, within reach of the roar sideways
+            if (arena is { } room)
+            {
+                foreach (var (what, at) in new[] { ("above its ceiling", new Vector2(mid, room.Top - 20f)), ("left of it", new Vector2(room.Left - 60f, floor)), ("right of it", new Vector2(room.Right + 60f, floor)) })
+                {
+                    var e = Put("husk_elder_chained", new Vector2(Math.Clamp(at.X, room.Left + 60f, room.Right - 60f), floor)); e.Alert();
+                    int fell = 0;
+                    for (int i = 0; i < 60 * 25; i++) { Step(e, at); fell = Math.Max(fell, projectiles.Tremors.Stones); }
+                    Say(fell == 0, $"hero {what}: {fell} stones in 25 s");
+                }
+                var inside = Put("husk_elder_chained", new Vector2(mid, floor)); int seen = 0, outside = 0; float highest = 999f;
+                for (int i = 0; i < 60 * 40; i++)
+                {
+                    Step(inside, new Vector2(i / 600 % 2 == 0 ? room.Left + 14f : room.Right - 14f, floor));
+                    foreach (var s in projectiles.Tremors.StoneSpots) { seen++; if (s.X < room.Left || s.X > room.Right || s.Y > room.Bottom + 1f) outside++; }
+                    highest = MathF.Min(highest, projectiles.Tremors.HighestStone - room.Top);
+                }
+                Say(seen > 0 && outside == 0 && highest >= 0f, $"hero at its walls: stones fall, none outside, the highest starts {highest:0} px under its ceiling");
             }
 
             // ---- down from every platform

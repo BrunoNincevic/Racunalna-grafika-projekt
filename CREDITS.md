@@ -25,6 +25,10 @@ and the crypt air with water drops (`crypt_air.ogg`) were generated for this gam
 sounds of enemies falling to dust (`vanish_*.wav`, by `tools/make_vanish_sounds.py`). The sizzle of the castle's acid (`acid_*.wav`) is computed by `tools/make_acid_sounds.cs`. The Hollow Seraph's music (`seraph.ogg`) and voice (`seraph_*.wav`)
 are computed from nothing by `tools/make_seraph_sounds.cs`.
 
+## Art made by scripts
+
+The Husks' falling stones, their splinters and the broken floor (`sprites/effects/rock_*`, `floor_slabs`) are drawn from nothing by `tools/make_rocks.py`.
+
 ## Code libraries
 
 Stride (MIT), NVorbis (MIT), NAudio (MIT).

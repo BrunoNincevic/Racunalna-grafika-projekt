@@ -44,6 +44,17 @@ namespace SoulRelease.Enemies
         /// more, and whoever beats her gets her wings, the double jump, to leave by the roof.</summary>
         public bool Keeps { get; set; }
 
+        /// <summary>The whole room in world pixels, from the ceiling down to the lowest floor.</summary>
+        public Physics2D.Aabb Box
+        {
+            get
+            {
+                const float T = Physics2D.TileMap.TileSize;
+                float floor = Room[2] * T, bottom = MathF.Max(floor, StatueRow * T);
+                return new(Room[0] * T, floor - Ceiling, (Room[1] + 1 - Room[0]) * T, bottom - floor + Ceiling);
+            }
+        }
+
         /// <summary>Her rooms by map id.</summary>
         public static readonly Dictionary<string, SeraphRoom> OnMap = new()
         {
