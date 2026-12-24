@@ -59,6 +59,11 @@
     "boss_slam":   { "files": ["audio/sfx/seraph_slam.wav"], "volume": 0.6, "pitch": [0.8, 0.9], "gap": 0.2 },
     "quake":       { "files": ["audio/sfx/seraph_burst.wav"], "volume": 0.4, "pitch": [0.7, 0.8], "gap": 0.1 }, // the floor breaks open under a Husk's blow
     "stone_fall":  { "files": ["audio/sfx/seraph_crack.wav"], "volume": 0.3, "pitch": [1.1, 1.35], "gap": 0.05 },
+    // a Grave Crawler catches his boot and drags him in (made by tools/make_grab_sounds.py)
+    "grab":        { "files": ["audio/sfx/grab_1.wav", "audio/sfx/grab_2.wav"], "volume": 0.55, "pitch": [0.92, 1.06] },
+    "drag":        { "files": ["audio/sfx/drag_1.wav", "audio/sfx/drag_2.wav"], "volume": 0.4, "pitch": [0.95, 1.05] },
+    "ravager_dash": { "files": ["audio/sfx/dash.ogg"], "volume": 0.4, "pitch": [0.66, 0.74], "with": "enemy_swing" },
+    "wraith_vanish": { "files": ["audio/sfx/vanish_spirit_1.wav", "audio/sfx/vanish_spirit_2.wav"], "volume": 0.12, "pitch": [1.6, 1.8], "gap": 0.1 },
     "nun_heal":    { "files": ["audio/sfx/soul_cast.ogg"], "volume": 0.16, "pitch": [1.2, 1.3], "gap": 1.5 },
     // corpses falling to dust (made by tools/make_vanish_sounds.py)
     // Their length fits the picture (WorldEffects), so keep the pitch near 1. The enemies' own pitch is not used here.

@@ -9,33 +9,47 @@
     {
       // Easy enemy: a dead man torn off at the waist, dragging himself along. Can't jump. Patrols its floor edge to edge; chases you only while you're in
       // its sight box (wide, but short up and down). Drops off edges to follow you down, gives up when
-      // it loses you. Its swipe is just for show: only touching it hurts.
+      // it loses you. Touching it is harmless: it reaches for your leg, pulls you in and bites ("grab", code: EnemyActor.Grab.cs).
       "id": "grave_crawler", "name": "Grave Crawler",
       "sprites": {
         "folder": "grave_crawler", "facing": 1, "pivot": [42, 60],
         "animations": {
           "idle":   { "folder": "idle",   "fps": 6,  "loop": true },
           "walk":   { "folder": "walk",   "fps": 9,  "loop": true },
-          "attack": { "folder": "attack", "fps": 10, "loop": false },
+          "attack": { "folder": "grab",   "fps": 11, "loop": false },
+          "pull":   { "folder": "pull",   "fps": 9,  "loop": false },
           "hurt":   { "folder": "hurt",   "fps": 12, "loop": false },
           "death":  { "folder": "death",  "fps": 10, "loop": false }
         }
       },
       "body": { "w": 34, "h": 22 },
       "maxHealth": 2, "moveSpeed": 42, "accel": 500, "knockbackScale": 0.8,
-      "contactDamage": 1,
+      "contactDamage": 0,
       "brain": "crawler", "canJump": false,
       "rise": "rise_crawler", // how it climbs out when a Bone Priest calls it (see "effects" at the end)
       "sightRange": [170, 40], "loseAggroTime": 1.8, "patrolSpeed": 0.6,
-      "attackRange": 22, "attackCooldown": 1.4,
-      "attack": { "id": "crawler_swipe", "anim": "attack" }
+      "attackRange": 54, "attackCooldown": 1.6, // seconds before it tries again after a miss
+      "attack": {
+        "id": "crawler_grab", "anim": "attack",
+        "activeFrames": [4, 6],                 // rears up for four frames first
+        "hitbox": { "x": -2, "y": -14, "w": 43, "h": 14 },
+        "lunge": 170, "lungeFrame": 4,          // throws itself forward with it
+        "damage": 1, "knockback": 170           // when it bites, after the pull
+      },
+      "grab": {
+        "pull": 0.55,     // seconds it drags him
+        "near": 24,       // to this far from it (px)
+        "back": 60,       // crawling backwards at this speed
+        "cooldown": 4.0,  // seconds before this one grabs again
+        "safe": 2.5       // seconds in which no crawler at all can grab him
+      }
     },
     {
-      // Easy enemy. Lives on a ledge and crawls round and round it (paces left-right on the ground).
+      // Easy enemy. A grave spider in a human skull (art: tools/make_tomb_mite.py). Lives on a ledge and crawls round and round it (paces left-right on the ground).
       // Never notices you; it's just in the way. Touching it costs a heart.
       "id": "tomb_mite", "name": "Tomb Mite",
       "sprites": {
-        "folder": "tomb_mite", "facing": 1, "pivot": [12, 14],
+        "folder": "tomb_mite", "facing": 1, "pivot": [15, 17],
         "animations": {
           "idle":  { "folder": "idle",  "fps": 4,  "loop": true },
           "walk":  { "folder": "walk",  "fps": 10, "loop": true },
@@ -161,6 +175,11 @@
     "contactDamage": 1,
       "brain": "flier",
       "corpseTime": 0.15,         // its death art already fades: gone right after it
+      "veil": {                   // after every swoop it vanishes and comes back somewhere else around you
+        "time": 1.7, "fade": 0.3, // seconds unseen (a blow still finds it, but it can't hurt you), and to fade
+        "ready": 0.8,             // seconds you see it again before it swoops
+        "speed": 210, "side": [80, 130], "up": [30, 90], "clear": 62 // px: where it comes back, and how far it stays from you on the way
+      },
       "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
       "attackCooldown": 1.8,
       "attack": {
@@ -468,7 +487,11 @@
         "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
         "patienceRange": 88,      // ...from this far away
         "retreat": 0.8,           // part of moveSpeed
-        "evadeAfter": 2, "evadeSpeed": 240
+        "evadeAfter": 2, "evadeSpeed": 240,
+        "dash": { // rushes at him, over gaps too, and straight into a sweep
+          "range": [95, 230], "speed": 430, "stop": 48, // px: only from this far away; ends this far short of him
+          "windUp": 0.3, "cooldown": 5.0
+        }
       }
     },
     {
@@ -502,14 +525,14 @@
       }
     },
     {
-      // Keeps his distance and raises Ghouls and Grave Crawlers. A blow that lands before his arms go up stops him.
+      // Keeps his distance and raises Ghouls and Grave Crawlers, the first ones the moment he sees the hero. Only killing him stops it.
       "id": "bone_priest", "name": "Bone Priest",
       "sprites": {
         "folder": "bone_priest", "facing": -1, "pivot": [57, 90],
         "animations": {
           "idle":         { "folder": "idle",         "fps": 8,  "loop": true },
           "walk":         { "folder": "walk",         "fps": 9,  "loop": true },
-          "summon_start": { "folder": "summon_start", "fps": 9,  "loop": false },
+          "summon_start": { "folder": "summon_start", "fps": 14, "loop": false },
           "summon_loop":  { "folder": "summon_loop",  "fps": 9,  "loop": true },
           "summon_end":   { "folder": "summon_end",   "fps": 9,  "loop": false },
           "hurt":         { "folder": "hurt",         "fps": 14, "loop": false },
@@ -520,11 +543,11 @@
       "maxHealth": 5, "moveSpeed": 45, "accel": 500, "knockbackScale": 0.8,
       "contactDamage": 1,
       "brain": "summoner", "canJump": false,
-      "needsSight": true, "sightRange": [260, 120], "sightBehind": 120,
+      "needsSight": true, "sightRange": [300, 150], "sightBehind": 120,
       "aggroSight": 1.2, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
       "keepDistance": [100, 230],
       "attackCooldown": 5.5,   // seconds between two callings
-      "attack": { "id": "raise_dead", "anim": "summon_start", "fireFrame": 6 },
+      "attack": { "id": "raise_dead", "anim": "summon_start", "fireFrame": 3 },
       "summon": {
         "enemies": ["ghoul", "grave_crawler"],
         "count": 3,            // how many rise at once
@@ -532,7 +555,6 @@
         "maxInFight": 9,       // ...none at all when this many enemies are alive...
         "total": 12,           // ...and never more than this from one priest
         "hold": 1.8,           // seconds his arms stay up
-        "stopped": 3.0,        // seconds before he tries again when a blow stopped him
         "distance": [34, 130], // how far from him the graves open
         "clearOfHero": 56      // never nearer to the hero than this
       }

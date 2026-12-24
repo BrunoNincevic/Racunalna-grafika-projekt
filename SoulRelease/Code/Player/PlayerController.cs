@@ -49,7 +49,7 @@ namespace SoulRelease.Player
     /// </summary>
     public sealed class PlayerController : IHittable
     {
-        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast, WallSlide, Mantle }
+        public enum State { Normal, Attack, Dash, Hurt, Dead, SoulCast, WallSlide, Mantle, Grabbed }
 
         public readonly PlayerData Data;
         public readonly Body2D Body;
@@ -131,6 +131,54 @@ namespace SoulRelease.Player
         public void Heal(int amount) { if (Alive) Health = Math.Min(Data.MaxHealth, Health + amount); }
         public bool CanBeHit => Alive && !Invulnerable;
 
+        // ------------------------------------------------------------------ caught by the leg
+
+        private object grabber;
+        private float grabHold, grabSafe, dragTo;
+
+        /// <summary>Someone's hand closes on him: he can do nothing until it lets go. False when it can't hold him now.</summary>
+        public bool Grab(object by)
+        {
+            if (!CanBeHit || grabSafe > 0f || Current == State.Grabbed) return false;
+            grabber = by;
+            grabHold = 0.12f;
+            dragTo = Body.Feet.X;
+            Attack = null;
+            bufferedAttack = null;
+            moveAnim = null;
+            ComboStep = 0;
+            jumpBufferTimer = dashBufferTimer = 0f;
+            Current = State.Grabbed;
+            if (by is Enemies.EnemyActor e && e.Body.Feet.X != Body.Feet.X) Facing = e.Body.Feet.X < Body.Feet.X ? -1 : 1;
+            return true;
+        }
+
+        /// <summary>Call every frame while holding him: he is dragged to this x. False when he is free (hit by another, dead).</summary>
+        public bool Drag(object by, float x)
+        {
+            if (Current != State.Grabbed || grabber != by) return false;
+            grabHold = 0.12f; // whoever holds him may die or be struck: then nobody calls this, and he is free
+            dragTo = x;
+            return true;
+        }
+
+        /// <summary>The hand opens. For a while nobody can grab him again.</summary>
+        public void LetGo(object by, float safe)
+        {
+            if (grabber != by) return;
+            grabber = null;
+            grabSafe = safe;
+            if (Current == State.Grabbed) Current = State.Normal;
+        }
+
+        private void UpdateGrabbed(float dt)
+        {
+            grabHold -= dt;
+            if (grabHold <= 0f) { LetGo(grabber, 1.5f); return; }
+            Body.Velocity.X = Math.Clamp((dragTo - Body.Feet.X) / dt, -260f, 260f);
+            if (sprites.Has("hurt")) { var art = sprites.Get("hurt"); Animator.Hold(art, (int)(art.Frames.Length * 0.7f)); } // leaning back against it
+        }
+
         public void TakeHit(in HitInfo hit, Vector2 knockback)
         {
             Health = Math.Max(0, Health - hit.Damage);
@@ -175,6 +223,7 @@ namespace SoulRelease.Player
             dashBufferTimer -= dt;
             dashCutTimer -= dt;
             invulnTimer -= dt;
+            grabSafe -= dt;
             if (invulnTimer <= 0f) blinks = false;
             bufferTimer -= dt;
             wallJumpLockTimer -= dt;
@@ -193,6 +242,7 @@ namespace SoulRelease.Player
                 case State.Attack: UpdateAttack(input, targets, map, dt); break;
                 case State.Dash: UpdateDash(targets, map, dt); break;
                 case State.SoulCast: UpdateSoulCast(dt); break;
+                case State.Grabbed: UpdateGrabbed(dt); break;
                 case State.Hurt:
                     hurtTimer -= dt;
                     Run(0f, 0f, dt * 0.3f);

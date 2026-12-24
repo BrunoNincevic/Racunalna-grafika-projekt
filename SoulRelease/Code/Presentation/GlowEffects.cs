@@ -90,7 +90,7 @@ namespace SoulRelease.Presentation
 
         private void DrawEyes(PixelRenderer r, EnemyActor e, SoulLighting light)
         {
-            if (!e.Alive || e.Current == EnemyActor.State.Spawning) return;
+            if (!e.Alive || e.Current == EnemyActor.State.Spawning || e.Seen < 0.05f) return;
             var anim = e.Animator.Current;
             var set = e.Data.Sprites;
             if (anim == null || set?.Folder == null || !set.Animations.TryGetValue(anim.Name, out var animData) || animData.Folder == null) return;
@@ -124,7 +124,7 @@ namespace SoulRelease.Presentation
                 }
                 float near = Math.Clamp(1f - Vector2.Distance(at, light.LightPos) / (light.Radius * EyeReach), 0f, 1f);
                 if (e.Lured) near = MathF.Max(near, 0.8f); // entranced: staring right into the soul's light
-                float k = light.Darkness * (EyeBase + (1f - EyeBase) * near);
+                float k = e.Seen * light.Darkness * (EyeBase + (1f - EyeBase) * near);
                 r.FillRect(at.X, at.Y, size, size, Glow(EyeGold, MathF.Min(1f, k * 1.25f)));
                 // a faint glint around it (the brightest eyes also catch the bloom)
                 var halo = Glow(EyeGold, k * 0.3f);

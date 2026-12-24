@@ -410,6 +410,9 @@ namespace SoulRelease.Data
         public Enemies.RavagerData Ravager { get; set; }
         /// <summary>The Husks' other moves (null for everyone else).</summary>
         public Enemies.HuskData Husk { get; set; }
+        /// <summary>Grave Crawler: what it does with a hero it has caught. Wraith: how it vanishes. (null for everyone else)</summary>
+        public Enemies.GrabData Grab { get; set; }
+        public Enemies.VeilData Veil { get; set; }
         public Enemies.HealData Heal { get; set; }
         public Enemies.SummonData Summon { get; set; }
         /// <summary>Art for climbing out of a grave when a Bone Priest calls it: a name from "effects" (null = just fades in).</summary>

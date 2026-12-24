@@ -1342,6 +1342,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--acid-test")) { game.AcidTest(); game.Exit(); return; }
                 if (game.args.Contains("--reach-test")) { game.ReachTest(); game.Exit(); return; }
                 if (game.args.Contains("--lure-test")) { game.LureTest(); game.Exit(); return; }
+                if (game.args.Contains("--tricks-test")) { game.TricksTest(); game.Exit(); return; }
                 if (game.args.Contains("--husk-test")) { game.HuskTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }

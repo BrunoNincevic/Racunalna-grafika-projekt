@@ -1,0 +1,163 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using SoulRelease.Combat;
+using SoulRelease.Enemies;
+using SoulRelease.Physics2D;
+using SoulRelease.Player;
+using Stride.Core.Mathematics;
+
+namespace SoulRelease.Game
+{
+    public sealed partial class SoulGame
+    {
+        /// <summary>
+        /// --moves --tricks-test --map abbey: without drawing, the Grave Crawler's grab, the Wraith's vanishing, the Ravager's
+        /// dash (over the hole in the abbey's floor too) and how fast the Bone Priest calls. Writes tricks_test_[map].txt.
+        /// </summary>
+        private void TricksTest()
+        {
+            const float dt = 1f / 60f;
+            var log = new StringBuilder();
+            int wrong = 0;
+            StartRun();
+            bool abbey = runMap == "abbey", castle = runMap == "castle";
+            float floor = abbey ? 33 * 16f : castle ? 36 * 16f : player.Body.Feet.Y, mid = abbey ? 43 * 16f : castle ? 32 * 16f : map.PixelWidth / 2f;
+            void Say(bool ok, string what) { if (!ok) wrong++; log.AppendLine($"{(ok ? "ok   " : "WRONG")} {what}"); }
+            EnemyActor Put(string id, float x, float y = -1f) { SpawnEnemy(enemyFile.Enemies.First(e => e.Id == id), new Vector2(x, y < 0f ? floor : y)); return enemies[^1]; }
+            void Fresh(float x) { StartRun(); enemies.Clear(); player.Body.Feet = new Vector2(x, floor); player.Body.Velocity = Vector2.Zero; }
+            int hurt = 0; string by = "";
+            void Step(float move = 0f, bool jump = false, bool dash = false, bool light = false, bool hold = false)
+            {
+                player.Heal(99);
+                input.Override(move, jump, jump || hold, false, light, false, dash, false);
+                GameClock.Tick(dt);
+                float d = GameClock.Delta;
+                int before = player.Health;
+                player.Update(input, map, enemies.Cast<IHittable>(), d);
+                foreach (var e in enemies) e.Update(enemyContext, d);
+                SpawnSummoned();
+                EnemyActor.Separate(enemies, map, d);
+                enemies.RemoveAll(e => e.Remove);
+                ContactDamage();
+            }
+            void Listen() { hurt = 0; GameEvents.Hit += h => { if (h.Target == player) { hurt++; by += h.AttackId + " "; } }; }
+
+            // ---- the crawler
+            Fresh(mid); Listen(); by = "";
+            var c = Put("grave_crawler", mid); c.Alert();
+            for (int i = 0; i < 30; i++) { Step(); player.Body.Feet = c.Body.Feet; if (c.Current == EnemyActor.State.Attack) break; }
+            Say(hurt == 0, "lying in the hero it does nothing to him");
+            foreach (int side in new[] { -1, 1 })
+            {
+                Fresh(mid); Listen(); by = "";
+                c = Put("grave_crawler", mid + side * 90f);
+                float t = 0f, held = 0f, caughtAt = 0f, dragged = 0f, far = 0f, nearest = 999f, second = -1f, freed = 0f; int grabs = 0; bool was = false;
+                for (; t < 14f; t += dt)
+                {
+                    Step();
+                    bool now = player.Current == PlayerController.State.Grabbed;
+                    if (now && !was) { grabs++; if (grabs == 1) { caughtAt = player.Body.Feet.X; far = MathF.Abs(player.Body.Feet.X - c.Body.Feet.X); } else if (second < 0f) second = t; }
+                    if (now && grabs == 1) { held += dt; nearest = MathF.Min(nearest, MathF.Abs(player.Body.Feet.X - c.Body.Feet.X)); }
+                    if (now && grabs == 1) dragged = MathF.Abs(player.Body.Feet.X - caughtAt);
+                    if (was && !now && grabs == 1) freed = t;
+                    was = now;
+                }
+                Say(grabs >= 2 && held is > 0.4f and < 0.9f && dragged > 30f, $"side {side}: grabs him from {far:0} px, drags him {dragged:0} px, to {nearest:0} px from it, in {held:0.00} s");
+                Say(hurt == grabs || hurt == grabs - 1, $"one heart each time and only then: {grabs} grabs, {hurt} hits ({string.Join(" ", by.Split(' ').Distinct())})");
+                Say(second - freed > 3.5f, $"free for {second - freed:0.0} s before it grabs again");
+            }
+            Fresh(mid); Listen(); for (int k = 0; k < 4; k++) Put("grave_crawler", mid + (k % 2 == 0 ? -1 : 1) * (60f + k * 20f));
+            float last = -9f, least = 99f; bool gripped = false;
+            for (float t = 0f; t < 25f; t += dt) { Step(); bool now = player.Current == PlayerController.State.Grabbed; if (now && !gripped) least = MathF.Min(least, t - last); if (!now && gripped) last = t; gripped = now; }
+            Say(least > 2.3f, $"four of them: never less than {least:0.0} s between two grabs, {hurt} hits in 25 s");
+            // out of its reach by jumping when it rears up
+            Fresh(mid); Listen(); c = Put("grave_crawler", mid + 60f); int tried = 0; bool up = false;
+            for (float t = 0f; t < 14f; t += dt)
+            {
+                bool rears = c.Current == EnemyActor.State.Attack && c.Animator.Frame >= 2;
+                Step(jump: rears && !up && player.Body.Grounded, hold: rears); if (rears && !up) tried++; up = rears;
+            }
+            Say(tried >= 3 && hurt == 0, $"a hero who jumps when it rears up is never caught ({tried} tries)");
+            Fresh(mid); c = Put("grave_crawler", mid + 60f);
+            for (int i = 0; i < 600 && !c.Holding; i++) Step();
+            c.TakeHit(new HitInfo(player, c, "test", 99, c.Body.Feet), Vector2.Zero); for (int i = 0; i < 12; i++) Step();
+            Say(player.Current == PlayerController.State.Normal, "with it dead he is free at once");
+
+            // ---- the wraith
+            {
+                Fresh(mid); Listen(); by = "";
+                var w = Put("wraith", mid + 60f, floor - 40f);
+                float closest = 999f, unseen = 0f, t = 0f, blind = 0f; int times = 0, moved = 0, sides = 0; bool gone = false; Vector2 from = default; float swoop = 99f, seenFor = 0f;
+                for (; t < 60f; t += dt)
+                {
+                    int h0 = hurt; Step();
+                    bool now = w.Seen < 0.02f;
+                    if (now && !gone) { times++; from = w.Body.Box.Center - player.Body.Box.Center; }
+                    if (now) { unseen += dt; if (hurt > h0) blind++; closest = MathF.Min(closest, Vector2.Distance(w.Body.Box.Center, player.Body.Box.Center)); }
+                    if (!now && gone) { var to = w.Body.Box.Center - player.Body.Box.Center; if (Vector2.Distance(from, to) > 40f) moved++; if (from.X * to.X < 0f) sides++; seenFor = 0f; }
+                    if (w.Seen > 0.6f) { seenFor += dt; if (w.Attack != null && w.Attack.IsActiveOnFrame(w.Animator.Frame) && seenFor > 0f) { swoop = MathF.Min(swoop, seenFor); seenFor = -99f; } }
+                    gone = now;
+                }
+                Say(times >= 6 && unseen / times is > 0.9f and < 1.9f, $"wraith: vanished {times} times in a minute, {unseen / times:0.0} s each");
+                Say(blind == 0 && hurt > 0, $"never hurts him unseen, {hurt} hits in all");
+                Say(closest > 40f, $"unseen it stays {closest:0} px or more away from him");
+                Say(moved >= times * 0.7f && sides > 0 && sides < times, $"came back somewhere else {moved} times, {sides} of them on the other side");
+                Say(swoop > 0.6f, $"in sight for {swoop:0.0} s or more before it strikes");
+                for (int i = 0; i < 900 && w.Seen > 0.02f; i++) Step();
+                w.TakeHit(new HitInfo(player, w, "test", 1, w.Body.Feet), Vector2.Zero); int hp = w.Health; for (int i = 0; i < 30; i++) Step();
+                Say(hp == w.MaxHealth - 1 && w.Seen > 0.95f, "a blow finds it unseen and it shows itself");
+            }
+
+            // ---- the ravager
+            void Dashes(string where, float heroX, float himX, float least, bool gap)
+            {
+                Fresh(heroX); Listen();
+                var r = Put("ravager", himX); r.Alert(); r.Facing = heroX < himX ? -1 : 1;
+                int n = 0, inAir = 0; float first = -1f, prev = -9f, wait = 99f, start = 0f, length = 0f, end = 0f; bool was = false, fell = false;
+                for (float t = 0f; t < 25f; t += dt)
+                {
+                    float keep = heroX; Step(); player.Body.Feet = new Vector2(keep, floor); player.Body.Velocity = Vector2.Zero;
+                    r.Alert();
+                    if (r.Dashing && !was) { n++; if (first < 0f) first = t; else wait = MathF.Min(wait, t - prev); prev = t; start = r.Body.Feet.X; }
+                    if (r.Dashing && !r.Body.Grounded) inAir++;
+                    if (was && !r.Dashing) { length = MathF.Max(length, MathF.Abs(r.Body.Feet.X - start)); end = MathF.Abs(r.Body.Feet.X - heroX); }
+                    if (r.Body.Feet.Y > floor + 20f) fell = true;
+                    was = r.Dashing;
+                    if (n > 0 && !r.Dashing && !gap && t - prev > 1.5f) { r.Body.Feet = new Vector2(himX, floor); r.Body.Velocity = Vector2.Zero; } // back to the start for the next one
+                }
+                Say(n > 0 && !fell && length > least && end < 70f, $"ravager {where}: first dash after {first:0.0} s, {length:0} px long, ends {end:0} px from him, {n} in 25 s, hits {hurt}{(fell ? ", FELL" : "")}");
+                if (n > 1) Say(wait > 4.5f, $"never less than {wait:0.0} s between two dashes");
+            }
+            Dashes("on open floor", mid - 90f, mid + 90f, 80f, false);
+            Dashes("the other way", mid + 90f, mid - 90f, 80f, false);
+            if (abbey) { Dashes("over the hole in the floor", 67 * 16f + 40f, 59 * 16f, 110f, true); Dashes("over the hole, back", 59 * 16f - 24f, 68 * 16f, 110f, true); }
+            {
+                Fresh(mid - 90f); var r = Put("ravager", mid + 90f); r.Alert(); bool stopped = false;
+                for (int i = 0; i < 1500 && !stopped; i++) { Step(); if (r.Dashing) { r.TakeHit(new HitInfo(player, r, "test", 1, r.Body.Feet), Vector2.Zero); Step(); stopped = !r.Dashing; break; } }
+                Say(stopped, "a blow stops it in its dash");
+            }
+
+            // ---- the priest
+            foreach (int off in new[] { 100, 180, 280 })
+            {
+                Fresh(mid - off / 2f); var p = Put("bone_priest", mid + off / 2f); p.Facing = -1;
+                while (p.Current == EnemyActor.State.Spawning) Step();
+                p.Facing = -1; float t = 0f; for (; t < 20f && !p.Aggro; t += dt) Step();
+                float at = t; for (; t < 20f && enemies.Count == 1; t += dt) Step();
+                Say(enemies.Count > 1 && t - at < 0.5f, $"priest {off} px away: {enemies.Count - 1} rise {t - at:0.00} s after he sees him");
+            }
+            foreach (var (kind, hits, each) in new[] { ("a blow every 0.3 s of 1", 9, 1), ("a blow every 0.3 s of 3", 9, 3), ("one of 5", 1, 5) })
+            {
+                Fresh(mid - 24f); var p = Put("bone_priest", mid); while (p.Current == EnemyActor.State.Spawning) Step();
+                enemies.RemoveAll(e => e != p); enemyContext.Summoned.Clear(); int most = 0;
+                for (int h = 0; h < hits; h++) { if (p.CanBeHit) p.TakeHit(new HitInfo(player, p, "test", each, p.Body.Feet), Vector2.Zero); for (int i = 0; i < 18; i++) { Step(); most = Math.Max(most, enemies.Count - 1); } }
+                Say(each == 5 ? most == 0 : most > 0, $"caught from behind, {kind}: {most} rise");
+            }
+
+            log.AppendLine(wrong == 0 ? "ALL OK" : $"{wrong} WRONG");
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, $"tricks_test_{runMap}.txt"), log.ToString());
+        }
+    }
+}

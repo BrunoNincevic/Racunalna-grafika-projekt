@@ -79,13 +79,13 @@ namespace SoulRelease.Game
                 if (his > 0 && time % 10f < dt) foreach (var e in enemies.Where(e => e.Master == priest && e.CanBeHit)) { all++; e.TakeHit(new HitInfo(player, e, "test", 99, e.Body.Feet), Vector2.Zero); }
             });
             all += enemies.Count(e => e.Master == priest && e.Alive);
-            Check(first > 0f && first < 5f, $"the priest's first dead come after {first:0.0} s");
+            Check(first > 0f && first < 2f, $"the priest's first dead come after {first:0.0} s");
             Check(most <= priest.Data.Summon.MaxAlive && all <= priest.Data.Summon.Total && all >= 9, $"never more than {most} of his at once, {all} in a minute");
             Check(!near, "no grave opens under the hero");
             Fresh(mid - 120f); priest = Put("bone_priest", mid + 60f);
             for (int i = 0; i < 600 && priest.Current != EnemyActor.State.Attack; i++) Step();
-            Run(0.3f); Hit(priest); Run(1.5f);
-            Check(enemies.Count == 1, "a hit before his arms go up stops the calling");
+            Hit(priest); Run(1.5f);
+            Check(enemies.Count > 1, "a hit before his arms go up doesn't stop the calling");
             Fresh(mid - 120f); priest = Put("bone_priest", mid + 60f);
             for (int i = 0; i < 900 && enemies.Count == 1; i++) Step();
             var risen = enemies[^1]; bool safe = !risen.CanBeHit; float rises = 0f; while (risen.Rising && rises < 5f) { Step(); rises += dt; }

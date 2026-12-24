@@ -49,7 +49,7 @@ namespace SoulRelease.Enemies
         }, Facing);
 
         /// <summary>Only walking into her while she is on her feet hurts, not coming close to strike back.</summary>
-        public bool Touches => Data.Seraph == null || Act == SeraphMove.None && Current == State.Chase && touchGrace <= 0f;
+        public bool Touches => veil < 0.4f && (Data.Seraph == null || Act == SeraphMove.None && Current == State.Chase && touchGrace <= 0f);
 
         internal void Hold(string anim, int frame) => Animator.Hold(sprites.Get(anim), frame);
 

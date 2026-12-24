@@ -53,9 +53,9 @@ namespace SoulRelease.Enemies
     ///   "dummy"  - stands still and takes hits (training target)
     ///   "chaser" - Ghoul, Husks: runs at the player, jumps up / drops down platforms, melee attack (the Husks' other moves: EnemyActor.Husk.cs)
     ///   "shieldbearer" - holds its shield up, waits, strikes, backs off (EnemyActor.Shield.cs)
-    ///   "flier"  - Wraith: floats to a spot near the player, then swoops through them
+    ///   "flier"  - Wraith: floats to a spot near the player, swoops through them, vanishes and comes back elsewhere (EnemyActor.Wraith.cs)
     ///   "caster" - Bone Caster: keeps its distance and fires projectiles
-    ///   "crawler" - Grave Crawler: patrols its floor edge to edge; chases only while it can see you
+    ///   "crawler" - Grave Crawler: patrols its floor edge to edge; chases only while it can see you; pulls you in by the leg (EnemyActor.Grab.cs)
     ///   "seraph" - the Hollow Seraph, boss of the abbey (EnemyActor.Seraph.cs, with its room in SeraphFight.cs)
     ///   "spitter" - Spitting Skull: hovers beside and above you and spits; stone stops it (EnemyActor.Skull.cs)
     ///   "ravager" - Ravager: runs you down, backs off from your swings, strikes after them (EnemyActor.Ravager.cs)
@@ -159,6 +159,7 @@ namespace SoulRelease.Enemies
         {
             var feel = FeelData.Current;
             Health -= hit.Damage;
+            veilTimer = 0f; // a blow finds it in the dark: it shows again
             if (Data.NeedsSight) Alert();
             if (Data.Ravager != null) RavagerHit();
             flashTimer = feel.EnemyFlash.Time;
@@ -178,7 +179,6 @@ namespace SoulRelease.Enemies
             else if (!Data.Boss && !Poised && (Data.KnockbackScale > 0.4f || hit.Damage >= 3))
             {
                 // Light enemies flinch; heavy ones only flinch from heavy blows (and keep swinging otherwise).
-                if (Data.Summon != null && Current == State.Attack && !fired) attackCooldown = Data.Summon.Stopped;
                 Current = State.Hurt;
                 attackCooldown = MathF.Max(attackCooldown, 0.35f); // a moment before it strikes back
                 Attack = null;
@@ -194,6 +194,9 @@ namespace SoulRelease.Enemies
             attackCooldown -= dt;
             jumpCooldown -= dt;
             openTimer -= dt;
+            dashCooldown -= dt;
+            if (Current != State.Attack) Holding = dashing = false;
+            UpdateVeil(dt);
             if (rise != null && (riseTime += dt) > MathF.Max(rise.Get("back").Duration, rise.Get("front").Duration) && Current != State.Spawning) rise = null;
             var player = ctx.Player;
 
@@ -239,6 +242,8 @@ namespace SoulRelease.Enemies
 
                 case State.Attack:
                     if (Data.Summon != null && Attack != null) UpdateSummon(ctx, target, dt);
+                    else if (Holding) UpdateHold(ctx, dt);
+                    else if (dashing) UpdateDash(ctx, target, dt);
                     else if (huskMove != null && (huskMove == Data.Husk.Charge || huskMove == Data.Husk.Leap)) UpdateHuskMove(ctx, target, dt);
                     else UpdateAttack(ctx, target);
                     break;
@@ -538,6 +543,7 @@ namespace SoulRelease.Enemies
             if (!t.Valid) { Body.Velocity *= MathF.Pow(0.1f, dt); return; }
 
             var target = t.Center;
+            if (veilTimer > 0f) { DriftUnseen(target, dt); return; }
             float side = Body.Feet.X < target.X ? -1f : 1f; // stay on the side we're already on
             var hover = target + new Vector2(side * Data.HoverOffset[0], Data.HoverOffset[1]);
             var center = Body.Box.Center;
@@ -596,8 +602,8 @@ namespace SoulRelease.Enemies
         /// <summary>
         /// Grave Crawler: no legs, no jumping. It patrols its floor from edge to edge. When the hero is inside
         /// its sight box (wide, but short up and down) it gives chase, and will slide off edges to follow
-        /// downwards. Out of sight for a while, it gives up. Its "attack" is a harmless swipe at the air:
-        /// only touching it hurts.
+        /// downwards. Out of sight for a while, it gives up. Its "attack" reaches for his leg and pulls him in
+        /// (EnemyActor.Grab.cs); touching it is harmless.
         /// </summary>
         private float UpdateCrawler(TileMap map, Target target, float dt)
         {
@@ -627,13 +633,15 @@ namespace SoulRelease.Enemies
                 if (sameLevel && MathF.Abs(dx) <= Data.AttackRange && attackCooldown <= 0f && Data.Attack != null)
                 {
                     Facing = dx < 0 ? -1 : 1;
-                    StartAttack(); // just a swipe at the air: no hitbox, contact damage does the hurting
+                    StartAttack();
                     return 0f;
                 }
-                moveX = MathF.Abs(dx) > 6f ? MathF.Sign(dx) : 0f;
+                // no use lying on top of him: it stops within reach, and while its hand rests a little farther away
+                float stop = Lured ? 6f : attackCooldown > 0.5f ? 40f : Data.AttackRange * 0.7f;
+                moveX = MathF.Abs(dx) > stop ? MathF.Sign(dx) : 0f;
+                if (MathF.Abs(dx) > 6f) Facing = dx < 0f ? -1 : 1;
                 if (moveX != 0f)
                 {
-                    Facing = (int)moveX;
                     // Slide off an edge only to follow the hero down; never off into nothing above them
                     if (EdgeAhead(map, Facing) && dy < 12f) moveX = 0f;
                     if (WallAhead(map, Facing, 2f) || Near(Facing)) moveX = 0f; // the one in front is in the way: wait
@@ -827,7 +835,7 @@ namespace SoulRelease.Enemies
             Attack = new AttackInstance(attack, this);
             GameEvents.RaiseEnemyAttackStarted(this);
             fired = false;
-            lunged = struck = false;
+            lunged = struck = bitten = false;
             Animator.Play(sprites.Get(attack.Anim), restart: true);
         }
 
@@ -861,6 +869,11 @@ namespace SoulRelease.Enemies
                     ctx.Projectiles.Fire(a.Projectile, muzzle, target.Center - muzzle, this);
                 }
             }
+            else if (active && Data.Grab != null)
+            {
+                TryGrab(ctx);
+                if (Holding) return;
+            }
             else if (active && a.Hitbox != null)
             {
                 Attack.Resolve(Body.Feet, Facing, new IHittable[] { ctx.Player });
@@ -869,10 +882,11 @@ namespace SoulRelease.Enemies
             if (Animator.Finished)
             {
                 Attack = null;
-                attackCooldown = Data.AttackCooldown;
+                attackCooldown = bitten ? Data.Grab.Cooldown : Data.AttackCooldown;
                 Current = State.Chase;
                 if (Data.Shield != null) SwingDone();
                 if (Data.Ravager != null) RavagerSwung(a, target);
+                if (Data.Veil != null) Vanish();
             }
         }
 
@@ -886,7 +900,7 @@ namespace SoulRelease.Enemies
         {
             Body.Feet = feet;
             Body.Velocity = Vector2.Zero;
-            navMove = null; Attack = null; Aggro = false; homeSet = false;
+            navMove = null; Attack = null; Aggro = false; homeSet = false; Holding = dashing = false;
             Current = State.Spawning;
             timer = Data.SpawnTime;
         }
@@ -915,6 +929,7 @@ namespace SoulRelease.Enemies
                     moveX = 0f;
                     if (Current == State.Chase) Body.Velocity.X = 0f;
                 }
+                if (dashing && dashPhase == 1) { Physics.Move(Body, map, dt); return; } // straight on, over gaps too
                 bool leaping = !Body.Grounded && navMove != null && navMove.Kind == NavGraph.Move.Jump;
                 if (Current == State.Chase && !leaping)
                 {
@@ -1016,7 +1031,7 @@ namespace SoulRelease.Enemies
 
         public void Draw(PixelRenderer r)
         {
-            if (Offstage) return;
+            if (Offstage || veil >= 1f) return;
             if (Data.Seraph != null && Current != State.Dead) { DrawSeraph(r); return; }
             DrawRise(r, "back");
             DrawHealing(r, "back");
@@ -1036,6 +1051,12 @@ namespace SoulRelease.Enemies
                 byte a = (byte)(255 * Math.Clamp((Data.CorpseTime - timer) / FadeTime, 0f, 1f));
                 tint = new Color(a, a, a, a);
             }
+            if (veil > 0f)
+            {
+                float s = Seen;
+                tint = new Color((byte)(tint.R * s), (byte)(tint.G * s), (byte)(tint.B * s), (byte)(tint.A * s));
+            }
+            DrawDash(r);
             if (Data.Brain == "wallcrawler" && Current != State.Dead)
             {
                 var (at, angle) = Clinging;
@@ -1053,7 +1074,7 @@ namespace SoulRelease.Enemies
                 r.Text(spotMark > 0f ? "!" : "?", top.Center.X - 1, top.Top - 12, spotMark > 0f ? new Color(255, 210, 90) : new Color(170, 170, 190));
             }
             // Small health bar once damaged (bosses use the big bar at the top instead)
-            if (Alive && Health < MaxHealth && !Data.Boss)
+            if (Alive && Health < MaxHealth && !Data.Boss && veil < 0.5f)
             {
                 var box = Hurtbox;
                 float w = 18f, x = box.Center.X - w / 2, y = box.Top - 6;
