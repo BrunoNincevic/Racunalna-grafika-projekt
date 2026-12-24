@@ -293,7 +293,11 @@ namespace SoulRelease.Presentation
                 flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, ImageOrientation.AsIs, 0f);
         }
 
-        /// <summary>Copies the canvas to the window, scaled up and centred with black bars.</summary>
+        /// <summary>A window whose shape is this close to 16:9 is filled completely, with the picture stretched a little (a maximized window loses its title bar's height).</summary>
+        private const float MostStretch = 1.07f;
+        private bool uneven; // the picture isn't shown pixel for pixel: filter it, or some pixels would be wider than others
+
+        /// <summary>Copies the picture to the window as big as it fits; black bars only where the window has another shape.</summary>
         public void Present(Texture backBuffer, Texture depthBuffer)
         {
             PostProcess();
@@ -302,9 +306,10 @@ namespace SoulRelease.Presentation
             cl.Clear(backBuffer, Color.Black);
 
             int bw = backBuffer.Width, bh = backBuffer.Height;
-            float scale = MathF.Min((float)bw / Width, (float)bh / Height);
-            if (scale >= 1f) scale = MathF.Floor(scale);
-            float w = Width * scale, h = Height * scale;
+            float across = (float)bw / Width, down = (float)bh / Height, scale = MathF.Min(across, down);
+            bool fill = MathF.Max(across, down) <= scale * MostStretch;
+            float w = fill ? bw : MathF.Round(Width * scale), h = fill ? bh : MathF.Round(Height * scale);
+            uneven = w % Width != 0f || h % Height != 0f;
             var shake = ScreenShake.Offset * scale; // whole window pixels: a gentle shake can be 1 px at 2x
             var dest = new RectangleF(MathF.Floor((bw - w) / 2) + MathF.Round(shake.X), MathF.Floor((bh - h) / 2) + MathF.Round(shake.Y), w, h);
 
@@ -407,7 +412,7 @@ namespace SoulRelease.Presentation
         /// <summary>The lit world, its bloom, then the HUD, into the current render target (batch.VirtualResolution set by the caller).</summary>
         private void Compose(RectangleF dest)
         {
-            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, Zoom > 1.001f ? device.SamplerStates.LinearClamp : device.SamplerStates.PointClamp);
+            batch.Begin(context, SpriteSortMode.Deferred, BlendStates.Opaque, Zoom > 1.001f || uneven ? device.SamplerStates.LinearClamp : device.SamplerStates.PointClamp);
             DrawView(ShowStep is Step.Bright or Step.Bloom ? bloomA : lit, dest, Color.White);
             batch.End();
 
@@ -421,7 +426,7 @@ namespace SoulRelease.Presentation
 
             if (hudUsed)
             {
-                batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, device.SamplerStates.PointClamp);
+                batch.Begin(context, SpriteSortMode.Deferred, BlendStates.AlphaBlend, uneven ? device.SamplerStates.LinearClamp : device.SamplerStates.PointClamp);
                 batch.Draw(hud, dest, Color.White);
                 batch.End();
             }

@@ -14,6 +14,7 @@ namespace SoulRelease
                 Presentation.GifWriter.FromFrames(args[1], args[1].TrimEnd('/', '\\') + ".gif", int.Parse(args[2]), new Stride.Core.Mathematics.Rectangle(0, 0, first.Width, first.Height));
                 return;
             }
+            Presentation.FullscreenWindow.UseRealPixels(); // before there is a window
             using var game = new SoulGame(args);
             game.Run();
         }

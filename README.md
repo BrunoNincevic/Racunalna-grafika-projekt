@@ -40,7 +40,7 @@ The Broken Castle (`Content/levels/castle.txt`, 144x60 tiles) works the same way
 | Show hitboxes | F1 | |
 | Show how the picture is made, step by step | F2 | |
 | Rise again after dying (in a fight: Pause, then Restart) | R | Cross / A |
-| Fullscreen | F11 or Alt+Enter | |
+| Fullscreen | F11 or Alt+Enter (the picture always fills the screen; black bars only on screens that are not about 16:9) | |
 
 PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). Change their buttons in `Content/data/controls.json`. On-screen hints switch to the controller button names when you use one. `--pad-test --offscreen` checks every button with a pretend controller (`pad_test.txt`).
 
@@ -93,7 +93,7 @@ All numbers are in `Content/data/enemies.json`, who comes when is in `waves.json
 | `SoulRelease/Code/Physics2D` | Boxes, tile map, one-way platforms, movement and collision |
 | `SoulRelease/Code/Player` | The hero controller and `SoulOrb` (Soul Release; tune it in the `soul` block of player.json: while it is out the hero is safe but cannot attack. Only enemies that see him, or always know where he is (Wraith, bosses), go after it) |
 | `SoulRelease/Code/Combat` | Hitboxes, hits, hitstop, projectiles (`Content/data/projectiles.json`), the Husks' waves and falling stones (`Tremors`) |
-| `SoulRelease/Code/Enemies` | `EnemyActor`: one class for every enemy, split into files by kind (`EnemyActor.Shield.cs`, `.Ravager.cs`, `.Wraith.cs`...). `brain` in enemies.json picks the behaviour; the list is at the top of `EnemyActor.cs`. `NavGraph`: platform pathfinding (walk off, drop through, jump, leap). `SeraphFight` and `HallRuins`: the boss rooms. Art: `Content/sprites/<enemy>`, mostly PixelLab; the Tomb Mite is drawn by `tools/make_tomb_mite.py` (`tools/make_placeholder_crawlers.ps1` is the old placeholder and would overwrite it) |
+| `SoulRelease/Code/Enemies` | `EnemyActor`: one class for every enemy, split into files by kind (`EnemyActor.Shield.cs`, `.Ravager.cs`, `.Wraith.cs`...). `brain` in enemies.json picks the behaviour; the list is at the top of `EnemyActor.cs`. `NavGraph`: platform pathfinding (walk off, drop through, jump, leap over gaps up to 8 tiles). `SeraphFight` and `HallRuins`: the boss rooms. Art: `Content/sprites/<enemy>`, mostly PixelLab; the Tomb Mite is drawn by `tools/make_tomb_mite.py` (`tools/make_placeholder_crawlers.ps1` is the old placeholder and would overwrite it) |
 | `SoulRelease/Code/Waves` | `WaveDirector`: runs the 20 waves in `Content/data/waves.json`, then endless. `"at": "ground"` in a wave spawns an enemy only on wide solid stone floors |
 | `SoulRelease/Code/Upgrades` | `UpgradeSystem`: rolls 1-of-3 boons after each wave from `Content/data/upgrades.json`; effects change player.json numbers by path. `Presentation/BoonScreen` draws the choice as stained glass windows: a new boon needs a 16x16 icon there (`Icons`) and a glass colour (`Hue`) |
 | `SoulRelease/Code/Audio` | `SoundSystem` (plays names from `Content/data/sounds.json`), `Mixer`, `SoundDirector` (turns game events into sounds) |
