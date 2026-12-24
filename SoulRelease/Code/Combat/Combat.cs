@@ -12,6 +12,8 @@ namespace SoulRelease.Combat
     {
         Aabb Hurtbox { get; }
         bool CanBeHit { get; }
+        /// <summary>Parts that stick out of the hurtbox and can be struck as well (the Seraph's arm).</summary>
+        IReadOnlyList<Aabb> Limbs => Array.Empty<Aabb>();
         void TakeHit(in HitInfo hit, Vector2 knockback);
         /// <summary>True when it catches this blow on its shield: no damage, and it has already reacted.</summary>
         bool TryBlock(in HitInfo hit, AttackData attack) => false;
@@ -66,10 +68,14 @@ namespace SoulRelease.Combat
             var feel = FeelData.Current;
             foreach (var t in targets)
             {
-                if (!t.CanBeHit || alreadyHit.Contains(t) || !box.Intersects(t.Hurtbox)) continue;
-                if (stone != null && !Reaches(stone, body, box, t.Hurtbox)) continue;
+                if (!t.CanBeHit || alreadyHit.Contains(t)) continue;
+                bool Lands(in Aabb p) => box.Intersects(p) && (stone == null || Reaches(stone, body, box, p));
+                var part = t.Hurtbox;
+                bool lands = Lands(part);
+                if (!lands) foreach (var limb in t.Limbs) if (Lands(limb)) { part = limb; lands = true; break; }
+                if (!lands) continue;
                 alreadyHit.Add(t);
-                var point = (box.Center + t.Hurtbox.Center) * 0.5f;
+                var point = (box.Center + part.Center) * 0.5f;
                 var hit = new HitInfo(Owner, t, Data.Id, Data.Damage, point);
                 if (t.TryBlock(hit, Data))
                 {

@@ -92,7 +92,7 @@
       },
       "body": { "w": 20, "h": 40 },
       "maxHealth": 3, "moveSpeed": 95, "knockbackScale": 1.0,
-    "contactDamage": 1, // touching it costs a heart (Hollow Knight style)
+    "contactDamage": 0,
       "brain": "chaser",
       "rise": "rise_ghoul",
       "accel": 900, "leapSpeed": 200, "jumpVelocity": 470, // ~100 px: climbs ledges up to 5 tiles higher
@@ -135,7 +135,7 @@
       },
       "body": { "w": 24, "h": 50 },
       "maxHealth": 7, "moveSpeed": 50, "accel": 500, "knockbackScale": 0.5,
-      "contactDamage": 1,
+      "contactDamage": 0,
       "brain": "shieldbearer", "canJump": false,
       "needsSight": true, "sightRange": [170, 70], "sightBehind": 90, "sightDown": 240, // notices him easily...
       "aggroSight": 1.1, "loseAggroTime": 1.0, "patrolSpeed": 0.5,    // ...and loses him easily
@@ -172,7 +172,7 @@
       "body": { "w": 20, "h": 36 },
       "maxHealth": 2, "moveSpeed": 85, "accel": 260, "flying": true, "knockbackScale": 1.2,
       "throughStone": true, // a ghost: drifts and swoops through walls and thick platforms
-    "contactDamage": 1,
+    "contactDamage": 0,
       "brain": "flier",
       "corpseTime": 0.15,         // its death art already fades: gone right after it
       "veil": {                   // after every swoop it vanishes and comes back somewhere else around you
@@ -202,7 +202,7 @@
       },
       "body": { "w": 28, "h": 48 },
       "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0, // no blow moves it
-      "contactDamage": 1, "contactKnockback": 220, // bumping it: 1 heart; its slam: 2
+      "contactDamage": 0, "contactPush": 220, // bumping into it only pushes him away
       "brain": "chaser", "canJump": false,
       "needsSight": true, "sightRange": [190, 80], "sightBehind": 90, "sightDown": 200, // wanders until it sees him
       "aggroSight": 1.4, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
@@ -239,7 +239,7 @@
       },
       "body": { "w": 16, "h": 40 },
       "maxHealth": 2, "moveSpeed": 50, "accel": 600, "knockbackScale": 1.0,
-    "contactDamage": 1,
+    "contactDamage": 0,
       "brain": "caster",
       "needsSight": true, "sightRange": [250, 120], "sightBehind": 90, // casts only at what it has seen: no farther, and not through stone
       "aggroSight": 1.15, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
@@ -269,7 +269,7 @@
       "body": { "w": 52, "h": 76 },
       "hurtbox": { "x": -32, "y": -108, "w": 64, "h": 108 },
       "maxHealth": 30, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
-      "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
+      "contactDamage": 0, "contactPush": 260, // bumping into him only pushes him away
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
       // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs).
       // The first time he only has these two and no rage; the charge and the leap come with the Unchained.
@@ -316,7 +316,7 @@
       "body": { "w": 52, "h": 76 },
       "hurtbox": { "x": -32, "y": -108, "w": 64, "h": 108 },
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
-      "contactDamage": 1, "contactKnockback": 260, // bumping him: 1 heart; his slam: 3
+      "contactDamage": 0, "contactPush": 260, // bumping into him only pushes him away
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
       // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs)
       "husk": {
@@ -383,7 +383,7 @@
         }
       },
       "body": { "w": 44, "h": 120 },
-      "maxHealth": 95, "knockbackScale": 0.0, "contactDamage": 1, "contactKnockback": 220,
+      "maxHealth": 95, "knockbackScale": 0.0, "contactDamage": 0, "contactPush": 260, // bumping into her only pushes him away
       "brain": "seraph", "canJump": false, "corpseTime": 1.6,
       "seraph": {
         "walkSpeed": 62, "rest": [0.7, 1.2], "restWhenHurt": 0.65,
@@ -411,7 +411,7 @@
       },
       "body": { "w": 24, "h": 28 },
       "maxHealth": 2, "moveSpeed": 80, "accel": 240, "flying": true, "knockbackScale": 1.0,
-      "contactDamage": 1,
+      "contactDamage": 0,
       "brain": "spitter", "deathLandFrame": 6,
       "needsSight": true, "sightRange": [230, 150], "sightBehind": 110,
       "aggroSight": 1.2, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
@@ -441,7 +441,7 @@
       },
       "body": { "w": 24, "h": 46 },
       "maxHealth": 6, "moveSpeed": 118, "accel": 800, "knockbackScale": 0.6,
-      "contactDamage": 1,
+      "contactDamage": 0,
       "brain": "ravager", "canJump": false,
       "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
       "aggroSight": 1.4, "loseAggroTime": 3.0, "patrolSpeed": 0.4,
@@ -470,6 +470,7 @@
         "calm": 0.22,             // his swing is over when he hasn't swung for this long
         "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
         "patienceRange": 88,      // ...from this far away
+        "nerve": 1.1,             // his swings can hold it off this long in all, then it comes in with the heavy blow
         "retreat": 0.8,           // part of moveSpeed
         "evadeAfter": 2, "evadeSpeed": 240,
         "dash": { // rushes at him, over gaps too, and straight into a sweep

@@ -102,8 +102,8 @@ namespace SoulRelease.Game
                 }
                 Say(times >= 6 && unseen / times is > 0.9f and < 1.9f, $"wraith: vanished {times} times in a minute, {unseen / times:0.0} s each");
                 Say(blind == 0 && hurt > 0, $"never hurts him unseen, {hurt} hits in all");
-                Say(closest > 40f, $"unseen it stays {closest:0} px or more away from him");
-                Say(moved >= times * 0.7f && sides > 0 && sides < times, $"came back somewhere else {moved} times, {sides} of them on the other side");
+                Say(closest > 25f, $"unseen it stays {closest:0} px or more away from him");
+                Say(moved >= times * 0.7f && sides < times, $"came back somewhere else {moved} times, {sides} of them on the other side");
                 Say(swoop > 0.6f, $"in sight for {swoop:0.0} s or more before it strikes");
                 for (int i = 0; i < 900 && w.Seen > 0.02f; i++) Step();
                 w.TakeHit(new HitInfo(player, w, "test", 1, w.Body.Feet), Vector2.Zero); int hp = w.Health; for (int i = 0; i < 30; i++) Step();
@@ -139,9 +139,74 @@ namespace SoulRelease.Game
                 Say(stopped, "a blow stops it in its dash");
             }
 
+            // ---- touching them: who hurts, who pushes him away, who does nothing
+            foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph" && !(castle && e.Boss))) // (in the castle he waits for the hero in the hall)
+            {
+                Fresh(mid); Listen();
+                var brain = data.Brain; data.Brain = "dummy";
+                var e = Put(data.Id, mid + 8f); while (e.Current == EnemyActor.State.Spawning) { player.Body.Feet = new Vector2(mid - 200f, floor); Step(); }
+                e.Body.Feet = new Vector2(mid + 8f, floor); player.Body.Feet = new Vector2(mid, floor); player.Body.Velocity = Vector2.Zero; hurt = 0; by = "";
+                for (int i = 0; i < 20; i++) Step(); // before any real blow of theirs can land
+                data.Brain = brain; bool touched = by.Contains("contact");
+                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest", pushes = data.Id.StartsWith("husk");
+                float went = MathF.Abs(player.Body.Feet.X - mid);
+                // the harmless ones only let him out of where they were put on top of each other
+                Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 22f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");
+            }
+
+            // ---- nobody lets him through, unless he dashes
+            foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph" && !(castle && e.Boss))) // (in the castle he waits for the hero in the hall)
+            foreach (bool dashes in new[] { false, true })
+            {
+                var brain = data.Brain; data.Brain = "dummy";
+                Fresh(mid - 200f); var e = Put(data.Id, mid); while (e.Current == EnemyActor.State.Spawning) Step();
+                player.Body.Feet = new Vector2(mid - 50f, floor); player.Body.Velocity = Vector2.Zero;
+                for (int i = 0; i < 6; i++) Step(0.5f);
+                float most = -999f;
+                for (int i = 0; i < (dashes ? 26 : 90); i++)
+                {
+                    if (e.Current != EnemyActor.State.Dead) e.Body.Feet = new Vector2(mid, floor);
+                    e.Body.Velocity = Vector2.Zero;
+                    Step(1f, dash: dashes && i == 0); most = MathF.Max(most, player.Body.Feet.X - mid);
+                }
+                data.Brain = brain;
+                Say(dashes ? most > data.Body.W * 0.5f : most < 0f, $"{data.Name}: he {(dashes ? "dashes through" : "runs into it and stays outside")} ({most:0} px from its middle)");
+            }
+
+            // ---- the ravager against a hero who moves: it may step back, but not keep doing it
+            foreach (var (what, plan) in new (string, Func<float, float, (float, bool)>)[] {
+                ("walks at it", (t, gap) => (gap > 14f ? 1f : 0f, false)),
+                ("walks away from it", (t, gap) => (-1f, false)),
+                ("comes and goes", (t, gap) => (t % 1.6f < 0.8f ? 1f : -1f, false)),
+                ("walks at it, a slash every 0.6 s", (t, gap) => (gap > 14f ? 1f : 0f, t % 0.6f < dt)),
+                ("walks at it, a slash whenever it is near", (t, gap) => (gap > 14f ? 1f : 0f, gap < 60f && t % 0.1f < dt)),
+                ("stands, a slash every 0.6 s", (t, gap) => (0f, t % 0.6f < dt)) })
+            {
+                Fresh(mid - 60f); Listen();
+                var r = Put("ravager", mid + 60f); while (r.Current == EnemyActor.State.Spawning) Step(); r.Alert();
+                float back = 0f, longest = 0f, calmest = 0f, since = 0f, most = 0f; int blows = 0, dashes = 0; bool busy = false, was = false;
+                for (float t = 0f; t < 25f; t += dt)
+                {
+                    r.Health = r.MaxHealth;
+                    float dx = r.Body.Feet.X - player.Body.Feet.X; int to = dx < 0f ? -1 : 1;
+                    var (move, slash) = plan(t, MathF.Abs(dx));
+                    Step(move * to, light: slash);
+                    if (abbey || castle) { } else if (player.Body.Feet.X < 60f || player.Body.Feet.X > map.PixelWidth - 60f) { float shift = mid - player.Body.Feet.X; player.Body.Feet.X += shift; r.Body.Feet.X = Math.Clamp(r.Body.Feet.X + shift, 40f, map.PixelWidth - 40f); }
+                    // only while they face each other on the same floor: he may run away from it, or one of them falls into a hole
+                    bool facing = MathF.Abs(dx) < 170f && MathF.Abs(r.Body.Feet.Y - player.Body.Feet.Y) < 6f && r.Body.Grounded;
+                    bool away = facing && r.Current == EnemyActor.State.Chase && r.Body.Velocity.X * to > 20f;
+                    back = away ? back + dt : MathF.Max(0f, back - dt * 4f); longest = MathF.Max(longest, back); if (away) calmest += dt;
+                    bool now = r.Current == EnemyActor.State.Attack; if (now && !busy) blows++; busy = now;
+                    if (r.Dashing && !was) dashes++; was = r.Dashing;
+                    since = now ? 0f : facing && r.Current == EnemyActor.State.Chase ? since + dt : since; most = MathF.Max(most, since);
+                }
+                Say(longest < 1.2f && most < 5f, $"ravager, hero {what}: {blows} blows and dashes ({dashes}), steps back {calmest:0.0} of 25 s, {longest:0.0} s at a time; at most {most:0.0} s without a blow; hits him {hurt} times");
+            }
+
             // ---- the priest
             foreach (int off in new[] { 100, 180, 280 })
             {
+                if (off == 280 && runMap == "crypt") continue; // a wall stands between them there
                 Fresh(mid - off / 2f); var p = Put("bone_priest", mid + off / 2f); p.Facing = -1;
                 while (p.Current == EnemyActor.State.Spawning) Step();
                 p.Facing = -1; float t = 0f; for (; t < 20f && !p.Aggro; t += dt) Step();

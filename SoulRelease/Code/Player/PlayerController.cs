@@ -131,6 +131,21 @@ namespace SoulRelease.Player
         public void Heal(int amount) { if (Alive) Health = Math.Min(Data.MaxHealth, Health + amount); }
         public bool CanBeHit => Alive && !Invulnerable;
 
+        private float shove;
+        /// <summary>Something big he has walked into pushes him away, without hurting or stopping him. A dash goes through.</summary>
+        public void Shove(float speed) { if (Alive && !SoulAway) shove = speed; }
+
+        /// <summary>An enemy's body is in his way: out of it again, to the side he came from. Only a dash goes through.</summary>
+        public void KeepOut(in Aabb other, TileMap map, float dt)
+        {
+            if (!Alive || Current is State.Dash or State.Mantle or State.Grabbed) return;
+            var me = Body.Box;
+            if (!me.Intersects(other) || me.Bottom - other.Top < 6f) return; // skimming over its head is fine
+            float side = me.Center.X != other.Center.X ? MathF.Sign(me.Center.X - other.Center.X) : -Facing;
+            float depth = side > 0f ? other.Right - me.Left : me.Right - other.Left;
+            Physics.Push(Body, map, side * MathF.Min(depth, 320f * dt)); // faster than he runs, but he never jumps
+        }
+
         // ------------------------------------------------------------------ caught by the leg
 
         private object grabber;
@@ -263,6 +278,12 @@ namespace SoulRelease.Player
 
             var before = Body.Velocity;
             if (Current != State.Mantle) Physics.Move(Body, map, dt); // a mantle moves him itself, along a way it knows is free
+            if (shove != 0f)
+            {
+                if (Current is State.Dash or State.Mantle or State.Grabbed) shove = 0f;
+                else Physics.Push(Body, map, shove * dt);
+                shove = Approach(shove, 0f, 1100f * dt);
+            }
             if (Body.Grounded && Current != State.Dash) leapt = false;
             TryMantle(input, map, before);
             if (Body.Grounded || Current == State.Mantle || Current == State.WallSlide || Body.Velocity.Y < 0f) fallStartY = Body.Feet.Y;
