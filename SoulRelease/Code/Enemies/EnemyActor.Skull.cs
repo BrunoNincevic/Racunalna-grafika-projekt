@@ -33,7 +33,7 @@ namespace SoulRelease.Enemies
             if (!knew && !Lured) attackCooldown = MathF.Max(attackCooldown, 0.6f); // a moment between seeing him and the first shot
 
             bool sees = InView(map, target.Center);
-            if (sees || Lured || lastSeen == Vector2.Zero) lastSeen = target.Center;
+            if (sees || Lured || Hunting || lastSeen == Vector2.Zero) lastSeen = target.Center;
             Facing = target.Center.X < center.X ? -1 : 1;
             spotTimer -= dt;
             if (!sees) { hoverSpot = lastSeen; spotTimer = 0f; } // back to where it last saw him

@@ -475,7 +475,7 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>Makes it notice the hero right away (it was hit).</summary>
-        public void Alert() { Aggro = true; lostTimer = 0f; }
+        public void Alert() { Aggro = true; Hunting = false; lostTimer = 0f; }
 
         /// <summary>
         /// Does it know where the target is? It has to see him first: inside its sight box, nearer at its back than
@@ -495,6 +495,7 @@ namespace SoulRelease.Enemies
                 if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
                 Alert();
             }
+            else if (Hunting) lostTimer = 0.01f; // knows where to go, but doesn't see him: no shooting yet
             else if (Aggro && (lostTimer += dt) > patience && (Body.Grounded || Body.Flying))
             {
                 Aggro = false; lostMark = 0.9f; patrolDir = Facing; navMove = null; wanderTimer = 0.8f;
@@ -910,7 +911,7 @@ namespace SoulRelease.Enemies
         {
             Body.Feet = feet;
             Body.Velocity = Vector2.Zero;
-            navMove = null; Attack = null; Aggro = false; homeSet = false; Holding = dashing = false;
+            navMove = null; Attack = null; Aggro = Hunting = false; homeSet = false; Holding = dashing = false;
             Current = State.Spawning;
             timer = Data.SpawnTime;
         }
