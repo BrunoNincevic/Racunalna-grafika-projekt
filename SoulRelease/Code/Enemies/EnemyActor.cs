@@ -24,15 +24,15 @@ namespace SoulRelease.Enemies
         /// <summary>Called up this frame, by whom: the game puts them in the fight once everybody has moved.</summary>
         public readonly List<(string Id, Vector2 Feet, EnemyActor Master)> Summoned = new();
 
-        private readonly Dictionary<(float, float, float, float, float, bool), NavGraph> navs = new();
+        private readonly Dictionary<(float, float, float, float, float, bool, float), NavGraph> navs = new();
         private TileMap navMap;
         private int navVersion;
         /// <summary>Path graph for walkers with this jump (built once per map and kind of jumper).</summary>
-        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false)
+        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false, float stepUp = 0f)
         {
             if (navMap != Map || navVersion != Map.Version) { navs.Clear(); navMap = Map; navVersion = Map.Version; }
-            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
-            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
+            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero, stepUp);
+            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero, stepUp);
             return g;
         }
     }
@@ -125,11 +125,12 @@ namespace SoulRelease.Enemies
         /// <summary>It always knows where the hero is (Wraith, bosses), or has seen him and is after him now.</summary>
         private bool KnowsHero => Data.Brain is not ("wallcrawler" or "dummy") && (Aggro || !Data.NeedsSight && Data.Brain != "crawler");
 
-        /// <summary>Called when the hero releases the soul: chase it for a while, if it knows about him (or notices him meanwhile).</summary>
+        /// <summary>Called when the hero releases the soul: chase it for a while, if it is near and sees it (EnemyActor.Soul.cs).</summary>
         public void Lure(SoulData soul, float maxSeconds = float.MaxValue)
         {
             float t = Data.LureTime ?? (Data.Boss ? soul.BossLureTime : soul.LureTime);
             lureTimer = MathF.Min(t, maxSeconds);
+            drawn = false;
         }
 
         public EnemyActor(EnemyData data, SpriteSet sprites, Vector2 spawnFeet, float healthMultiplier = 1f)
@@ -161,7 +162,7 @@ namespace SoulRelease.Enemies
             Health -= hit.Damage;
             hopping = false;
             veilTimer = 0f; // a blow finds it in the dark: it shows again
-            if (Data.NeedsSight) Alert();
+            if (Data.NeedsSight) { Alert(); calls = true; }
             if (Data.Ravager != null) RavagerHit();
             flashTimer = feel.EnemyFlash.Time;
             if (Data.Shield != null && Attack != null) SwingDone(); // hit in its own swing: a moment to hit it again
@@ -199,14 +200,9 @@ namespace SoulRelease.Enemies
             if (Current != State.Attack) Holding = dashing = false;
             UpdateVeil(dt);
             if (rise != null && (riseTime += dt) > MathF.Max(rise.Get("back").Duration, rise.Get("front").Duration) && Current != State.Spawning) rise = null;
-            var player = ctx.Player;
 
             // Pick a target: the soul while lured, otherwise the hero
-            lureTimer -= dt;
-            Lured = ctx.Soul != null && ctx.Soul.IsLuring && lureTimer > 0f && KnowsHero;
-            var target = Lured
-                ? new Target(ctx.Soul.Position + new Vector2(0, 26), ctx.Soul.Position, true, true)
-                : new Target(player.Body.Feet, player.Body.Box.Center, player.Alive, false);
+            var target = PickTarget(ctx, dt);
 
             if (Data.Seraph != null && Current != State.Dead) { UpdateSeraph(target, dt); return; }
 
@@ -320,7 +316,7 @@ namespace SoulRelease.Enemies
 
             if (Data.Husk != null && BeginHuskMove(ctx, target, dt)) return 0f;
 
-            bool sameLevel = MathF.Abs(dy) < 24f;
+            bool sameLevel = MathF.Abs(dy) < 24f && !TooSteep(target.Feet);
             // At full run: strike without breaking stride
             if (sameLevel && attackCooldown <= 0f && Data.RunAttack != null && sprites.Has(Data.RunAttack.Anim) && MathF.Abs(dx) <= Data.RunAttackRange && MathF.Abs(dx) > Data.AttackRange * 0.8f
                 && Body.Velocity.X * dx > 0f && MathF.Abs(Body.Velocity.X) > Data.MoveSpeed * 0.7f && InView(ctx.Map, target.Center))
@@ -346,7 +342,7 @@ namespace SoulRelease.Enemies
             }
 
             // Find the way: which platform are we on, which is the target on, what's the next move?
-            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
+            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width, stepUp: Data.StepUp);
             var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
             // standing right on a floor line counts as standing there, even with its middle past the edge
             bool standing = MathF.Abs(target.Feet.Y - MathF.Round(target.Feet.Y / TileMap.TileSize) * TileMap.TileSize) < 1.5f;
@@ -475,7 +471,7 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>Makes it notice the hero right away (it was hit).</summary>
-        public void Alert() { Aggro = true; lostTimer = 0f; }
+        public void Alert() { Aggro = true; Hunting = false; lostTimer = 0f; }
 
         /// <summary>
         /// Does it know where the target is? It has to see him first: inside its sight box, nearer at its back than
@@ -492,9 +488,10 @@ namespace SoulRelease.Enemies
             float reach = Aggro ? sx * Data.AggroSight : dx * Facing >= 0f ? sx : Data.SightBehind;
             if (MathF.Abs(dx) <= reach && dy <= (Aggro ? sy * Data.AggroSight : sy) && InView(map, target.Center))
             {
-                if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
+                if (!Aggro) { spotMark = 0.7f; calls = true; GameEvents.RaiseEnemySpotted(this); }
                 Alert();
             }
+            else if (Hunting) lostTimer = 0.01f; // knows where to go, but doesn't see him: no shooting yet
             else if (Aggro && (lostTimer += dt) > patience && (Body.Grounded || Body.Flying))
             {
                 Aggro = false; lostMark = 0.9f; patrolDir = Facing; navMove = null; wanderTimer = 0.8f;
@@ -588,7 +585,7 @@ namespace SoulRelease.Enemies
             float dist = MathF.Abs(dx);
             Facing = dx < 0 ? -1 : 1;
 
-            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null && (!Data.NeedsSight || lostTimer <= 0f && InView(map, target.Center)))
+            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null && (!Data.NeedsSight || (lostTimer <= 0f || target.IsSoul) && InView(map, target.Center)))
             {
                 StartAttack();
                 return 0f;
@@ -647,7 +644,7 @@ namespace SoulRelease.Enemies
                     return 0f;
                 }
                 // no use lying on top of him: it stops within reach, and while its hand rests a little farther away
-                float stop = Lured ? 6f : attackCooldown > 0.5f ? 40f : Data.AttackRange * 0.7f;
+                float stop = attackCooldown > 0.5f ? 40f : Data.AttackRange * 0.7f;
                 moveX = MathF.Abs(dx) > stop ? MathF.Sign(dx) : 0f;
                 if (MathF.Abs(dx) > 6f) Facing = dx < 0f ? -1 : 1;
                 if (moveX != 0f)
@@ -695,7 +692,7 @@ namespace SoulRelease.Enemies
         {
             int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + reach));
             for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); ty <= TileMap.ToTile(Body.Feet.Y - 1f); ty++)
-                if (map.Get(tx, ty) == TileKind.Solid) return true;
+                if (map.Get(tx, ty) == TileKind.Solid) return !StepAt(map, tx, out _);
             return false;
         }
 
@@ -707,7 +704,7 @@ namespace SoulRelease.Enemies
         {
             float fx = Body.Feet.X + dir * (Body.Width * 0.5f + reach);
             int tx = TileMap.ToTile(fx), ty = TileMap.ToTile(Body.Feet.Y + 1f);
-            return map.Get(tx, ty) is TileKind.Empty or TileKind.Acid;
+            return (map.Get(tx, ty) is TileKind.Empty or TileKind.Acid) && !StepDownAt(map, tx);
         }
 
         /// <summary>True when stepping off this way would end in acid, anywhere within this many pixels of the body's front.</summary>
@@ -864,6 +861,8 @@ namespace SoulRelease.Enemies
 
             if (Data.Brain == "flier" && active) Body.Velocity = swoopDir * a.Lunge;
 
+            if (target.IsSoul && !lunged) LeapAtSoul(ctx.Map, target, a);
+
             if (a.LungeFrame >= 0 && !lunged && Animator.Frame >= a.LungeFrame && Body.Grounded)
             {
                 lunged = true;
@@ -910,7 +909,7 @@ namespace SoulRelease.Enemies
         {
             Body.Feet = feet;
             Body.Velocity = Vector2.Zero;
-            navMove = null; Attack = null; Aggro = false; homeSet = false; Holding = dashing = false;
+            navMove = null; Attack = null; Aggro = Hunting = false; homeSet = false; Holding = dashing = false;
             Current = State.Spawning;
             timer = Data.SpawnTime;
         }
@@ -968,7 +967,7 @@ namespace SoulRelease.Enemies
                 return;
             }
             if (Data.ThroughStone && Physics.InStone(Body, map)) return; // died inside a wall: fades where it is
-            Physics.Move(Body, map, dt);
+            MoveOnSteps(map, dt);
             if (!Body.Flying && !splashed && map.InAcid(Body.Box, 4f))
             {
                 splashed = true;
@@ -976,7 +975,16 @@ namespace SoulRelease.Enemies
             }
         }
 
-        /// <summary>Keeps enemies from stacking on one spot, and tells them who is touching them. Never pushes anyone into a wall.</summary>
+        /// <summary>These two can't walk through each other: a boss is in everyone's way, and crawlers turn round when they meet.</summary>
+        private static bool InTheWay(EnemyActor a, EnemyActor b) => a.Data.Boss || b.Data.Boss || a.Data.Brain == "crawler" && b.Data.Brain == "crawler";
+
+        /// <summary>One is walking past the other (or leaping over it). Side by side at the same speed is not passing: they would look like one.</summary>
+        private static bool Passing(EnemyActor a, EnemyActor b) => !a.Body.Grounded || !b.Body.Grounded || MathF.Abs(a.Body.Velocity.X - b.Body.Velocity.X) > 25f;
+
+        /// <summary>
+        /// Keeps enemies from stacking on one spot, and tells them who is in their way. While they walk they pass each other;
+        /// those who stand or run side by side draw apart until each can be seen. Never pushes anyone into a wall.
+        /// </summary>
         public static void Separate(List<EnemyActor> list, TileMap map, float dt)
         {
             foreach (var e in list) e.nearLeft = e.nearRight = false;
@@ -987,15 +995,18 @@ namespace SoulRelease.Enemies
                 if (!a.Alive || !b.Alive || a.Rising || b.Rising || a.Body.Flying != b.Body.Flying) continue;
                 if (a.Data.Brain == "wallcrawler" || b.Data.Brain == "wallcrawler") continue;
                 float dx = b.Body.Feet.X - a.Body.Feet.X;
-                float minGap = (a.Body.Width + b.Body.Width) * 0.45f;
+                bool solid = InTheWay(a, b) || a.Body.Flying;
+                bool passing = !solid && Passing(a, b);
+                if (passing && !(a.Body.Grounded && b.Body.Grounded)) continue;
+                float minGap = (a.Body.Width + b.Body.Width) * (solid ? 0.45f : 0.4f);
                 if (MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
-                if (MathF.Abs(dx) < (a.Body.Width + b.Body.Width) * 0.5f + 1f)
+                if (solid && MathF.Abs(dx) < (a.Body.Width + b.Body.Width) * 0.5f + 1f)
                 {
                     if (dx >= 0f) { a.nearRight = true; b.nearLeft = true; }
                     else { a.nearLeft = true; b.nearRight = true; }
                 }
                 if (MathF.Abs(dx) >= minGap) continue;
-                float push = (minGap - MathF.Abs(dx)) * 8f * dt * (dx >= 0 ? 1 : -1);
+                float push = (minGap - MathF.Abs(dx)) * (passing ? 3f : 8f) * dt * (dx >= 0 ? 1 : -1); // passing: just enough not to stop halfway
                 if (dx == 0f) push = 1f;
                 // whoever has a wall behind him stays, and the other one moves for both
                 float restA = -push - Shove(a, map, -push);
@@ -1072,8 +1083,8 @@ namespace SoulRelease.Enemies
                 var (at, angle) = Clinging;
                 r.DrawRotated(Animator.Current, Animator.Frame, at, angle, tint, flip: Facing != Animator.Current.Facing, white: FlashAmount);
             }
-            else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, Body.Feet, Facing, tint, edge);
-            else r.DrawSprite(Animator, Body.Feet, Facing, tint, FlashAmount);
+            else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, ArtFeet, Facing, tint, edge);
+            else r.DrawSprite(Animator, ArtFeet, Facing, tint, FlashAmount);
             DrawHealing(r, "front");
             DrawRise(r, "front");
 

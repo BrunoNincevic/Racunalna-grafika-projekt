@@ -33,7 +33,7 @@ namespace SoulRelease.Enemies
             if (!knew && !Lured) attackCooldown = MathF.Max(attackCooldown, 0.6f); // a moment between seeing him and the first shot
 
             bool sees = InView(map, target.Center);
-            if (sees || Lured || lastSeen == Vector2.Zero) lastSeen = target.Center;
+            if (sees || Lured || Hunting || lastSeen == Vector2.Zero) lastSeen = target.Center;
             Facing = target.Center.X < center.X ? -1 : 1;
             spotTimer -= dt;
             if (!sees) { hoverSpot = lastSeen; spotTimer = 0f; } // back to where it last saw him
@@ -45,7 +45,7 @@ namespace SoulRelease.Enemies
             way.Y += bob;
             Body.Velocity = Approach(Body.Velocity, way, Data.Accel * dt);
 
-            if (attackCooldown <= 0f && sees && !target.IsSoul && Data.Attack != null && Vector2.Distance(center, target.Center) < Data.KeepDistance[1] + 60f)
+            if (attackCooldown <= 0f && sees && Data.Attack != null && Vector2.Distance(center, target.Center) < Data.KeepDistance[1] + 60f)
             {
                 StartAttack();
                 if (Random.Shared.Next(3) == 0) side = -side; // and then sometimes over to his other side

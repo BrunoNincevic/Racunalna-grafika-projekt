@@ -52,6 +52,8 @@ namespace SoulRelease.Enemies
         public float WindUp { get; set; } = 0.3f;
         /// <summary>How far short of him it stops.</summary>
         public float Stop { get; set; } = 48f;
+        /// <summary>What it does to a hero who is still in the way: jump, get away or dash through it (null = nothing).</summary>
+        public AttackData Blow { get; set; }
         /// <summary>Seconds between two dashes.</summary>
         public float Cooldown { get; set; } = 5f;
     }
@@ -71,6 +73,7 @@ namespace SoulRelease.Enemies
 
         private bool dashing;
         private int dashPhase;      // 0 = crouching, 1 = on its way
+        private Combat.AttackInstance dashBlow; // this dash's, so it hits him once
         private float dashTime, dashCooldown = 1f, dashEnd, dashStart;
         /// <summary>Rushing at him right now.</summary>
         public bool Dashing => dashing && dashPhase == 1;
@@ -90,8 +93,17 @@ namespace SoulRelease.Enemies
 
             float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx);
             int toward = dx < 0f ? -1 : 1;
-            if (!target.IsSoul && BeginDash(map, target)) return 0f;
-            if (target.IsSoul || MathF.Abs(target.Feet.Y - Body.Feet.Y) >= 24f || gap > v.Engage || !InView(map, target.Center))
+            if (BeginDash(map, target)) return 0f;
+            float high = MathF.Abs(target.Feet.Y - Body.Feet.Y);
+            bool level = high < 24f && !TooSteep(target.Feet);
+            if (target.IsSoul && level && gap <= Data.AttackRange && attackCooldown <= 0f && InView(map, target.Center))
+            {
+                // the soul doesn't fight back: no stepping about, just blow after blow
+                Facing = toward;
+                Strike(gap <= v.HeavyRange && Random.Shared.NextDouble() < v.HeavyChance);
+                return 0f;
+            }
+            if (target.IsSoul || !level || gap > v.Engage || !InView(map, target.Center))
             {
                 evading = false; // far enough: or it would leap away again every time it comes back
                 return UpdateChaser(ctx, target, dt); // not in front of him yet: finds its way there
@@ -102,7 +114,7 @@ namespace SoulRelease.Enemies
             Facing = toward;
             planTimer -= dt;
             bool swings = hero.Current == PlayerController.State.Attack && gap < v.Wary;
-            bool room = Footing(map, -toward);
+            bool room = Footing(map, -toward), stairs = StepBeside(map, -toward); // on a stair it stands its ground until he has hit it (evading)
             calm = swings ? 0f : calm + dt;
             bool flurry = calm < v.Calm;
             annoyed = hero.Current == PlayerController.State.Attack ? annoyed + dt : MathF.Max(0f, annoyed - dt * 0.4f);
@@ -127,10 +139,10 @@ namespace SoulRelease.Enemies
             switch (plan)
             {
                 case Plan.Watch:
-                    if (flurry) { sawSwing = true; move = -toward * v.Retreat; }
+                    if (flurry) { sawSwing = true; move = stairs ? 0f : -toward * v.Retreat; }
                     else if (sawSwing) { sawSwing = false; GoIn(); }             // his swing is over: now
                     else if (gap <= Data.AttackRange && attackCooldown <= 0f) GoIn(); // he has come within reach himself
-                    else if (gap < v.Spacing - 16f && !leaving) move = -toward * v.Retreat;
+                    else if (gap < v.Spacing - 16f && !leaving && !stairs) move = -toward * v.Retreat;
                     else if (gap > v.Spacing + 24f) move = toward;
                     bool cornered = move == -toward * v.Retreat && !room;
                     if (cornered && attackCooldown <= 0f && gap <= Data.AttackRange) { Strike(heavy: true); return 0f; }
@@ -149,7 +161,7 @@ namespace SoulRelease.Enemies
                     break;
 
                 case Plan.BackOff:
-                    move = -toward * v.Retreat;
+                    move = stairs ? 0f : -toward * v.Retreat;
                     if (planTimer <= 0f || gap >= v.Spacing + 20f || !room || leaving && !flurry) { plan = Plan.Watch; planTimer = Between(v.Wait); }
                     break;
             }
@@ -216,12 +228,14 @@ namespace SoulRelease.Enemies
                 dashEnd = spot;
                 dashStart = Body.Feet.X;
                 dashPhase = 1;
+                dashBlow = d.Blow == null ? null : new Combat.AttackInstance(d.Blow, this);
                 Body.Feet.Y -= 1f; // clear of the floor's edge on the other side of a gap
                 dashTime = 0f;
                 GameEvents.RaiseBossSound("ravager_dash", Body.Feet);
             }
             Animator.Hold(sprites.Get("run"), 4); // one long stride
             Body.Velocity = new Vector2(Facing * d.Speed, 0f);
+            dashBlow?.Resolve(Body.Feet, Facing, new Combat.IHittable[] { ctx.Player }, ctx.Map, Body.Box);
             float left = (dashEnd - Body.Feet.X) * Facing;
             if (left < d.Speed * dt) Body.Velocity.X = Facing * MathF.Max(0f, left) / dt; // exactly there
             if (left > 0.5f && dashTime < 0.8f && Body.WallContact != Facing) return;

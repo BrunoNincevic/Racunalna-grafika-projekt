@@ -42,7 +42,7 @@ namespace SoulRelease.Enemies
             if (dash || pogo || below || swinging || openTimer > 0f) return false;
 
             // Up with the shield, whatever it was doing, and turned to the blow
-            Alert();
+            Alert(); calls = true;
             Attack = null;
             Current = State.Chase;
             guardUp = true;
@@ -135,6 +135,7 @@ namespace SoulRelease.Enemies
             if (guardUp && Animator.Current?.Name == "raise" && !Animator.Finished) return 0f;
 
             planTimer -= dt;
+            if (target.IsSoul && plan != Plan.GoIn) { plan = Plan.GoIn; planTimer = 2.2f; } // the soul doesn't strike back: nothing to wait for
             float move = 0f;
             switch (plan)
             {

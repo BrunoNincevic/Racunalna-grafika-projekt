@@ -132,7 +132,7 @@ namespace SoulRelease.Game
             foreach (var id in new[] { "ravager", "shieldbearer", "husk_brute" })
             {
                 var d = Of(id);
-                var way = enemyContext.NavFor(0f, d.Gravity, d.MoveSpeed * 1.7f, d.Body.H, d.Body.W);
+                var way = enemyContext.NavFor(0f, d.Gravity, d.MoveSpeed * 1.7f, d.Body.H, d.Body.W, stepUp: d.StepUp);
                 int cases = 0, late = 0, wood = 0, lost = 0; float took = 0f;
                 foreach (var from in way.Segments)
                 {

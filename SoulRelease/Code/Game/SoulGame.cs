@@ -46,6 +46,7 @@ namespace SoulRelease.Game
         private WaveDirector waves;
         private ProjectileSystem projectiles;
         private readonly EnemyContext enemyContext = new();
+        private Hunt hunt;
         private int startWave = 1;
         private int runFrom = 1;     // the wave this run started at: only runs from the first one count as records
         private static readonly int[] StartWaves = { 1, 5, 10, 15, 20 };
@@ -240,7 +241,9 @@ namespace SoulRelease.Game
             }
             projectiles = new ProjectileSystem(GameData.Load<ProjectileDataFile>("data/projectiles.json"), library);
             projectiles.Tremors.Arena = arenaArt.World != null && SeraphRoom.OnMap.TryGetValue(runMap, out var bossRoom) ? bossRoom.Box : null;
-            waves = new WaveDirector(GameData.Load<WaveFileData>("data/waves.json"), map,
+            var waveFile = GameData.Load<WaveFileData>("data/waves.json");
+            hunt = new Hunt(waveFile.Hunt);
+            waves = new WaveDirector(waveFile, map,
                 id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Flying ?? false, mapData.Id);
             waves.CanReach = CanWalkTo;
             waves.IsBoss = id => enemyFile.Enemies.FirstOrDefault(e => e.Id == id)?.Boss ?? false;
@@ -442,7 +445,7 @@ namespace SoulRelease.Game
         {
             var d = enemyFile.Enemies.FirstOrDefault(e => e.Id == id);
             if (d == null || d.Flying || d.Seraph != null) return true;
-            var nav = enemyContext.NavFor(d.CanJump ? d.JumpVelocity : 0f, d.Gravity, d.LeapSpeed > 0f ? d.LeapSpeed : d.MoveSpeed * 1.7f, d.Body.H, d.Body.W);
+            var nav = enemyContext.NavFor(d.CanJump ? d.JumpVelocity : 0f, d.Gravity, d.LeapSpeed > 0f ? d.LeapSpeed : d.MoveSpeed * 1.7f, d.Body.H, d.Body.W, stepUp: d.StepUp);
             var start = nav.SegmentAt(from, true);
             var goal = nav.SegmentAt(to, false);
             return goal == null || start == goal || nav.NextMove(start, goal) != null;
@@ -534,6 +537,7 @@ namespace SoulRelease.Game
             arenaArt.Update(player.Body.Box.Center, GameClock.RawDelta); // real time: hitstop must not make it stutter
             foreach (var e in enemies) e.Update(enemyContext, dt);
             SpawnSummoned();
+            hunt.Update(enemies, map, waves.Wave, dt);
             EnemyActor.HealNearby(enemies, dt);
             bossHud.Update(enemies, dt);
             if (seraph != null)
@@ -1349,6 +1353,9 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--lure-test")) { game.LureTest(); game.Exit(); return; }
                 if (game.args.Contains("--tricks-test")) { game.TricksTest(); game.Exit(); return; }
                 if (game.args.Contains("--husk-test")) { game.HuskTest(); game.Exit(); return; }
+                if (game.args.Contains("--group-test")) { game.GroupTest(); game.Exit(); return; }
+                if (game.args.Contains("--step-test")) { game.StepTest(); game.Exit(); return; }
+                if (game.args.Contains("--hunt-test")) { game.HuntTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }
                 if (game.args.Contains("--double-jump-test")) { game.DoubleJumpTest(); game.Exit(); return; }

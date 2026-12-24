@@ -42,7 +42,7 @@ namespace SoulRelease.Game
                 bool chases = data.Brain == "chaser";
                 var sprites = library.LoadSet(data.Sprites);
                 float leap = data.LeapSpeed > 0f ? data.LeapSpeed : data.MoveSpeed * 1.7f, half = data.Body.W / 2f;
-                var nav = enemyContext.NavFor(chases && data.CanJump ? data.JumpVelocity : 0f, data.Gravity, leap, data.Body.H, data.Body.W);
+                var nav = enemyContext.NavFor(chases && data.CanJump ? data.JumpVelocity : 0f, data.Gravity, leap, data.Body.H, data.Body.W, stepUp: data.StepUp);
                 int cases = 0, ways = 0, late = 0, shaky = 0; float took = 0f; int leapt = 0;
                 bool big = map.Width > 60; // a big map: one start per platform, or it takes hours
                 foreach (var from in nav.Segments)

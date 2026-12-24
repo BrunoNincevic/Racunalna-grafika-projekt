@@ -129,7 +129,7 @@ namespace SoulRelease.Game
                     if (n > 0 && !r.Dashing && !gap && t - prev > 1.5f) { r.Body.Feet = new Vector2(himX, floor); r.Body.Velocity = Vector2.Zero; } // back to the start for the next one
                 }
                 Say(n > 0 && !fell && length > least && end < 70f, $"ravager {where}: first dash after {first:0.0} s, {length:0} px long, ends {end:0} px from him, {n} in 25 s, hits {hurt}{(fell ? ", FELL" : "")}");
-                if (n > 1) Say(wait > 4.5f, $"never less than {wait:0.0} s between two dashes");
+                if (n > 1) Say(wait > 3.5f, $"never less than {wait:0.0} s between two dashes");
             }
             Dashes("on open floor", mid - 90f, mid + 90f, 80f, false);
             Dashes("the other way", mid + 90f, mid - 90f, 80f, false);
@@ -138,6 +138,49 @@ namespace SoulRelease.Game
                 Fresh(mid - 90f); var r = Put("ravager", mid + 90f); r.Alert(); bool stopped = false;
                 for (int i = 0; i < 1500 && !stopped; i++) { Step(); if (r.Dashing) { r.TakeHit(new HitInfo(player, r, "test", 1, r.Body.Feet), Vector2.Zero); Step(); stopped = !r.Dashing; break; } }
                 Say(stopped, "a blow stops it in its dash");
+            }
+
+            // the dash itself: hits a hero who stands there, not one who jumps or dashes through it
+            foreach (var how in new[] { "stands", "jumps", "dashes" })
+            {
+                Fresh(mid - 90f); Listen(); var r = Put("ravager", mid + 90f); r.Alert(); r.Facing = -1; int rushes = 0, struck = 0; bool was = false, acted = false;
+                Action<HitInfo> count = h => { if (h.Target == player && h.AttackId == "ravager_dash") struck++; }; GameEvents.Hit += count;
+                for (float t = 0f; t < 60f && rushes < 5; t += dt)
+                {
+                    float gap = MathF.Abs(r.Body.Feet.X - player.Body.Feet.X); r.Alert();
+                    if (!r.Dashing && was) { rushes++; acted = false; }
+                    if (r.Current == EnemyActor.State.Chase) { r.Body.Feet = new Vector2(mid + 90f, floor); r.Body.Velocity = Vector2.Zero; } // waits there for the next one
+                    was = r.Dashing;
+                    bool now = r.Dashing && !acted && gap < (how == "jumps" ? 165f : 110f); if (now) acted = true;
+                    Step(how == "dashes" && now ? 1f : 0f, jump: how == "jumps" && now, dash: how == "dashes" && now, hold: true);
+                    if (!r.Dashing) { player.Body.Feet = new Vector2(mid - 90f, floor); player.Body.Velocity = Vector2.Zero; }
+                }
+                GameEvents.Hit -= count;
+                Say(rushes == 5 && (how == "stands" ? struck >= 4 : struck == 0), $"ravager's dash at a hero who {how}: {struck} of {rushes} hit him");
+            }
+
+            // ---- killed in the air while something big pushes him against a wall: his body falls to the floor
+            {
+                int hung = 0, tries = 0; string where = "";
+                foreach (int side in new[] { -1, 1 })
+                for (int k = 0; k < 24; k++)
+                {
+                    Fresh(mid);
+                    // the nearest wall on that side, a few tiles over the floor
+                    float x = mid, half = player.Body.Width * 0.5f, y = floor - 70f - k * 0.7f;
+                    while (map.Get(TileMap.ToTile(x), TileMap.ToTile(y)) != TileKind.Solid && x > 0f && x < map.PixelWidth) x += side;
+                    player.Body.Feet = new Vector2(x - side * (half + 3f + k * 0.37f), y); player.Body.Velocity = Vector2.Zero;
+                    if (Physics.InStone(player.Body, map)) continue;
+                    tries++;
+                    input.Override(0f, false, false, false, false, false, false, false);
+                    for (int i = 0; i < 6; i++) { player.Shove(side * 260f); player.Update(input, map, enemies, dt); }
+                    player.TakeHit(new HitInfo(this, player, "test", 99, player.Body.Feet), new Vector2(side * 170f, -80f));
+                    for (int i = 0; i < 240; i++) player.Update(input, map, enemies, dt);
+                    int row = TileMap.ToTile(player.Body.Feet.Y + 2f); bool stands = false;
+                    for (float dx = -half + 1f; dx <= half - 1f; dx += 1f) stands |= map.Get(TileMap.ToTile(player.Body.Feet.X + dx), row) != TileKind.Empty;
+                    if (!stands) { hung++; where = $", last at {player.Body.Feet.X:0.00},{player.Body.Feet.Y:0.0}"; }
+                }
+                Say(tries > 10 && hung == 0, $"killed against a wall in the air: {hung} of {tries} bodies stay up there{where}");
             }
 
             // ---- touching them: who hurts, who pushes him away, who does nothing
@@ -149,7 +192,7 @@ namespace SoulRelease.Game
                 e.Body.Feet = new Vector2(mid + 8f, floor); player.Body.Feet = new Vector2(mid, floor); player.Body.Velocity = Vector2.Zero; hurt = 0; by = "";
                 for (int i = 0; i < 20; i++) Step(); // before any real blow of theirs can land
                 data.Brain = brain; bool touched = by.Contains("contact");
-                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest" or "bone_caster" or "spitting_skull", pushes = data.Id.StartsWith("husk");
+                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest" or "bone_caster" or "spitting_skull" or "husk_brute", pushes = data.Id.StartsWith("husk_elder");
                 float went = MathF.Abs(player.Body.Feet.X - mid);
                 // the harmless ones only let him out of where they were put on top of each other
                 Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 22f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");

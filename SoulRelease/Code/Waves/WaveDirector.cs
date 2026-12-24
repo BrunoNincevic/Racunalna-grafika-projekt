@@ -51,6 +51,8 @@ namespace SoulRelease.Waves
         public float BreakTime { get; set; } = 3f;
         public List<WaveData> Waves { get; set; } = new();
         public EndlessData Endless { get; set; } = new();
+        /// <summary>When the ones who haven't seen the hero come looking for him (none = never).</summary>
+        public Enemies.HuntData Hunt { get; set; } = new();
     }
 
     // ---------------------------------------------------------------- runtime

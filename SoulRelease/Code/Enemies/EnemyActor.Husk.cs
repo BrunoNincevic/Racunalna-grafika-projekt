@@ -68,7 +68,6 @@ namespace SoulRelease.Enemies
         private bool BeginHuskMove(EnemyContext ctx, Target target, float dt)
         {
             var h = Data.Husk;
-            if (target.IsSoul) return false; // entranced: it only walks
             huskTimer -= dt;
             if (!raging && h.RageAt > 0f && Health <= MaxHealth * h.RageAt)
             {

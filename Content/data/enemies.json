@@ -204,7 +204,7 @@
       },
       "body": { "w": 28, "h": 48 },
       "maxHealth": 9, "moveSpeed": 45, "accel": 500, "knockbackScale": 0, // no blow moves it
-      "contactDamage": 0, "contactPush": 220, // bumping into it only pushes him away
+      "contactDamage": 1, "contactKnockback": 220,
       "brain": "chaser", "canJump": false,
       "needsSight": true, "sightRange": [190, 80], "sightBehind": 90, "sightDown": 200, // wanders until it sees him
       "aggroSight": 1.4, "loseAggroTime": 2.5, "patrolSpeed": 0.5,
@@ -445,6 +445,7 @@
       "maxHealth": 6, "moveSpeed": 124, "accel": 800, "knockbackScale": 0.6,
       "contactDamage": 0,
       "rise": "rise_ghoul", "riseSelf": true, "brain": "ravager", "canJump": false,
+      "stepUp": 16, // px: stone no higher than this (a third of its height) it walks up like stairs; the rest is a wall to it
       "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
       "aggroSight": 1.4, "loseAggroTime": 4.0, "patrolSpeed": 0.4,
       "attackRange": 66, "attackCooldown": 0.4,
@@ -477,7 +478,9 @@
         "evadeAfter": 2, "evadeSpeed": 240,
         "dash": { // rushes at him, over gaps too, and straight into a sweep
           "range": [95, 230], "speed": 430, "stop": 48, // px: only from this far away; ends this far short of him
-          "windUp": 0.3, "cooldown": 4.0
+          "windUp": 0.3, "cooldown": 4.0,
+          // the blade held out in front: dash through it, jump over it or be out of its way
+          "blow": { "id": "ravager_dash", "hitbox": { "x": 0, "y": -40, "w": 50, "h": 38 }, "damage": 1, "knockback": 200, "hitstop": 0.07 }
         }
       }
     },
