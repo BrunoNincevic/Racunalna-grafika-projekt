@@ -94,7 +94,9 @@ namespace SoulRelease.Enemies
             float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx);
             int toward = dx < 0f ? -1 : 1;
             if (!target.IsSoul && BeginDash(map, target)) return 0f;
-            if (target.IsSoul || MathF.Abs(target.Feet.Y - Body.Feet.Y) >= 24f || gap > v.Engage || !InView(map, target.Center))
+            float high = MathF.Abs(target.Feet.Y - Body.Feet.Y);
+            bool level = high < 24f && !TooSteep(target.Feet);
+            if (target.IsSoul || !level || gap > v.Engage || !InView(map, target.Center))
             {
                 evading = false; // far enough: or it would leap away again every time it comes back
                 return UpdateChaser(ctx, target, dt); // not in front of him yet: finds its way there
@@ -105,7 +107,7 @@ namespace SoulRelease.Enemies
             Facing = toward;
             planTimer -= dt;
             bool swings = hero.Current == PlayerController.State.Attack && gap < v.Wary;
-            bool room = Footing(map, -toward);
+            bool room = Footing(map, -toward), stairs = StepBeside(map, -toward); // on a stair it stands its ground until he has hit it (evading)
             calm = swings ? 0f : calm + dt;
             bool flurry = calm < v.Calm;
             annoyed = hero.Current == PlayerController.State.Attack ? annoyed + dt : MathF.Max(0f, annoyed - dt * 0.4f);
@@ -130,10 +132,10 @@ namespace SoulRelease.Enemies
             switch (plan)
             {
                 case Plan.Watch:
-                    if (flurry) { sawSwing = true; move = -toward * v.Retreat; }
+                    if (flurry) { sawSwing = true; move = stairs ? 0f : -toward * v.Retreat; }
                     else if (sawSwing) { sawSwing = false; GoIn(); }             // his swing is over: now
                     else if (gap <= Data.AttackRange && attackCooldown <= 0f) GoIn(); // he has come within reach himself
-                    else if (gap < v.Spacing - 16f && !leaving) move = -toward * v.Retreat;
+                    else if (gap < v.Spacing - 16f && !leaving && !stairs) move = -toward * v.Retreat;
                     else if (gap > v.Spacing + 24f) move = toward;
                     bool cornered = move == -toward * v.Retreat && !room;
                     if (cornered && attackCooldown <= 0f && gap <= Data.AttackRange) { Strike(heavy: true); return 0f; }
@@ -152,7 +154,7 @@ namespace SoulRelease.Enemies
                     break;
 
                 case Plan.BackOff:
-                    move = -toward * v.Retreat;
+                    move = stairs ? 0f : -toward * v.Retreat;
                     if (planTimer <= 0f || gap >= v.Spacing + 20f || !room || leaving && !flurry) { plan = Plan.Watch; planTimer = Between(v.Wait); }
                     break;
             }

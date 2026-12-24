@@ -6,7 +6,7 @@ namespace SoulRelease.Enemies
 {
     /// <summary>
     /// Low steps of stone (enemies.json "stepUp", px): walked up and down without a jump, like stairs. Anything higher is a wall.
-    /// The body goes up or down at once; the picture follows it as if there were a slope.
+    /// The body goes up or down as its front or back passes the edge; it is drawn on whichever step its middle is over.
     /// </summary>
     public sealed partial class EnemyActor
     {
@@ -29,33 +29,48 @@ namespace SoulRelease.Enemies
             return true;
         }
 
-        /// <summary>The floor goes on in this column, only a step lower.</summary>
-        private bool StepDownAt(TileMap map, int tx)
+        /// <summary>The floor goes on as far as this column, with nothing but low steps on the way.</summary>
+        private bool StepDownAt(TileMap map, int tx) => Data.StepUp > 0f && FloorAlong(map, tx) != null;
+
+        /// <summary>The row of the floor in that column, walking there from under its middle over low steps; null = there is an edge or a wall.</summary>
+        private int? FloorAlong(TileMap map, int tx)
         {
-            if (Data.StepUp <= 0f) return false;
-            int row = TileMap.ToTile(Body.Feet.Y + 1f);
-            for (int down = 0; down * TileMap.TileSize <= Data.StepUp; down++)
+            int most = (int)(Data.StepUp / TileMap.TileSize), x = TileMap.ToTile(Body.Feet.X), dir = tx < x ? -1 : 1;
+            int row = TileMap.ToTile(ArtFeet.Y + TileMap.TileSize * 0.5f);
+            for (;; x += dir)
             {
-                var kind = map.Get(tx, row + down);
-                if (kind == TileKind.Acid) return false;
-                if (kind is TileKind.Solid or TileKind.OneWay) return true;
+                int? found = null;
+                for (int r = row - most; r <= row + most && found == null; r++)
+                    if ((map.Get(x, r) is TileKind.Solid or TileKind.OneWay) && (map.Get(x, r - 1) is TileKind.Empty or TileKind.OneWay)) found = r;
+                if (found is not { } next) return null;
+                row = next;
+                if (x == tx) return row;
             }
-            return false;
         }
+
+        /// <summary>A step begins right there: no place to shuffle about.</summary>
+        private bool StepBeside(TileMap map, int dir) => Data.StepUp > 0f && Body.Grounded
+            && FloorAlong(map, TileMap.ToTile(Body.Feet.X)) is { } here && FloorAlong(map, TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + 8f))) is { } there && here != there;
+
+        /// <summary>More than one step between it, as it stands there, and him: it walks up or down first, then strikes.</summary>
+        private bool TooSteep(Vector2 feet) => artLift != 0f && MathF.Abs(feet.Y - ArtFeet.Y) > 20f;
 
         /// <summary>Moves it with the stone of the map, up and down steps.</summary>
         private void MoveOnSteps(TileMap map, float dt)
         {
             bool walks = Data.StepUp > 0f && Alive && Body.Grounded && Body.DropThroughTimer <= 0f && Body.Velocity.Y >= 0f;
-            if (walks && Body.Velocity.X != 0f)
+            if (walks && Current == State.Chase && Body.Velocity.X != 0f) // the lunge of a blow doesn't carry it up
             {
                 float go = Body.Velocity.X * dt, front = Body.Feet.X + go + MathF.Sign(go) * Body.Width * 0.5f;
                 if (StepAt(map, TileMap.ToTile(front), out float top) && !Physics.InStone(Body, map, new Vector2(0f, top - Body.Feet.Y)) && !Physics.InStone(Body, map, new Vector2(go, top - Body.Feet.Y)))
                 {
-                    artLift += Body.Feet.Y - top;
                     Body.Feet.Y = top;
                 }
             }
+            // a blow is struck from the step it stands on: its lunge doesn't carry it onto another
+            if (walks && Current == State.Attack && Body.Velocity.X != 0f
+                && FloorAlong(map, TileMap.ToTile(Body.Feet.X)) is { } on && FloorAlong(map, TileMap.ToTile(Body.Feet.X + Body.Velocity.X * dt + MathF.Sign(Body.Velocity.X) * StepRamp)) is { } next && on != next)
+                Body.Velocity.X = 0f;
             float stood = Body.Feet.Y;
             Physics.Move(Body, map, dt);
             if (walks && !Body.Grounded && Body.Velocity.Y >= 0f)
@@ -71,28 +86,31 @@ namespace SoulRelease.Enemies
                     Body.Feet.Y = r * TileMap.TileSize;
                     Body.Velocity.Y = 0f;
                     Body.Grounded = true;
-                    artLift += stood - Body.Feet.Y;
                     break;
                 }
             }
             if (Data.StepUp <= 0f) return;
-            // the slope: as high as the floor is on average under its body while it walks; standing, right on the floor
-            float speed = MathF.Abs(Body.Velocity.X), slope = 0f;
-            if (Alive && Body.Grounded && speed > 5f)
-            {
-                float from = Body.Feet.X - Body.Width * 0.5f;
-                int n = (int)Body.Width;
-                for (int i = 0; i < n; i++) slope += (TopNear(map, TileMap.ToTile(from + i + 0.5f)) - Body.Feet.Y) / n;
-            }
-            artLift = MathUtil.Clamp(artLift + Math.Clamp(slope - artLift, -MathF.Max(130f, speed * 1.5f) * dt, MathF.Max(130f, speed * 1.5f) * dt), -Data.StepUp * 2f, Data.StepUp * 2f); // two: on a stair it may stand over both
+            // only where it stands counts, not how fast it goes: so it never sinks or rises on the spot
+            float height = 0f;
+            if (Alive && Body.Grounded)
+                for (float x = -StepRamp + 0.125f; x < StepRamp; x += 0.25f) height += (TopNear(map, TileMap.ToTile(Body.Feet.X + x)) - Body.Feet.Y) / (8f * StepRamp);
+            artLift = height;
         }
+
+        private const int StepRamp = 5; // px on either side of the edge over which the picture goes from one step to the next
 
         private float TopNear(TileMap map, int tx)
         {
             int row = TileMap.ToTile(Body.Feet.Y + 1f), reach = (int)(Data.StepUp / TileMap.TileSize);
             if (StepAt(map, tx, out float top)) return top;
             for (int r = row; r <= row + reach; r++) if (map.Get(tx, r) is TileKind.Solid or TileKind.OneWay) return map.Get(tx, r - 1) == TileKind.Solid ? Body.Feet.Y : r * TileMap.TileSize;
+            // a stair: two steps down, with one in between right beside it
+            foreach (int side in new[] { -1, 1 })
+                for (int r = row + 1; r <= row + reach; r++)
+                    if (Top(tx + side, r)) for (int low = r + 1; low <= r + reach; low++) if (Top(tx, low)) return low * TileMap.TileSize;
             return Body.Feet.Y; // a real edge
+
+            bool Top(int x, int r) => (map.Get(x, r) is TileKind.Solid or TileKind.OneWay) && map.Get(x, r - 1) != TileKind.Solid;
         }
     }
 }

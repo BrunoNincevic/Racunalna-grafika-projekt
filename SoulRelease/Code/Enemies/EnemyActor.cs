@@ -320,7 +320,7 @@ namespace SoulRelease.Enemies
 
             if (Data.Husk != null && BeginHuskMove(ctx, target, dt)) return 0f;
 
-            bool sameLevel = MathF.Abs(dy) < 24f;
+            bool sameLevel = MathF.Abs(dy) < 24f && !TooSteep(target.Feet);
             // At full run: strike without breaking stride
             if (sameLevel && attackCooldown <= 0f && Data.RunAttack != null && sprites.Has(Data.RunAttack.Anim) && MathF.Abs(dx) <= Data.RunAttackRange && MathF.Abs(dx) > Data.AttackRange * 0.8f
                 && Body.Velocity.X * dx > 0f && MathF.Abs(Body.Velocity.X) > Data.MoveSpeed * 0.7f && InView(ctx.Map, target.Center))

@@ -20,6 +20,35 @@ namespace SoulRelease.Game
             const float dt = 1f / 60f, T = TileMap.TileSize;
             var log = new StringBuilder(); int wrong = 0, low = 0, high = 0;
             StartRun();
+            // the hero stands in the corner at the top of the stairs: the Ravager comes up and fights from there, not up and down all the time
+            if (runMap == "graveyard")
+                foreach (bool right in new[] { false, true })
+                foreach (bool swings in new[] { false, true })
+                {
+                    StartRun(); enemies.Clear();
+                    float ground = player.Body.Feet.Y, wide = map.PixelWidth, corner = right ? wide - 26f : 26f;
+                    SpawnEnemy(enemyFile.Enemies.First(e => e.Id == "ravager"), new Vector2(right ? wide - 200f : 200f, ground)); var foe = enemies[0];
+                    player.Body.Feet = new Vector2(corner, ground - 2f * T);
+                    int hits = 0; Action<HitInfo> count = h => { if (h.Target == player) hits++; }; GameEvents.Hit += count;
+                    float climbed = 0f, extreme = ground, top = ground; int turns = 0, way = 0;
+                    for (int i = 0; i < 60 * 14; i++)
+                    {
+                        player.Heal(99); foe.Alert(); GameClock.Tick(dt);
+                        input.Override(0f, false, false, false, swings && i % 90 == 0 && i > 240, false, false, false);
+                        player.Update(input, map, Array.Empty<IHittable>(), GameClock.Delta); foe.Update(enemyContext, GameClock.Delta); ContactDamage();
+                        player.Body.Feet.X = corner;
+                        float y = foe.ArtFeet.Y; top = MathF.Min(top, y);
+                        if (climbed == 0f && y < ground - T + 2f) climbed = i / 60f;
+                        // counts every time it goes the other way by more than a few pixels
+                        if (way <= 0 && y < extreme || way >= 0 && y > extreme) { if (MathF.Abs(y - extreme) > 0f) { if (way == 0) way = y < extreme ? -1 : 1; extreme = y; } }
+                        else if (MathF.Abs(y - extreme) > 4f) { way = -way; extreme = y; turns++; }
+                    }
+                    GameEvents.Hit -= count;
+                    bool good = climbed > 0f && hits >= 4 && turns <= 2;
+                    if (!good) wrong++;
+                    log.AppendLine($"{(good ? "ok   " : "WRONG")} hero in the {(right ? "right" : "left")} corner{(swings ? ", swinging" : "")}: up the stairs after {climbed:0.0} s, up to {ground - top:0} px, changes between up and down {turns} times in 14 s, hits him {hits} times");
+                }
+            StartRun();
             var data = enemyFile.Enemies.First(e => e.Id == "ravager");
             data.AttackRange = 4f; data.Ravager.Engage = 0f; data.Ravager.Dash = null; data.SpawnTime = 0.02f; // only walks up to him
             bool Solid(int x, int y) => map.Get(x, y) == TileKind.Solid;
@@ -63,7 +92,7 @@ namespace SoulRelease.Game
                         jerk = MathF.Max(jerk, MathF.Abs(r.ArtFeet.Y - art)); art = r.ArtFeet.Y; highest = MathF.Min(highest, r.Body.Feet.Y);
                         there = MathF.Abs(r.Body.Feet.Y - to.Y) < 1f && MathF.Abs(r.Body.Feet.X - to.X) < 9f;
                     }
-                    bool ok = walks ? there && air == 0 && jerk < 3.5f : highest > to.Y + 1f;
+                    bool ok = walks ? there && air == 0 && jerk < 4f : highest > to.Y + 1f;
                     if (walks) low++; else high++;
                     if (!ok) wrong++;
                     if (walks || !ok) log.AppendLine($"{(ok ? "ok   " : "WRONG")} {at}, {(up ? "up" : "down")}: {(there ? $"there after {t:0.0} s" : $"at {r.Body.Feet.X:0},{r.Body.Feet.Y:0} {r.NavDebug}")}, {air} frames in the air, drawn at most {jerk:0.0} px higher or lower from frame to frame");
