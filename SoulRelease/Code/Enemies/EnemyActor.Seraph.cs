@@ -60,6 +60,11 @@ namespace SoulRelease.Enemies
         /// <summary>Only walking into her while she is on her feet pushes him away, not coming close to strike back.</summary>
         public bool Touches => veil < 0.4f && (Data.Seraph == null || Act == SeraphMove.None && Current == State.Chase && touchGrace <= 0f);
 
+        /// <summary>
+        /// The hero can't walk through it, only dash. Not while it can't be seen, and not while it rushes past him (or a Wraith swoops): it would carry him along.
+        /// </summary>
+        public bool Solid => CanBeHit && veil <= 0f && !hidden && !(Data.Veil != null && Current == State.Attack) && (Data.Seraph == null ? MathF.Abs(Body.Velocity.X) < 210f : posture != Posture.Running);
+
         internal void Hold(string anim, int frame) => Animator.Hold(sprites.Get(anim), frame);
 
         internal void Rouse() { Current = State.Chase; rest = 0.35f; StoneTint = 1f; }

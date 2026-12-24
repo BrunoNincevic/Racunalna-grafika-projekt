@@ -111,11 +111,14 @@ namespace SoulRelease.Game
                 bool air = !player.Body.Grounded;
                 Step(0f, jump: go && !air, hold: true, down: air, light: air && gapTo() < 95f && gapTo() > -60f && press);
             });
+            float heading = 1f; // she stands in his way: he turns round in front of her
             Try(EnemyActor.SeraphMove.Hands, 150f, "keeps moving, jumps the last", s =>
             {
+                if (s < 0.05f) heading = 1f;
+                if (gapTo() < 60f) heading = -1f; else if (player.Body.Feet.X < left + 30f) heading = 1f;
                 float last = d.HandsTell + 3f * d.HandsEvery;
                 bool jump = s > last - 0.14f && s < last && player.Body.Grounded;
-                Step(s > last - 0.2f ? 0f : 1f, jump: jump, hold: true);
+                Step(s > last - 0.2f ? 0f : heading, jump: jump, hold: true);
             });
             Try(EnemyActor.SeraphMove.Lights, 150f, "moves when the eyes open", s =>
             {

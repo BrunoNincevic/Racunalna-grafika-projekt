@@ -372,18 +372,19 @@ namespace SoulRelease.Game
         private bool ShakeOn => sound.User.ScreenShake ?? FeelData.Current.ScreenShake.Enabled;
 
         /// <summary>
-        /// Touching a living enemy: some hurt (contactDamage), the big ones push him away (contactPush), the rest do nothing. Their real
+        /// Touching a living enemy: some hurt (contactDamage), the big ones push him away (contactPush), the rest only stand in his way. Their real
         /// attacks (enemies.json "attack") can hurt more. The hero's dash and post-hit blink keep him safe.
         /// </summary>
         private void ContactDamage()
         {
             var heroBox = player.Hurtbox;
+            foreach (var e in enemies) if (e.Solid) player.KeepOut(e.Body.Box, map, GameClock.Delta);
             foreach (var e in enemies)
             {
                 if (!e.CanBeHit || e.Data.ContactDamage <= 0 && e.Data.ContactPush <= 0f || !e.Touches) continue;
                 var box = e.Hurtbox;
-                // a little forgiving: shrink the enemy's box by 2 px on each side
-                var touch = new Aabb(box.X + 2f, box.Y + 2f, MathF.Max(1f, box.W - 4f), MathF.Max(1f, box.H - 4f));
+                // a little forgiving from above and below; sideways he is stopped right at it, so that is a touch already
+                var touch = new Aabb(box.X - 1f, box.Y + 2f, box.W + 2f, MathF.Max(1f, box.H - 4f));
                 if (!touch.Intersects(heroBox)) continue;
 
                 float away = MathF.Sign(heroBox.Center.X - box.Center.X);

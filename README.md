@@ -69,7 +69,7 @@ PS5, PS4 and Xbox controllers work when plugged in (or paired over Bluetooth). C
 
 All numbers are in `Content/data/enemies.json`, who comes when is in `waves.json`.
 
-**Touching enemies**: the Tomb Mite, the Censer Nun and the Bone Priest cost a heart (`contactDamage`). The Husk Brute, Gormaul and the Seraph only push the hero away (`contactPush`, the speed of it). All others do nothing by touch; their blows hurt (most 1 heart, Husk Brute's slam 2, Gormaul's 3). Dashing through enemies is safe, and so is the short blink after a hit.
+**Touching enemies**: the Tomb Mite, the Censer Nun and the Bone Priest cost a heart (`contactDamage`). The Husk Brute, Gormaul and the Seraph only push the hero away (`contactPush`, the speed of it). All others don't hurt by touch; their blows do (most 1 heart, Husk Brute's slam 2, Gormaul's 3). Nobody can be walked through, only dashed through (`EnemyActor.Solid`; a swooping or unseen Wraith and someone rushing past don't stop him). Dashing through enemies is safe, and so is the short blink after a hit.
 
 **The Grave Crawler** (`EnemyActor.Grab.cs`, numbers in `grab`) hurts only with its grab. A hit on it or on him breaks its hold, and after a grab no crawler at all can take him for 2.5 s. Its frames are made by `tools/make_crawler_grab.py`, its sounds by `tools/make_grab_sounds.py`.
 

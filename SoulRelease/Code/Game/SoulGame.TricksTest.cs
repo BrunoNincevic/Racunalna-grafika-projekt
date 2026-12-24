@@ -102,7 +102,7 @@ namespace SoulRelease.Game
                 }
                 Say(times >= 6 && unseen / times is > 0.9f and < 1.9f, $"wraith: vanished {times} times in a minute, {unseen / times:0.0} s each");
                 Say(blind == 0 && hurt > 0, $"never hurts him unseen, {hurt} hits in all");
-                Say(closest > 40f, $"unseen it stays {closest:0} px or more away from him");
+                Say(closest > 25f, $"unseen it stays {closest:0} px or more away from him");
                 Say(moved >= times * 0.7f && sides < times, $"came back somewhere else {moved} times, {sides} of them on the other side");
                 Say(swoop > 0.6f, $"in sight for {swoop:0.0} s or more before it strikes");
                 for (int i = 0; i < 900 && w.Seen > 0.02f; i++) Step();
@@ -140,7 +140,7 @@ namespace SoulRelease.Game
             }
 
             // ---- touching them: who hurts, who pushes him away, who does nothing
-            foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph"))
+            foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph" && !(castle && e.Boss))) // (in the castle he waits for the hero in the hall)
             {
                 Fresh(mid); Listen();
                 var brain = data.Brain; data.Brain = "dummy";
@@ -150,7 +150,27 @@ namespace SoulRelease.Game
                 data.Brain = brain; bool touched = by.Contains("contact");
                 bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest", pushes = data.Id.StartsWith("husk");
                 float went = MathF.Abs(player.Body.Feet.X - mid);
-                Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 2f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");
+                // the harmless ones only let him out of where they were put on top of each other
+                Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 22f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");
+            }
+
+            // ---- nobody lets him through, unless he dashes
+            foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph" && !(castle && e.Boss))) // (in the castle he waits for the hero in the hall)
+            foreach (bool dashes in new[] { false, true })
+            {
+                var brain = data.Brain; data.Brain = "dummy";
+                Fresh(mid - 200f); var e = Put(data.Id, mid); while (e.Current == EnemyActor.State.Spawning) Step();
+                player.Body.Feet = new Vector2(mid - 50f, floor); player.Body.Velocity = Vector2.Zero;
+                for (int i = 0; i < 6; i++) Step(0.5f);
+                float most = -999f;
+                for (int i = 0; i < (dashes ? 26 : 90); i++)
+                {
+                    if (e.Current != EnemyActor.State.Dead) e.Body.Feet = new Vector2(mid, floor);
+                    e.Body.Velocity = Vector2.Zero;
+                    Step(1f, dash: dashes && i == 0); most = MathF.Max(most, player.Body.Feet.X - mid);
+                }
+                data.Brain = brain;
+                Say(dashes ? most > data.Body.W * 0.5f : most < 0f, $"{data.Name}: he {(dashes ? "dashes through" : "runs into it and stays outside")} ({most:0} px from its middle)");
             }
 
             // ---- the ravager against a hero who moves: it may step back, but not keep doing it

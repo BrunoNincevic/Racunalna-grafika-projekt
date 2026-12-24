@@ -135,6 +135,17 @@ namespace SoulRelease.Player
         /// <summary>Something big he has walked into pushes him away, without hurting or stopping him. A dash goes through.</summary>
         public void Shove(float speed) { if (Alive && !SoulAway) shove = speed; }
 
+        /// <summary>An enemy's body is in his way: out of it again, to the side he came from. Only a dash goes through.</summary>
+        public void KeepOut(in Aabb other, TileMap map, float dt)
+        {
+            if (!Alive || Current is State.Dash or State.Mantle or State.Grabbed) return;
+            var me = Body.Box;
+            if (!me.Intersects(other) || me.Bottom - other.Top < 6f) return; // skimming over its head is fine
+            float side = me.Center.X != other.Center.X ? MathF.Sign(me.Center.X - other.Center.X) : -Facing;
+            float depth = side > 0f ? other.Right - me.Left : me.Right - other.Left;
+            Physics.Push(Body, map, side * MathF.Min(depth, 320f * dt)); // faster than he runs, but he never jumps
+        }
+
         // ------------------------------------------------------------------ caught by the leg
 
         private object grabber;
