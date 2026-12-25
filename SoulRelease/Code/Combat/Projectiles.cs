@@ -17,6 +17,7 @@ namespace SoulRelease.Combat
         public object Owner;
         public float Age;
         public bool Dead;
+        public bool Past;
 
         public Aabb Box => new Aabb(Position.X - Data.Size[0] / 2, Position.Y - Data.Size[1] / 2, Data.Size[0], Data.Size[1]);
     }
@@ -66,7 +67,8 @@ namespace SoulRelease.Combat
                     float want = MathF.Atan2(aim.Y - p.Position.Y, aim.X - p.Position.X);
                     float have = MathF.Atan2(p.Velocity.Y, p.Velocity.X);
                     float diff = MathF.IEEERemainder(want - have, MathF.PI * 2);
-                    float turn = Math.Clamp(diff, -1f, 1f) * MathUtil.DegreesToRadians(p.Data.Homing) * dt;
+                    if (MathF.Abs(diff) > 1.2f) p.Past = true; // it has missed him: no turning back in a big curve
+                    float turn = p.Past ? 0f : Math.Clamp(diff * 3f, -1f, 1f) * MathUtil.DegreesToRadians(p.Data.Homing) * dt;
                     float a = have + turn;
                     p.Velocity = new Vector2(MathF.Cos(a), MathF.Sin(a)) * p.Data.Speed;
                 }

@@ -10,7 +10,7 @@ namespace SoulRelease.Enemies
     /// </summary>
     public sealed partial class EnemyActor
     {
-        private const float ClimbHang = 0.18f;                    // seconds it hangs there before it pulls itself up
+        private const float ClimbHang = 0.2f;                    // seconds it hangs there before it pulls itself up
         private const float Hands = 60f, LeastHop = 20f;          // how far under a ledge its feet are when it hangs by its hands; the least it jumps for that
         private Vector2 climbFrom, climbTo;
         private float climbTime;
@@ -45,6 +45,14 @@ namespace SoulRelease.Enemies
             return full;
         }
 
+        /// <summary>One that climbs rather walks up to a ledge than leaps at it from far away: seconds such a leap counts for more.</summary>
+        private float FarLeap(NavGraph.Link l)
+        {
+            if (Data.Climb <= 0f || l.Kind != NavGraph.Move.Jump || l.Speed > 0f) return 0f;
+            float from = (l.FromMin + l.FromMax) * 0.5f, off = MathF.Max(l.To.Left - from, from - l.To.Right) - LedgeReach(l.To);
+            return off > 26f ? 1.5f : 0f;
+        }
+
         /// <summary>How far beside a ledge its middle may be when it takes hold of it.</summary>
         private float LedgeReach(NavGraph.Segment to) => to.OneWay ? 12f : Body.Width * 0.5f + 6f;
 
@@ -74,15 +82,16 @@ namespace SoulRelease.Enemies
         private void UpdateClimb(float dt)
         {
             climbTime += dt;
-            float k = Math.Clamp((climbTime - ClimbHang) / (0.18f + (climbFrom.Y - climbTo.Y) * 0.005f), 0f, 1f);
-            // up beside it first, then over it: never through the corner
-            float up = MathF.Min(1f, k / 0.7f), over = MathF.Max(0f, (k - 0.7f) / 0.3f);
-            up = up * (2f - up);
+            float high = climbFrom.Y - climbTo.Y, rests = high > 45f ? ClimbHang : 0.05f; // it hangs only if it had to reach for it
+            float k = Math.Clamp((climbTime - rests) / (0.18f + high * 0.0055f), 0f, 1f);
+            // up beside it first, then over it: never through the corner. Both start and end softly
+            float up = MathUtil.SmoothStep(MathF.Min(1f, k / 0.8f)), over = MathUtil.SmoothStep(MathF.Max(0f, (k - 0.66f) / 0.34f));
             Body.Feet = new Vector2(MathUtil.Lerp(climbFrom.X, climbTo.X, over), MathUtil.Lerp(climbFrom.Y, climbTo.Y, up));
             Body.Velocity = Vector2.Zero;
-            float left = Body.Feet.Y - climbTo.Y;
-            if (left > 28f) Animator.Hold(sprites.Get("climb"), left > 54f || climbTime < ClimbHang ? 0 : 1); // hangs by its hands, pulls
-            else Animator.Hold(sprites.Get("run"), left > 2f ? 1 : 0); // a hand and a knee on the edge, then up
+            var pull = sprites.Get("climb");
+            int last = pull.Frames.Length - 1;
+            if (climbTime < rests && high > 45f) { var hang = sprites.Get("hang"); Animator.Hold(hang, (int)(climbTime / rests * hang.Frames.Length)); } // swings in
+            else Animator.Hold(pull, (int)MathF.Round(Math.Clamp(1f - (Body.Feet.Y - climbTo.Y) / 62f, 0f, 1f) * last)); // the hands stay on the edge
             if (k < 1f) return;
             Current = State.Chase;
             navMove = null; repathTimer = 0f;

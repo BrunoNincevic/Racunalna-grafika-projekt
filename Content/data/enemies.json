@@ -437,9 +437,14 @@
           "idle":         { "folder": "idle",         "fps": 9,  "loop": true },
           "walk":         { "folder": "run",          "fps": 8,  "loop": true }, // wandering and stepping back
           "run":          { "folder": "run",          "fps": 13, "loop": true },
-          "jump":         { "folder": "run",          "holdFrame": 4 }, // no drawings of its own in the air yet: a long stride
-          "fall":         { "folder": "run",          "holdFrame": 3 },
-          "climb":        { "folder": "climb",        "fps": 8,  "loop": false }, // hanging by its hands, pulling itself up
+          // made by tools/make_ravager_moves.py; the code picks the frame (EnemyActor.Gait.cs, EnemyActor.Climb.cs)
+          "stride":       { "folder": "stride",       "fps": 1,  "loop": true },
+          "leap":         { "folder": "leap",         "fps": 1,  "loop": false },
+          "land":         { "folder": "land",         "fps": 27, "loop": false },
+          "hang":         { "folder": "hang",         "fps": 1,  "loop": false },
+          "climb":        { "folder": "climb",        "fps": 1,  "loop": false },
+          "jump":         { "folder": "leap",         "holdFrame": 2 },
+          "fall":         { "folder": "leap",         "holdFrame": 8 },
           "attack_sweep": { "folder": "attack_sweep", "fps": 12, "loop": false },
           "attack_heavy": { "folder": "attack_heavy", "fps": 11, "loop": false },
           "hurt":         { "folder": "hurt",         "fps": 16, "loop": false },

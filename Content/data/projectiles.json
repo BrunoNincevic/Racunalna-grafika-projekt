@@ -14,7 +14,7 @@
       "knockback": 110,
       "lifetime": 3.5,
       "size": [10, 8],
-      "homing": 60, // degrees a second it turns after the hero
+      "homing": 30, // degrees a second it turns after the hero; once past him it flies on
       "throughStone": true // magic: walls and thick platforms don't stop it, only the edge of the arena
     },
     {

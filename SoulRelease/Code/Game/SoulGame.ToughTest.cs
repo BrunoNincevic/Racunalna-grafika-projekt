@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -60,16 +61,30 @@ namespace SoulRelease.Game
                 Say(hits && hurt == 0, "standing in the smoke costs a heart, but not once its Wraith is gone");
             }
 
+            float bent = 0f; var first = new Dictionary<object, float>(); // how far a bolt has turned since it left his hand
+            void Turned()
+            {
+                foreach (var p in projectiles.Active)
+                {
+                    float a = MathF.Atan2(p.Velocity.Y, p.Velocity.X);
+                    if (!first.TryAdd(p, a)) bent = MathF.Max(bent, MathF.Abs(MathF.IEEERemainder(a - first[p], MathF.PI * 2f)) * 57.3f);
+                }
+            }
+
             // ---- the Bone Caster's bolts at a hero who runs back and forth
             {
                 int fired = 0, hit = 0;
                 for (int n = 0; n < 8; n++)
                 {
                     Fresh(mid - 120f); Put("bone_caster", mid + 60f); int start = projectiles.TotalFired;
-                    for (int i = 0; i < 60 * 10; i++) Step(i / 50 % 2 == 0 ? 1f : -1f);
+                    for (int i = 0; i < 60 * 10; i++)
+                    {
+                        Step(i / 50 % 2 == 0 ? 1f : -1f);
+                        Turned();
+                    }
                     fired += projectiles.TotalFired - start; hit += by.Split(' ').Count(b => b == "bone_bolt");
                 }
-                Say(fired > 0 && hit > 0, $"bone caster: {hit} of {fired} bolts hit a hero who runs back and forth");
+                Say(fired > 0 && hit > fired / 2, $"bone caster: {hit} of {fired} bolts hit a hero who runs back and forth");
             }
 
             // ---- ...and at one who jumps over them in time: that has to stay possible
@@ -83,10 +98,23 @@ namespace SoulRelease.Game
                         bool close = projectiles.Active.Any(p => Vector2.Distance(p.Position, player.Body.Box.Center) < 75f);
                         bool jump = close && player.Body.Grounded && up <= 0f; if (jump) up = 0.4f; up -= dt;
                         Step(up > 0f ? 1f : player.Body.Feet.X > mid - 120f && player.Body.Grounded ? -1f : 0f, false, jump, up > 0f);
+                        Turned();
                     }
                     fired += projectiles.TotalFired - start; hit += by.Split(' ').Count(b => b == "bone_bolt");
                 }
-                Say(hit < fired * 0.6f, $"bone caster: {hit} of {fired} bolts hit a hero who jumps over them, forward");
+                Say(hit < fired * 0.6f && bent < 60f, $"bone caster: {hit} of {fired} bolts hit a hero who jumps over them, forward; none turned more than {bent:0} degrees");
+            }
+
+            // ---- a bolt whose hero has slipped away over it flies on: no big curve back to him
+            {
+                Fresh(mid); bent = 0f; first.Clear();
+                projectiles.Fire("bone_bolt", new Vector2(mid - 200f, floor - 24f), new Vector2(1f, 0f), null);
+                for (int i = 0; i < 60 * 4; i++)
+                {
+                    player.Body.Feet = new Vector2(mid - 90f, floor - (i < 15 ? 0f : 90f)); player.Body.Velocity = Vector2.Zero;
+                    projectiles.Update(map, player, player.Body.Box.Center, dt); Turned();
+                }
+                Say(bent < 35f && hurt == 0, $"bone caster: a bolt that has missed him turns {bent:0} degrees in all");
             }
 
             // ---- the Bone Priest: walks away once he has called

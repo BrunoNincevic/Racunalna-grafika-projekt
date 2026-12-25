@@ -262,6 +262,7 @@ namespace SoulRelease.Enemies
             spotMark -= dt; lostMark -= dt;
             if (Data.Brain != "wallcrawler" || Current == State.Dead) Move(ctx, moveX, dt);
             LeaveSmoke(ctx, dt);
+            Gait(dt);
             Animator.Update(dt);
         }
 
@@ -538,7 +539,7 @@ namespace SoulRelease.Enemies
         {
             uint h = (uint)(routeTaste ^ l.Id * 0x5bd1e995);
             h ^= h >> 15; h *= 0x85ebca6b; h ^= h >> 13;
-            float extra = (h & 1023) / 1023f * 0.9f;
+            float extra = (h & 1023) / 1023f * 0.9f + FarLeap(l);
             if (!first) return extra;
             if (l == navMove) return extra - Math.Min(extra, 0.3f);
             if (ctx.Enemies != null)
