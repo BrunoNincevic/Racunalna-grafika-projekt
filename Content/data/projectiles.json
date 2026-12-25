@@ -9,12 +9,12 @@
           "fly": { "sheet": "effects/stride-bone-caster-bolt.png", "frameSize": [35, 17], "count": 8, "fps": 12, "loop": true }
         }
       },
-      "speed": 170,
+      "speed": 205,
       "damage": 1,
       "knockback": 110,
       "lifetime": 3.5,
       "size": [10, 8],
-      "homing": 25,
+      "homing": 60, // degrees a second it turns after the hero
       "throughStone": true // magic: walls and thick platforms don't stop it, only the edge of the arena
     },
     {

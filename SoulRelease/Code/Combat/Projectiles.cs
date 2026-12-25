@@ -29,8 +29,12 @@ namespace SoulRelease.Combat
         /// <summary>Shots that just burst (only those with a "hit" animation).</summary>
         private readonly List<(SpriteAnim Anim, Vector2 At, float Age)> bursts = new();
         public int TotalFired { get; private set; }
+        /// <summary>Where the released soul is (null = with him): shots of those it draws follow it.</summary>
+        public Vector2? Soul { get; set; }
         /// <summary>Waves in the floor and falling stones (the Husks).</summary>
         public readonly Tremors Tremors;
+        /// <summary>What the Wraiths leave behind them.</summary>
+        public readonly Smoke Smoke = new();
 
         public ProjectileSystem(ProjectileDataFile file, SpriteLibrary library)
         {
@@ -52,12 +56,14 @@ namespace SoulRelease.Combat
         {
             if (dt <= 0f) return;
             Tremors.Update(map, target, dt);
+            Smoke.Update(target, dt);
             foreach (var p in Active)
             {
                 p.Age += dt;
                 if (p.Data.Homing > 0f)
                 {
-                    float want = MathF.Atan2(targetCenter.Y - p.Position.Y, targetCenter.X - p.Position.X);
+                    var aim = p.Owner is Enemies.EnemyActor { Lured: true } && Soul is { } soul ? soul : targetCenter;
+                    float want = MathF.Atan2(aim.Y - p.Position.Y, aim.X - p.Position.X);
                     float have = MathF.Atan2(p.Velocity.Y, p.Velocity.X);
                     float diff = MathF.IEEERemainder(want - have, MathF.PI * 2);
                     float turn = Math.Clamp(diff, -1f, 1f) * MathUtil.DegreesToRadians(p.Data.Homing) * dt;
@@ -92,11 +98,12 @@ namespace SoulRelease.Combat
             Active.RemoveAll(p => p.Dead);
         }
 
-        public void Clear() { Active.Clear(); bursts.Clear(); Tremors.Clear(); }
+        public void Clear() { Active.Clear(); bursts.Clear(); Tremors.Clear(); Smoke.Clear(); }
 
         public void Draw(PixelRenderer r)
         {
             Tremors.Draw(r);
+            Smoke.Draw(r);
             foreach (var p in Active)
             {
                 var anim = p.Sprites.Get("fly");

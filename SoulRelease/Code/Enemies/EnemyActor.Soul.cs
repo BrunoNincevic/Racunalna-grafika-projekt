@@ -33,10 +33,10 @@ namespace SoulRelease.Enemies
             return MathF.Abs(off.X) <= wide && MathF.Abs(off.Y) <= high && InView(map, soul);
         }
 
-        /// <summary>One that can jump (the Ghoul) goes up for the soul in the middle of its swing, so that the claws come through it.</summary>
+        /// <summary>One that can jump (the Ghoul; the Ravager's sword is long enough) goes up for the soul in the middle of its swing, so that the claws come through it.</summary>
         private void LeapAtSoul(TileMap map, Target target, AttackData a)
         {
-            if (!Data.CanJump || Data.Boss || Body.Flying || !Body.Grounded || a.Hitbox == null || Animator.Frame < a.ActiveFrames[0] - 2) return;
+            if (!Data.CanJump || Data.Boss || Data.Ravager != null || Body.Flying || !Body.Grounded || a.Hitbox == null || Animator.Frame < a.ActiveFrames[0] - 2) return;
             float rise = Body.Feet.Y + a.Hitbox.Y + a.Hitbox.H * 0.5f - target.Center.Y;
             if (rise < 8f) return;
             lunged = true; // instead of the lunge

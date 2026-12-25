@@ -88,14 +88,16 @@ namespace SoulRelease.Enemies
             var hero = ctx.Player;
             sinceHit += dt;
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
-            if (!Body.Grounded) return UpdateChaser(ctx, target, dt); // on its way down from a ledge
+            if (!Body.Grounded) return UpdateChaser(ctx, target, dt); // in the middle of a jump or a fall
             if (!Notices(map, target, dt)) { plan = Plan.Watch; planTimer = 0.15f; evading = false; return Wander(map, dt); }
 
             float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx);
             int toward = dx < 0f ? -1 : 1;
             if (BeginDash(map, target)) return 0f;
             float high = MathF.Abs(target.Feet.Y - Body.Feet.Y);
-            bool level = high < 24f && !TooSteep(target.Feet);
+            // a step or a gap between them: over that first, unless he is in reach. It waits a moment for its dash, if that brings it over
+            bool level = high < 24f && gap <= Data.AttackRange || high < 4f && FloorTo(map, target.Feet.X)
+                || dashCooldown < 1.2f && v.Dash != null && DashSpot(map, target) != null;
             if (target.IsSoul && level && gap <= Data.AttackRange && attackCooldown <= 0f && InView(map, target.Center))
             {
                 // the soul doesn't fight back: no stepping about, just blow after blow
@@ -114,7 +116,7 @@ namespace SoulRelease.Enemies
             Facing = toward;
             planTimer -= dt;
             bool swings = hero.Current == PlayerController.State.Attack && gap < v.Wary;
-            bool room = Footing(map, -toward), stairs = StepBeside(map, -toward); // on a stair it stands its ground until he has hit it (evading)
+            bool room = Footing(map, -toward);
             calm = swings ? 0f : calm + dt;
             bool flurry = calm < v.Calm;
             annoyed = hero.Current == PlayerController.State.Attack ? annoyed + dt : MathF.Max(0f, annoyed - dt * 0.4f);
@@ -139,10 +141,10 @@ namespace SoulRelease.Enemies
             switch (plan)
             {
                 case Plan.Watch:
-                    if (flurry) { sawSwing = true; move = stairs ? 0f : -toward * v.Retreat; }
+                    if (flurry) { sawSwing = true; move = -toward * v.Retreat; }
                     else if (sawSwing) { sawSwing = false; GoIn(); }             // his swing is over: now
                     else if (gap <= Data.AttackRange && attackCooldown <= 0f) GoIn(); // he has come within reach himself
-                    else if (gap < v.Spacing - 16f && !leaving && !stairs) move = -toward * v.Retreat;
+                    else if (gap < v.Spacing - 16f && !leaving) move = -toward * v.Retreat;
                     else if (gap > v.Spacing + 24f) move = toward;
                     bool cornered = move == -toward * v.Retreat && !room;
                     if (cornered && attackCooldown <= 0f && gap <= Data.AttackRange) { Strike(heavy: true); return 0f; }
@@ -161,7 +163,7 @@ namespace SoulRelease.Enemies
                     break;
 
                 case Plan.BackOff:
-                    move = stairs ? 0f : -toward * v.Retreat;
+                    move = -toward * v.Retreat;
                     if (planTimer <= 0f || gap >= v.Spacing + 20f || !room || leaving && !flurry) { plan = Plan.Watch; planTimer = Between(v.Wait); }
                     break;
             }
@@ -288,6 +290,20 @@ namespace SoulRelease.Enemies
             hitsInRow = 0;
             evading = true;
             planTimer = 0.3f;
+        }
+
+        /// <summary>Can it simply walk there: floor all the way and nothing solid in between?</summary>
+        private bool FloorTo(TileMap map, float x)
+        {
+            int dir = x < Body.Feet.X ? -1 : 1, under = TileMap.ToTile(Body.Feet.Y + 1f), head = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f);
+            // he may stand with only his heels on the edge, and so may it
+            int from = TileMap.ToTile(Body.Feet.X + dir * Body.Width * 0.5f), to = TileMap.ToTile(x - dir * 9f);
+            for (int c = from; dir > 0 ? c <= to : c >= to; c += dir)
+            {
+                if (map.Get(c, under) is not (TileKind.Solid or TileKind.OneWay)) return false;
+                for (int r = head; r < under; r++) if (map.Get(c, r) == TileKind.Solid) return false;
+            }
+            return true;
         }
 
         /// <summary>Floor to step on that way, no wall, and nobody in the way.</summary>

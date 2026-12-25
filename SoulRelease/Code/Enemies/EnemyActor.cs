@@ -24,15 +24,15 @@ namespace SoulRelease.Enemies
         /// <summary>Called up this frame, by whom: the game puts them in the fight once everybody has moved.</summary>
         public readonly List<(string Id, Vector2 Feet, EnemyActor Master)> Summoned = new();
 
-        private readonly Dictionary<(float, float, float, float, float, bool, float), NavGraph> navs = new();
+        private readonly Dictionary<(float, float, float, float, float, bool), NavGraph> navs = new();
         private TileMap navMap;
         private int navVersion;
         /// <summary>Path graph for walkers with this jump (built once per map and kind of jumper).</summary>
-        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false, float stepUp = 0f)
+        public NavGraph NavFor(float jumpVelocity, float gravity, float leapSpeed, float bodyHeight = 32f, float bodyWidth = 20f, bool hero = false)
         {
             if (navMap != Map || navVersion != Map.Version) { navs.Clear(); navMap = Map; navVersion = Map.Version; }
-            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero, stepUp);
-            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero, stepUp);
+            var key = (jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
+            if (!navs.TryGetValue(key, out var g)) navs[key] = g = new NavGraph(Map, jumpVelocity, gravity, leapSpeed, bodyHeight, bodyWidth, hero);
             return g;
         }
     }
@@ -65,7 +65,7 @@ namespace SoulRelease.Enemies
     /// </summary>
     public sealed partial class EnemyActor : IHittable
     {
-        public enum State { Spawning, Idle, Chase, Attack, Hurt, Dead }
+        public enum State { Spawning, Idle, Chase, Attack, Climb, Hurt, Dead }
 
         public readonly EnemyData Data;
         public readonly Body2D Body;
@@ -245,6 +245,8 @@ namespace SoulRelease.Enemies
                     else UpdateAttack(ctx, target);
                     break;
 
+                case State.Climb: UpdateClimb(dt); break;
+
                 case State.Hurt:
                     if (Animator.Finished) Current = Data.Brain == "dummy" ? State.Idle : State.Chase;
                     break;
@@ -259,6 +261,7 @@ namespace SoulRelease.Enemies
 
             spotMark -= dt; lostMark -= dt;
             if (Data.Brain != "wallcrawler" || Current == State.Dead) Move(ctx, moveX, dt);
+            LeaveSmoke(ctx, dt);
             Animator.Update(dt);
         }
 
@@ -289,6 +292,7 @@ namespace SoulRelease.Enemies
             // In the air (jumping or falling): steer to where the current move lands, else keep going
             if (!Body.Grounded)
             {
+                if (BeginClimb(ctx.Map)) return 0f;
                 float airX = navMove != null ? navMove.LandX - Body.Feet.X : dx;
                 float m = MathF.Abs(airX) > 4f ? MathF.Sign(airX) : 0f;
                 if (navMove != null && navMove.Kind == NavGraph.Move.Jump)
@@ -308,7 +312,7 @@ namespace SoulRelease.Enemies
                     return 0f;
                 }
                 if (navMove == null && m != 0f && AcidAhead(ctx.Map, (int)m, 10f)) m = 0f; // knocked about over a pool: don't steer into it
-                if (m != 0f) Facing = (int)m;
+                if (m != 0f && (MathF.Abs(airX) > 12f || navMove == null)) Facing = (int)m; // a little past the spot: no turning round for that
                 Animator.Play(sprites.Get(Body.Velocity.Y < 0f && sprites.Has("jump") ? "jump" : sprites.Has("fall") ? "fall" : "run"));
                 return m;
             }
@@ -316,7 +320,7 @@ namespace SoulRelease.Enemies
 
             if (Data.Husk != null && BeginHuskMove(ctx, target, dt)) return 0f;
 
-            bool sameLevel = MathF.Abs(dy) < 24f && !TooSteep(target.Feet);
+            bool sameLevel = MathF.Abs(dy) < 24f;
             // At full run: strike without breaking stride
             if (sameLevel && attackCooldown <= 0f && Data.RunAttack != null && sprites.Has(Data.RunAttack.Anim) && MathF.Abs(dx) <= Data.RunAttackRange && MathF.Abs(dx) > Data.AttackRange * 0.8f
                 && Body.Velocity.X * dx > 0f && MathF.Abs(Body.Velocity.X) > Data.MoveSpeed * 0.7f && InView(ctx.Map, target.Center))
@@ -342,7 +346,7 @@ namespace SoulRelease.Enemies
             }
 
             // Find the way: which platform are we on, which is the target on, what's the next move?
-            var nav = ctx.NavFor(Data.CanJump ? Data.JumpVelocity : 0f, Data.Gravity, LeapSpeed, Body.Height, Body.Width, stepUp: Data.StepUp);
+            var nav = ctx.NavFor(Data.NavJump, Data.Gravity, LeapSpeed, Body.Height, Body.Width);
             var mine = nav.SegmentAt(Body.Feet, true, Body.Width * 0.5f);
             // standing right on a floor line counts as standing there, even with its middle past the edge
             bool standing = MathF.Abs(target.Feet.Y - MathF.Round(target.Feet.Y / TileMap.TileSize) * TileMap.TileSize) < 1.5f;
@@ -416,7 +420,7 @@ namespace SoulRelease.Enemies
                     moveX = MathF.Sign(navMove.LandX - x);
                     if (navMove.Kind == NavGraph.Move.Jump && jumpCooldown <= 0f && (nearTakeOff || Body.WallContact == MathF.Sign(navMove.LandX - x))) // or it ran into the step itself
                     {
-                        Body.Velocity.Y = -Data.JumpVelocity * navMove.Lift;
+                        Body.Velocity.Y = -TakeOff(nav, mine, navMove);
                         jumpCooldown = 0.5f;
                         if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
                     }
@@ -440,7 +444,7 @@ namespace SoulRelease.Enemies
                         case NavGraph.Move.Jump:
                             if (jumpCooldown <= 0f)
                             {
-                                Body.Velocity.Y = -Data.JumpVelocity * navMove.Lift;
+                                Body.Velocity.Y = -TakeOff(nav, mine, navMove);
                                 jumpCooldown = 0.5f;
                                 if (sprites.Has("jump")) Animator.Play(sprites.Get("jump"), restart: true);
                             }
@@ -692,7 +696,7 @@ namespace SoulRelease.Enemies
         {
             int tx = TileMap.ToTile(Body.Feet.X + dir * (Body.Width * 0.5f + reach));
             for (int ty = TileMap.ToTile(Body.Feet.Y - Body.Height + 1f); ty <= TileMap.ToTile(Body.Feet.Y - 1f); ty++)
-                if (map.Get(tx, ty) == TileKind.Solid) return !StepAt(map, tx, out _);
+                if (map.Get(tx, ty) == TileKind.Solid) return true;
             return false;
         }
 
@@ -704,7 +708,7 @@ namespace SoulRelease.Enemies
         {
             float fx = Body.Feet.X + dir * (Body.Width * 0.5f + reach);
             int tx = TileMap.ToTile(fx), ty = TileMap.ToTile(Body.Feet.Y + 1f);
-            return (map.Get(tx, ty) is TileKind.Empty or TileKind.Acid) && !StepDownAt(map, tx);
+            return map.Get(tx, ty) is TileKind.Empty or TileKind.Acid;
         }
 
         /// <summary>True when stepping off this way would end in acid, anywhere within this many pixels of the body's front.</summary>
@@ -925,6 +929,7 @@ namespace SoulRelease.Enemies
         private void Move(EnemyContext ctx, float moveX, float dt)
         {
             var map = ctx.Map;
+            if (Current == State.Climb) return; // UpdateClimb moves it
             if (Body.Flying)
             {
                 bobTime += dt;
@@ -967,7 +972,7 @@ namespace SoulRelease.Enemies
                 return;
             }
             if (Data.ThroughStone && Physics.InStone(Body, map)) return; // died inside a wall: fades where it is
-            MoveOnSteps(map, dt);
+            Physics.Move(Body, map, dt);
             if (!Body.Flying && !splashed && map.InAcid(Body.Box, 4f))
             {
                 splashed = true;
@@ -996,8 +1001,8 @@ namespace SoulRelease.Enemies
                 if (a.Data.Brain == "wallcrawler" || b.Data.Brain == "wallcrawler") continue;
                 float dx = b.Body.Feet.X - a.Body.Feet.X;
                 bool solid = InTheWay(a, b) || a.Body.Flying;
-                bool passing = !solid && Passing(a, b);
-                if (passing && !(a.Body.Grounded && b.Body.Grounded)) continue;
+                // whoever walks past another (or lies at his feet: a crawler) never drags him along
+                if (!solid && (Passing(a, b) || a.Data.Brain == "crawler" || b.Data.Brain == "crawler")) continue;
                 float minGap = (a.Body.Width + b.Body.Width) * (solid ? 0.45f : 0.4f);
                 if (MathF.Abs(b.Body.Feet.Y - a.Body.Feet.Y) > 20f) continue;
                 if (solid && MathF.Abs(dx) < (a.Body.Width + b.Body.Width) * 0.5f + 1f)
@@ -1006,8 +1011,9 @@ namespace SoulRelease.Enemies
                     else { a.nearLeft = true; b.nearRight = true; }
                 }
                 if (MathF.Abs(dx) >= minGap) continue;
-                float push = (minGap - MathF.Abs(dx)) * (passing ? 3f : 8f) * dt * (dx >= 0 ? 1 : -1); // passing: just enough not to stop halfway
-                if (dx == 0f) push = 1f;
+                float push = (minGap - MathF.Abs(dx)) * 8f;
+                if (!solid) push = MathF.Min(push, 22f); // a slow step aside, no shoving
+                push *= dt * (dx >= 0f ? 1f : -1f);
                 // whoever has a wall behind him stays, and the other one moves for both
                 float restA = -push - Shove(a, map, -push);
                 float restB = push - Shove(b, map, push);
@@ -1083,8 +1089,8 @@ namespace SoulRelease.Enemies
                 var (at, angle) = Clinging;
                 r.DrawRotated(Animator.Current, Animator.Frame, at, angle, tint, flip: Facing != Animator.Current.Facing, white: FlashAmount);
             }
-            else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, ArtFeet, Facing, tint, edge);
-            else r.DrawSprite(Animator, ArtFeet, Facing, tint, FlashAmount);
+            else if (BehindWall is { } edge) r.DrawSpriteBehind(Animator.Current, Animator.Frame, Body.Feet, Facing, tint, edge);
+            else r.DrawSprite(Animator, Body.Feet, Facing, tint, FlashAmount);
             DrawHealing(r, "front");
             DrawRise(r, "front");
 

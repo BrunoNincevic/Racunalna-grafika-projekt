@@ -183,7 +183,7 @@ namespace SoulRelease.Game
                 Say(tries > 10 && hung == 0, $"killed against a wall in the air: {hung} of {tries} bodies stay up there{where}");
             }
 
-            // ---- touching them: who hurts, who pushes him away, who does nothing
+            // ---- touching them: who hurts, who does nothing
             foreach (var data in enemyFile.Enemies.Where(e => e.Id != "hollow_seraph" && !(castle && e.Boss))) // (in the castle he waits for the hero in the hall)
             {
                 Fresh(mid); Listen();
@@ -192,10 +192,10 @@ namespace SoulRelease.Game
                 e.Body.Feet = new Vector2(mid + 8f, floor); player.Body.Feet = new Vector2(mid, floor); player.Body.Velocity = Vector2.Zero; hurt = 0; by = "";
                 for (int i = 0; i < 20; i++) Step(); // before any real blow of theirs can land
                 data.Brain = brain; bool touched = by.Contains("contact");
-                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest" or "bone_caster" or "spitting_skull" or "husk_brute", pushes = data.Id.StartsWith("husk_elder");
+                bool hurts = data.Id is "tomb_mite" or "censer_nun" or "bone_priest" or "bone_caster" or "spitting_skull" or "husk_brute" || data.Boss;
                 float went = MathF.Abs(player.Body.Feet.X - mid);
                 // the harmless ones only let him out of where they were put on top of each other
-                Say(touched == hurts && (hurts || (pushes ? went > data.Body.W * 0.5f : went < 22f)), $"touching {data.Name}: {(touched ? "hurts, " : pushes ? "pushes, " : "nothing, ")}he ends up {went:0} px away");
+                Say(touched == hurts && (hurts || went < 22f), $"touching {data.Name}: {(touched ? "hurts, " : "nothing, ")}he ends up {went:0} px away");
             }
 
             // ---- nobody lets him through, unless he dashes
@@ -322,7 +322,9 @@ namespace SoulRelease.Game
                     }
                 }
                 int all = count.Values.Sum(), rare = count.GetValueOrDefault("shieldbearer") + count.GetValueOrDefault("ravager");
-                Say(all > 50 && rare > 0 && rare * 4 < all && most <= 1 && stuck == 0, $"priest raises in {callings} callings: {string.Join(", ", count.Select(c => $"{c.Value} {c.Key}"))}; at most {most} big one at once, {stuck} in stone");
+                // at most one in a calling, by chance: not more often than three standard deviations over it
+                float chance = p.Data.Summon.RareChance, often = callings * chance + 3f * MathF.Sqrt(callings * chance * (1f - chance));
+                Say(all > 50 && rare > 0 && rare <= often && most <= 1 && stuck == 0, $"priest raises in {callings} callings: {string.Join(", ", count.Select(c => $"{c.Value} {c.Key}"))}; at most {most} big one at once, {stuck} in stone");
             }
 
             log.AppendLine(wrong == 0 ? "ALL OK" : $"{wrong} WRONG");
