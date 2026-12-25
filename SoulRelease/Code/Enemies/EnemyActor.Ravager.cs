@@ -86,7 +86,7 @@ namespace SoulRelease.Enemies
             var v = Data.Ravager;
             var map = ctx.Map;
             var hero = ctx.Player;
-            sinceHit += dt;
+            sinceHit += dt; sinceJump += dt;
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
             if (!Body.Grounded) return UpdateChaser(ctx, target, dt); // in the middle of a jump or a fall
             if (!Notices(map, target, dt)) { plan = Plan.Watch; planTimer = 0.15f; evading = false; return Wander(map, dt); }

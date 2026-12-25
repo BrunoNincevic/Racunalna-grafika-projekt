@@ -14,7 +14,7 @@ namespace SoulRelease.Game
     {
         /// <summary>
         /// --moves --tough-test --map graveyard, without drawing (tough_test.txt): the Wraith's smoke, the Bone Caster's bolts, the
-        /// Bone Priest walking away, the Censer Nun never alone, and a crawler that doesn't drag the others along.
+        /// Bone Priest walking away, the Censer Nun never alone, the Ravager pulling itself up (graveyard), and a crawler that doesn't drag the others along.
         /// </summary>
         private void ToughTest()
         {
@@ -103,6 +103,26 @@ namespace SoulRelease.Game
                     else if (called) { float left = 0f; for (int k = 0; k < 60 * 3; k++) Step(0f, true); left = MathF.Abs(p.Body.Feet.X - player.Body.Feet.X); best = left; }
                 }
                 Say(called && best > at + 60f, $"bone priest: calls {at:0} px from the hero, three seconds later he is {best:0} px away");
+            }
+
+            // ---- the Ravager: a ledge it can't jump onto, it hangs from and pulls itself up
+            if (runMap == "graveyard")
+            {
+                int climbs = 0, up = 0; float least = 999f, most = 0f, top = 0f; const int tries = 12;
+                for (int n = 0; n < tries; n++)
+                {
+                    Fresh(mid); float y = floor - 80f; player.Body.Feet = new Vector2(130f, y);
+                    var r = Put("ravager", 60f + n * 24f); bool was = false, did = false;
+                    for (int i = 0; i < 60 * 6 && r.Current != EnemyActor.State.Attack; i++)
+                    {
+                        Step(); player.Body.Feet = new Vector2(130f, y); player.Body.Velocity = Vector2.Zero;
+                        if (r.Climbing && !was) { did = true; least = MathF.Min(least, r.Body.Feet.Y - y); most = MathF.Max(most, r.Body.Feet.Y - y); }
+                        if (r.Current != EnemyActor.State.Spawning) top = MathF.Max(top, y - r.Body.Feet.Y);
+                        was = r.Climbing;
+                    }
+                    if (did) climbs++; if (r.Current == EnemyActor.State.Attack) up++;
+                }
+                Say(up == tries && climbs >= tries * 3 / 4 && most > 30f, $"ravager: up to a hero 80 px higher in {up} of {tries} tries, {climbs} times by its hands, hanging {least:0} to {most:0} px under the ledge; {top:0} px over it at most");
             }
 
             // ---- the Censer Nun never comes alone, also when the hero kills everyone as soon as they appear

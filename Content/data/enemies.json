@@ -439,6 +439,7 @@
           "run":          { "folder": "run",          "fps": 13, "loop": true },
           "jump":         { "folder": "run",          "holdFrame": 4 }, // no drawings of its own in the air yet: a long stride
           "fall":         { "folder": "run",          "holdFrame": 3 },
+          "climb":        { "folder": "climb",        "fps": 8,  "loop": false }, // hanging by its hands, pulling itself up
           "attack_sweep": { "folder": "attack_sweep", "fps": 12, "loop": false },
           "attack_heavy": { "folder": "attack_heavy", "fps": 11, "loop": false },
           "hurt":         { "folder": "hurt",         "fps": 16, "loop": false },
@@ -449,7 +450,7 @@
       "maxHealth": 6, "moveSpeed": 124, "accel": 800, "knockbackScale": 0.6,
       "contactDamage": 0,
       "rise": "rise_ghoul", "riseSelf": true, "brain": "ravager",
-      "jumpVelocity": 380, "climb": 35, // jumps ~65 px, lower than the Ghoul, and pulls itself up onto ledges up to 35 px higher than that
+      "jumpVelocity": 330, "climb": 50, // jumps ~50 px, half as high as the Ghoul; takes hold of ledges up to 50 px higher than that and pulls itself up
       "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
       "aggroSight": 1.4, "loseAggroTime": 4.0, "patrolSpeed": 0.4,
       "attackRange": 66, "attackCooldown": 0.4,
