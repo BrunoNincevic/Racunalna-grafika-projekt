@@ -37,6 +37,8 @@ namespace SoulRelease.Enemies
         /// <summary>Graves open this far from him [nearest, farthest], never this close to the hero.</summary>
         public float[] Distance { get; set; } = { 34f, 130f };
         public float ClearOfHero { get; set; } = 56f;
+        /// <summary>After a calling he walks away from the hero for so many seconds, until he is this many pixels off.</summary>
+        public float[] Retreat { get; set; } = { 4f, 210f };
     }
 
     /// <summary>The two who stay back and help the others: the Censer Nun ("healer") and the Bone Priest ("summoner").</summary>
@@ -154,7 +156,8 @@ namespace SoulRelease.Enemies
             if (target.IsSoul) move = gap > 24f ? toward : 0f;
             else
             {
-                fleeing = gap < Data.KeepDistance[0] + (fleeing ? 40f : 0f) && MathF.Abs(target.Feet.Y - Body.Feet.Y) < 90f;
+                float near = retreatTimer > 0f ? Data.Summon.Retreat[1] : Data.KeepDistance[0] + (fleeing ? 40f : 0f);
+                fleeing = gap < near && MathF.Abs(target.Feet.Y - Body.Feet.Y) < 90f;
                 if (fleeing) move = -toward;
                 else if (gap > far) move = toward;
             }
@@ -167,12 +170,14 @@ namespace SoulRelease.Enemies
 
         private int called;          // how many he has raised so far
         private float holdTimer;
+        private float retreatTimer; // leaves the fight to those he has just raised
 
         /// <summary>The priest who raised it (null = came with the wave).</summary>
         public EnemyActor Master { get; private set; }
 
         private float UpdateSummoner(EnemyContext ctx, Target target, float dt)
         {
+            retreatTimer -= dt;
             if (!Body.Grounded || !target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
             if (!Notices(ctx.Map, target, dt)) return Wander(ctx.Map, dt);
             if (called == 0) attackCooldown = 0f; // the first time at once: he sees him, his hands go down
@@ -211,6 +216,7 @@ namespace SoulRelease.Enemies
                 if (!Animator.Finished) return;
                 Attack = null;
                 attackCooldown = Data.AttackCooldown;
+                retreatTimer = Data.Summon.Retreat[0];
                 Current = State.Chase;
             }
             else

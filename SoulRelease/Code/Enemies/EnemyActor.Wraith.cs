@@ -32,6 +32,31 @@ namespace SoulRelease.Enemies
         /// <summary>0-1: how much of it can be seen.</summary>
         public float Seen => 1f - veil;
 
+        private Vector2 smokeAt;   // where it left the last puff
+        private bool smoking;
+
+        /// <summary>The blue smoke behind it while it can be seen; it goes when it does (Combat/Smoke.cs).</summary>
+        private void LeaveSmoke(EnemyContext ctx, float dt)
+        {
+            if (Data.Trail == null || ctx.Projectiles == null) return;
+            var at = Body.Box.Center + new Vector2(0f, Body.Height * 0.2f);
+            bool smokes = Current is State.Chase or State.Attack && veilTimer <= 0f && veil <= 0.05f;
+            if (!smokes || !smoking)
+            {
+                if (smoking) ctx.Projectiles.Smoke.Vanish(this);
+                smoking = smokes; smokeAt = at;
+                return;
+            }
+            var way = at - smokeAt;
+            float far = way.Length(), every = Data.Trail.Every;
+            if (Body.Velocity.Length() < 30f) { if (far > every) smokeAt = at; return; } // hovering in one place leaves none
+            for (; far >= every; far -= every)
+            {
+                smokeAt += way / way.Length() * every;
+                ctx.Projectiles.Smoke.Add(smokeAt, Data.Trail, this);
+            }
+        }
+
         private void Vanish()
         {
             var v = Data.Veil;

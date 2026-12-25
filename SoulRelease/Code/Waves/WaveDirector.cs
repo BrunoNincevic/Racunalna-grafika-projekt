@@ -51,6 +51,8 @@ namespace SoulRelease.Waves
         public float BreakTime { get; set; } = 3f;
         public List<WaveData> Waves { get; set; } = new();
         public EndlessData Endless { get; set; } = new();
+        /// <summary>Who comes along with a Censer Nun when the wave has nobody else left.</summary>
+        public string Escort { get; set; } = "ghoul";
         /// <summary>When the ones who haven't seen the hero come looking for him (none = never).</summary>
         public Enemies.HuntData Hunt { get; set; } = new();
     }
@@ -73,6 +75,9 @@ namespace SoulRelease.Waves
 
         /// <summary>Can the hero get from the first spot to the second? Nobody appears where he can't go (closed rooms), except ghosts.</summary>
         public Func<Vector2, Vector2, bool> HeroCanReach { get; set; }
+        /// <summary>The Censer Nun, who has nothing to do alone, and those who can come with her.</summary>
+        public Func<string, bool> IsHealer { get; set; }
+        public Func<string, bool> CanEscort { get; set; }
         /// <summary>Does this enemy go through stone? Then it gets to the hero from anywhere.</summary>
         public Func<string, bool> IsGhost { get; set; }
 
@@ -156,8 +161,14 @@ namespace SoulRelease.Waves
                     int room = currentWave.MaxAlive - alive;
                     foreach (var p in pending.Where(p => p.Time <= fightTime).Take(Math.Max(0, room)).ToList())
                     {
-                        pending.Remove(p);
-                        spawns.Add(new SpawnRequest(p.Enemy, PickPoint(p, playerFeet), healthMultiplier));
+                        if (!pending.Remove(p)) continue; // has come already, with a nun
+                        var spot = PickPoint(p, playerFeet);
+                        spawns.Add(new SpawnRequest(p.Enemy, spot, healthMultiplier));
+                        if (IsHealer?.Invoke(p.Enemy) != true) continue;
+                        // never alone: the next walker of the wave comes with her, or an extra one if they have all been here
+                        var friend = pending.FirstOrDefault(f => CanEscort?.Invoke(f.Enemy) == true);
+                        if (friend != null) pending.Remove(friend);
+                        spawns.Add(new SpawnRequest(friend?.Enemy ?? data.Escort, Beside(spot), healthMultiplier));
                     }
                     if (pending.Count == 0 && alive == 0 && spawns.Count == 0) Enter(Phase.Cleared);
                     break;
@@ -226,6 +237,24 @@ namespace SoulRelease.Waves
                     pending.Add(new Pending { Enemy = g.Enemy, Time = g.Delay + i * g.Interval, At = g.At });
             }
             pending.Sort((a, b) => a.Time.CompareTo(b.Time));
+        }
+
+        /// <summary>A step to the side of that place, if there is floor and room.</summary>
+        private Vector2 Beside(Vector2 feet)
+        {
+            int row = TileMap.ToTile(feet.Y + 1f);
+            foreach (float off in new[] { 40f, -40f, 24f, -24f })
+            {
+                int from = TileMap.ToTile(MathF.Min(feet.X, feet.X + off) - 14f), to = TileMap.ToTile(MathF.Max(feet.X, feet.X + off) + 14f);
+                bool free = true;
+                for (int x = from; x <= to && free; x++)
+                {
+                    free = map.Get(x, row) is TileKind.Solid or TileKind.OneWay;
+                    for (int up = 1; up <= 4 && free; up++) free = map.Get(x, row - up) is TileKind.Empty or TileKind.OneWay;
+                }
+                if (free) return feet + new Vector2(off, 0f);
+            }
+            return feet;
         }
 
         /// <summary>A place for someone who has to come back into the fight.</summary>

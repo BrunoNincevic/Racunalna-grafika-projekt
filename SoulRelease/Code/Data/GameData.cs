@@ -364,13 +364,16 @@ namespace SoulRelease.Data
         public int ContactDamage { get; set; } = 1;
         /// <summary>How hard touching it throws the hero back.</summary>
         public float ContactKnockback { get; set; } = 160f;
-        /// <summary>The big ones: touching it doesn't hurt, but pushes the hero out of it at this speed (0 = he can walk through).</summary>
-        public float ContactPush { get; set; }
 
         /// <summary>Which behaviour to run: "dummy" (stands still) or "chaser" (Ghoul: chase, jump, bite).</summary>
         public string Brain { get; set; } = "dummy";
         public float Gravity { get; set; } = 1100f;
         public float JumpVelocity { get; set; } = 420f;
+        /// <summary>So many pixels higher than it jumps it can still pull itself up onto a ledge (0 = it can't).</summary>
+        public float Climb { get; set; }
+        /// <summary>The jump speed its ways are planned with: as if it jumped as high as it gets by climbing. 0 = it can't jump.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public float NavJump => !CanJump ? 0f : Climb <= 0f ? JumpVelocity : System.MathF.Sqrt(JumpVelocity * JumpVelocity + 2f * Gravity * Climb);
         public float Accel { get; set; } = 900f;
         /// <summary>Starts an attack when the player is this close horizontally.</summary>
         public float AttackRange { get; set; } = 30f;
@@ -439,14 +442,14 @@ namespace SoulRelease.Data
         /// <summary>Range the caster tries to keep from the player [min, max].</summary>
         public float[] KeepDistance { get; set; } = { 110, 200 };
         public bool CanJump { get; set; } = true;
-        /// <summary>Walks up and down steps of stone up to this high (px), without a jump. 0 = not even one.</summary>
-        public float StepUp { get; set; }
         /// <summary>Its blow goes this high over its head (pixels): it strikes at a hero standing on a ledge above it. 0 = only on its own level.</summary>
         public float AttackAbove { get; set; }
         /// <summary>Bosses get a big health bar at the top of the screen.</summary>
         public bool Boss { get; set; }
         /// <summary>Overrides how long this enemy chases a released soul (null = the soul's default).</summary>
         public float? LureTime { get; set; }
+        /// <summary>Smoke it leaves behind that hurts (the Wraith).</summary>
+        public Combat.TrailData Trail { get; set; }
     }
 
     /// <summary>

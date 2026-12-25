@@ -35,14 +35,14 @@ namespace SoulRelease.Game
                     text.AppendLine($"sight: crawler x {cx:0}, hero x {hx:0}: {(saw ? "sees" : "doesn't see")} {(saw == ((cx < 176f) == (hx < 176f)) ? "ok" : "WRONG")}");
                 }
             }
-            foreach (var data in GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.Where(e => e.Brain is "chaser" or "crawler"))
+            foreach (var data in GameData.Load<EnemyDataFile>("data/enemies.json").Enemies.Where(e => e.Brain is "chaser" or "crawler" or "ravager").Where(e => !args.Contains("--only") || args.Contains(e.Id)))
             {
                 data.SpawnTime = 0.01f;
                 data.Husk = null; // only how they walk: their moves reach farther than their feet
-                bool chases = data.Brain == "chaser";
+                bool chases = data.Brain != "crawler";
                 var sprites = library.LoadSet(data.Sprites);
                 float leap = data.LeapSpeed > 0f ? data.LeapSpeed : data.MoveSpeed * 1.7f, half = data.Body.W / 2f;
-                var nav = enemyContext.NavFor(chases && data.CanJump ? data.JumpVelocity : 0f, data.Gravity, leap, data.Body.H, data.Body.W, stepUp: data.StepUp);
+                var nav = enemyContext.NavFor(chases ? data.NavJump : 0f, data.Gravity, leap, data.Body.H, data.Body.W);
                 int cases = 0, ways = 0, late = 0, shaky = 0; float took = 0f; int leapt = 0;
                 bool big = map.Width > 60; // a big map: one start per platform, or it takes hours
                 foreach (var from in nav.Segments)

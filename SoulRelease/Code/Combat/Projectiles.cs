@@ -17,6 +17,7 @@ namespace SoulRelease.Combat
         public object Owner;
         public float Age;
         public bool Dead;
+        public bool Past;
 
         public Aabb Box => new Aabb(Position.X - Data.Size[0] / 2, Position.Y - Data.Size[1] / 2, Data.Size[0], Data.Size[1]);
     }
@@ -29,8 +30,12 @@ namespace SoulRelease.Combat
         /// <summary>Shots that just burst (only those with a "hit" animation).</summary>
         private readonly List<(SpriteAnim Anim, Vector2 At, float Age)> bursts = new();
         public int TotalFired { get; private set; }
+        /// <summary>Where the released soul is (null = with him): shots of those it draws follow it.</summary>
+        public Vector2? Soul { get; set; }
         /// <summary>Waves in the floor and falling stones (the Husks).</summary>
         public readonly Tremors Tremors;
+        /// <summary>What the Wraiths leave behind them.</summary>
+        public readonly Smoke Smoke = new();
 
         public ProjectileSystem(ProjectileDataFile file, SpriteLibrary library)
         {
@@ -52,15 +57,18 @@ namespace SoulRelease.Combat
         {
             if (dt <= 0f) return;
             Tremors.Update(map, target, dt);
+            Smoke.Update(target, dt);
             foreach (var p in Active)
             {
                 p.Age += dt;
                 if (p.Data.Homing > 0f)
                 {
-                    float want = MathF.Atan2(targetCenter.Y - p.Position.Y, targetCenter.X - p.Position.X);
+                    var aim = p.Owner is Enemies.EnemyActor { Lured: true } && Soul is { } soul ? soul : targetCenter;
+                    float want = MathF.Atan2(aim.Y - p.Position.Y, aim.X - p.Position.X);
                     float have = MathF.Atan2(p.Velocity.Y, p.Velocity.X);
                     float diff = MathF.IEEERemainder(want - have, MathF.PI * 2);
-                    float turn = Math.Clamp(diff, -1f, 1f) * MathUtil.DegreesToRadians(p.Data.Homing) * dt;
+                    if (MathF.Abs(diff) > 1.2f) p.Past = true; // it has missed him: no turning back in a big curve
+                    float turn = p.Past ? 0f : Math.Clamp(diff * 3f, -1f, 1f) * MathUtil.DegreesToRadians(p.Data.Homing) * dt;
                     float a = have + turn;
                     p.Velocity = new Vector2(MathF.Cos(a), MathF.Sin(a)) * p.Data.Speed;
                 }
@@ -92,11 +100,12 @@ namespace SoulRelease.Combat
             Active.RemoveAll(p => p.Dead);
         }
 
-        public void Clear() { Active.Clear(); bursts.Clear(); Tremors.Clear(); }
+        public void Clear() { Active.Clear(); bursts.Clear(); Tremors.Clear(); Smoke.Clear(); }
 
         public void Draw(PixelRenderer r)
         {
             Tremors.Draw(r);
+            Smoke.Draw(r);
             foreach (var p in Active)
             {
                 var anim = p.Sprites.Get("fly");

@@ -182,6 +182,8 @@
         "ready": 0.8,             // seconds you see it again before it swoops
         "speed": 210, "side": [80, 130], "up": [30, 90], "clear": 62 // px: where it comes back, and how far it stays from you on the way
       },
+      // smoke it leaves behind while it can be seen: 1 heart. Gone at once when the Wraith vanishes or dies
+      "trail": { "life": 1.0, "every": 7, "size": 22, "damage": 1, "knockback": 90 },
       "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
       "attackCooldown": 1.8,
       "attack": {
@@ -271,7 +273,7 @@
       "body": { "w": 52, "h": 76 },
       "hurtbox": { "x": -32, "y": -108, "w": 64, "h": 108 },
       "maxHealth": 30, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
-      "contactDamage": 0, "contactPush": 260, // bumping into him only pushes him away
+      "contactDamage": 1, "contactKnockback": 260, // bumping into him costs a heart
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
       // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs).
       // The first time he only has these two and no rage; the charge and the leap come with the Unchained.
@@ -318,7 +320,7 @@
       "body": { "w": 52, "h": 76 },
       "hurtbox": { "x": -32, "y": -108, "w": 64, "h": 108 },
       "maxHealth": 40, "moveSpeed": 55, "accel": 500, "knockbackScale": 0.0,
-      "contactDamage": 0, "contactPush": 260, // bumping into him only pushes him away
+      "contactDamage": 1, "contactKnockback": 260, // bumping into him costs a heart
       "brain": "chaser", "canJump": false, "spawnTime": 1.2, "corpseTime": 2.5,
       // His moves besides the slam: every so often one that fits where the hero is (code: EnemyActor.Husk.cs)
       "husk": {
@@ -385,7 +387,7 @@
         }
       },
       "body": { "w": 44, "h": 120 },
-      "maxHealth": 95, "knockbackScale": 0.0, "contactDamage": 0, "contactPush": 260, // bumping into her only pushes him away
+      "maxHealth": 95, "knockbackScale": 0.0, "contactDamage": 1, "contactKnockback": 220, // bumping into her costs a heart
       "brain": "seraph", "canJump": false, "corpseTime": 1.6,
       "seraph": {
         "walkSpeed": 62, "rest": [0.7, 1.2], "restWhenHurt": 0.65,
@@ -435,6 +437,14 @@
           "idle":         { "folder": "idle",         "fps": 9,  "loop": true },
           "walk":         { "folder": "run",          "fps": 8,  "loop": true }, // wandering and stepping back
           "run":          { "folder": "run",          "fps": 13, "loop": true },
+          // made by tools/make_ravager_moves.py; the code picks the frame (EnemyActor.Gait.cs, EnemyActor.Climb.cs)
+          "stride":       { "folder": "stride",       "fps": 1,  "loop": true },
+          "leap":         { "folder": "leap",         "fps": 1,  "loop": false },
+          "land":         { "folder": "land",         "fps": 27, "loop": false },
+          "hang":         { "folder": "hang",         "fps": 1,  "loop": false },
+          "climb":        { "folder": "climb",        "fps": 1,  "loop": false },
+          "jump":         { "folder": "leap",         "holdFrame": 2 },
+          "fall":         { "folder": "leap",         "holdFrame": 8 },
           "attack_sweep": { "folder": "attack_sweep", "fps": 12, "loop": false },
           "attack_heavy": { "folder": "attack_heavy", "fps": 11, "loop": false },
           "hurt":         { "folder": "hurt",         "fps": 16, "loop": false },
@@ -444,8 +454,8 @@
       "body": { "w": 24, "h": 46 },
       "maxHealth": 6, "moveSpeed": 124, "accel": 800, "knockbackScale": 0.6,
       "contactDamage": 0,
-      "rise": "rise_ghoul", "riseSelf": true, "brain": "ravager", "canJump": false,
-      "stepUp": 16, // px: stone no higher than this (a third of its height) it walks up like stairs; the rest is a wall to it
+      "rise": "rise_ghoul", "riseSelf": true, "brain": "ravager",
+      "jumpVelocity": 330, "climb": 50, // jumps ~50 px, half as high as the Ghoul; takes hold of ledges up to 50 px higher than that and pulls itself up
       "needsSight": true, "sightRange": [200, 80], "sightBehind": 100, "sightDown": 240,
       "aggroSight": 1.4, "loseAggroTime": 4.0, "patrolSpeed": 0.4,
       "attackRange": 66, "attackCooldown": 0.4,
@@ -466,15 +476,17 @@
         "heavyChance": 0.35,      // how often it picks the heavy blow when both reach
         "followUp": 0.7,          // how often one comes right after a sweep
         "engage": 170,            // farther away than this it just runs at him
-        "spacing": 84,            // distance it keeps while it looks for an opening
+        "spacing": 100,           // distance it keeps while it looks for an opening: his sword reaches about 85
         "wait": [0.05, 0.3],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
-        "backOff": [0.2, 0.5],    // seconds it steps back after a swing
-        "wary": 84,               // steps back when he swings nearer than this
-        "calm": 0.22,             // his swing is over when he hasn't swung for this long
-        "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
-        "patienceRange": 88,      // ...from this far away
-        "nerve": 0.9,             // his swings can hold it off this long in all, then it comes in with the heavy blow
-        "retreat": 0.8,           // part of moveSpeed
+        "backOff": [0.5, 0.9],    // seconds it steps back after a swing, or until it is "spacing" away
+        "wary": 104,              // steps back when he swings at it nearer than this
+        "dodge": 0.7, "dodgeRest": 1.4, // how often it leaps back from a swing it sees coming, seconds between two leaps
+        "calm": 0.12,             // his swing is over when he hasn't swung for this long
+        "counter": 0.4,           // how often it answers a swing with a sweep that lands right after it, from out of his reach
+        "patience": 2.4,          // if he just keeps swinging for this long it does so for sure; with its back to a wall the heavy blow comes...
+        "patienceRange": 100,     // ...from this far away
+        "nerve": 1.8,             // the same after his swings have held it off this long in all
+        "retreat": 1.0,           // part of moveSpeed
         "evadeAfter": 2, "evadeSpeed": 240,
         "dash": { // rushes at him, over gaps too, and straight into a sweep
           "range": [95, 230], "speed": 430, "stop": 48, // px: only from this far away; ends this far short of him
@@ -547,7 +559,8 @@
         "maxInFight": 9,       // ...none at all when this many enemies are alive. No limit in all: he goes on until he is dead
         "hold": 1.8,           // seconds his arms stay up
         "distance": [34, 130], // how far from him the graves open
-        "clearOfHero": 56      // never nearer to the hero than this
+        "clearOfHero": 56,     // never nearer to the hero than this
+        "retreat": [4, 210]    // then he walks away from the hero: seconds, and how far off (px) is enough
       }
     }
   ],
