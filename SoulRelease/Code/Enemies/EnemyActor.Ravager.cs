@@ -19,6 +19,11 @@ namespace SoulRelease.Enemies
         public float FollowUp { get; set; } = 0.4f;
         /// <summary>Nearer than this it fights with its head; farther away it just runs at him.</summary>
         public float Engage { get; set; } = 170f;
+        /// <summary>How often it leaps out of the way when he swings at it from close by (0-1), and seconds between two such leaps.</summary>
+        public float Dodge { get; set; } = 0.7f;
+        public float DodgeRest { get; set; } = 1.4f;
+        /// <summary>How often it answers a swing that can't reach it with a sweep that lands right after it (0-1).</summary>
+        public float Counter { get; set; } = 0.4f;
         /// <summary>Distance it keeps while it looks for an opening, and the seconds it looks [least, most].</summary>
         public float Spacing { get; set; } = 84f;
         public float[] Wait { get; set; } = { 0.2f, 0.6f };
@@ -28,10 +33,10 @@ namespace SoulRelease.Enemies
         public float Wary { get; set; } = 84f;
         /// <summary>His swing counts as over once he hasn't swung for this many seconds.</summary>
         public float Calm { get; set; } = 0.22f;
-        /// <summary>A hero who keeps swinging for this many seconds in a row gets the heavy blow right through it, from this far away.</summary>
+        /// <summary>A hero who keeps swinging for this many seconds in a row gets his answer for sure: a sweep between two swings, or the heavy blow right through them if it is cornered (from this far away).</summary>
         public float Patience { get; set; } = 1.4f;
         public float PatienceRange { get; set; } = 88f;
-        /// <summary>His swings can hold it off for this many seconds in all; then it goes in with the heavy blow, swings or not.</summary>
+        /// <summary>His swings can hold it off for this many seconds in all; then it doesn't wait any longer either.</summary>
         public float Nerve { get; set; } = 1.1f;
         /// <summary>Speed of a step back, as a part of moveSpeed.</summary>
         public float Retreat { get; set; } = 0.8f;
@@ -70,6 +75,23 @@ namespace SoulRelease.Enemies
         private int hitsInRow;
         private float sinceHit = 9f;
         private bool evading;
+        private bool beaten;        // two hits in a row while it wasn't striking: with its back to a wall it breaks out at once
+        private bool threatened;    // he is swinging at it, not at somebody else behind him
+        private float dodgeRest;
+        private bool countering;    // this sweep answers one of his swings: it steps in as far as it has to
+        private Combat.AttackInstance lastSwing; // his last one it has seen begin
+
+        /// <summary>Is he swinging this way? Somebody who shows it his back is no danger.</summary>
+        private bool SwingsAt(PlayerController hero) =>
+            hero.Current == PlayerController.State.Attack && hero.Attack != null && hero.Facing * (Body.Feet.X - hero.Body.Feet.X) > -8f;
+
+        /// <summary>Nearer than this his sword would reach it.</summary>
+        private float HisReach(PlayerController hero)
+        {
+            float reach = 74f;
+            if (hero.Attack?.Data.Hitbox is { } box) reach = MathF.Max(reach, box.X + box.W);
+            return reach + Body.Width * 0.5f + 8f;
+        }
 
         private bool dashing;
         private int dashPhase;      // 0 = crouching, 1 = on its way
@@ -81,19 +103,21 @@ namespace SoulRelease.Enemies
         /// <summary>In the middle of a heavy blow, or a priest calling the dead (or about to, the first time): hits hurt it but don't stop it.</summary>
         private bool Poised => Data.Summon != null && (Current == State.Attack || called == 0) || Data.Ravager?.Heavy != null && Current == State.Attack && Attack?.Data == Data.Ravager.Heavy;
 
+        public string Mind => $"{Current} {(Current == State.Attack ? dashing ? "dash" : Attack?.Data.Id : evading ? "evade" : navMove != null || !Body.Grounded ? "path" : plan.ToString())}";
         private float UpdateRavager(EnemyContext ctx, Target target, float dt)
         {
             var v = Data.Ravager;
             var map = ctx.Map;
             var hero = ctx.Player;
-            sinceHit += dt; sinceJump += dt;
+            sinceHit += dt; sinceJump += dt; dodgeRest -= dt;
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
             if (!Body.Grounded) return UpdateChaser(ctx, target, dt); // in the middle of a jump or a fall
             if (!Notices(map, target, dt)) { plan = Plan.Watch; planTimer = 0.15f; evading = false; return Wander(map, dt); }
 
             float dx = target.Feet.X - Body.Feet.X, gap = MathF.Abs(dx);
             int toward = dx < 0f ? -1 : 1;
-            if (BeginDash(map, target)) return 0f;
+            bool swinging = SwingsAt(hero);
+            if (!swinging && BeginDash(map, target)) return 0f; // never into his blade
             float high = MathF.Abs(target.Feet.Y - Body.Feet.Y);
             // a step or a gap between them: over that first, unless he is in reach. It waits a moment for its dash, if that brings it over
             bool level = high < 24f && gap <= Data.AttackRange || high < 4f && FloorTo(map, target.Feet.X)
@@ -115,25 +139,40 @@ namespace SoulRelease.Enemies
             wasGrounded = true;
             Facing = toward;
             planTimer -= dt;
-            bool swings = hero.Current == PlayerController.State.Attack && gap < v.Wary;
+            float danger = HisReach(hero);
+            bool swings = swinging && gap < MathF.Max(v.Wary, danger);
+            bool starts = swings && !threatened;
+            threatened = swings;
             bool room = Footing(map, -toward);
             calm = swings ? 0f : calm + dt;
             bool flurry = calm < v.Calm;
-            annoyed = hero.Current == PlayerController.State.Attack ? annoyed + dt : MathF.Max(0f, annoyed - dt * 0.4f);
+            annoyed = swinging ? annoyed + dt : MathF.Max(0f, annoyed - dt * 0.4f);
             if (flurry) heldOff += dt;
             bool leaving = hero.Body.Velocity.X * toward > 40f; // no stepping back from someone who runs away
-            if ((annoyed > v.Patience || heldOff > v.Nerve) && attackCooldown <= 0f)
+            if (starts && !evading && gap < danger && room && dodgeRest <= 0f && Random.Shared.NextDouble() < v.Dodge)
             {
-                // he just keeps swinging: in, and the heavy blow right through it
-                evading = false;
-                if (gap <= v.PatienceRange) { annoyed = 0f; Strike(heavy: true); return 0f; }
-                if (Footing(map, toward)) { Animator.Play(sprites.Get("run")); return toward; }
+                // sees the blow coming: out of the way in one leap, and back as soon as it is over
+                evading = true; sawSwing = true; planTimer = 0.24f; dodgeRest = v.DodgeRest;
+            }
+            // Between two of his swings there is just room for a sweep: begun out of his reach as he starts one, it lands when that is over
+            bool fresh = swinging && hero.Attack != lastSwing;
+            lastSwing = hero.Attack;
+            bool enough = annoyed > v.Patience || heldOff > v.Nerve; // he just keeps swinging
+            if (!evading && fresh && attackCooldown <= 0f && gap >= danger - 8f && gap <= danger + 14f && !EdgeAhead(map, toward, 40f) && (enough || Random.Shared.NextDouble() < v.Counter))
+            {
+                annoyed = 0f; Strike(heavy: false); countering = true; return 0f;
+            }
+            if (!evading && enough && attackCooldown <= 0f && !(room && gap < danger))
+            {
+                if (!room && gap <= v.PatienceRange) { annoyed = 0f; Strike(heavy: true); return 0f; } // nowhere to go: the heavy blow right through it
+                if (gap > danger + 6f && Footing(map, toward)) { Animator.Play(sprites.Get("run")); return toward * 0.6f; } // close enough for the next one
             }
             float move = 0f;
 
             if (evading)
             {
-                // two hits taken: away from him in one leap
+                // two hits taken, or a blow seen coming: away from him in one leap
+                if (!room && swinging && gap <= danger && (attackCooldown <= 0f || beaten)) { evading = beaten = false; Strike(heavy: true); countering = true; return 0f; } // its back is to a wall: right through his blows
                 if (planTimer <= 0f || !room) { evading = false; plan = Plan.Watch; planTimer = Between(v.Wait); }
                 else { Body.Velocity.X = -toward * v.EvadeSpeed; Animator.Play(sprites.Get("walk")); return -toward * v.EvadeSpeed / Data.MoveSpeed; }
             }
@@ -141,7 +180,7 @@ namespace SoulRelease.Enemies
             switch (plan)
             {
                 case Plan.Watch:
-                    if (flurry) { sawSwing = true; move = -toward * v.Retreat; }
+                    if (flurry) { sawSwing = true; move = gap < danger + 4f ? -toward * v.Retreat : 0f; } // just out of his reach, no farther
                     else if (sawSwing) { sawSwing = false; GoIn(); }             // his swing is over: now
                     else if (gap <= Data.AttackRange && attackCooldown <= 0f) GoIn(); // he has come within reach himself
                     else if (gap < v.Spacing - 16f && !leaving) move = -toward * v.Retreat;
@@ -153,7 +192,7 @@ namespace SoulRelease.Enemies
 
                 case Plan.GoIn:
                     if (flurry && gap > Data.AttackRange * 0.7f) { plan = Plan.Watch; break; } // he is swinging again: not into that
-                    if (gap <= Data.AttackRange && attackCooldown <= 0f)
+                    if (gap <= Data.AttackRange + (leaving ? 0f : 10f) && attackCooldown <= 0f) // the lunge covers the rest
                     {
                         Strike(gap <= v.HeavyRange && Random.Shared.NextDouble() < v.HeavyChance);
                         return 0f;
@@ -164,7 +203,7 @@ namespace SoulRelease.Enemies
 
                 case Plan.BackOff:
                     move = -toward * v.Retreat;
-                    if (planTimer <= 0f || gap >= v.Spacing + 20f || !room || leaving && !flurry) { plan = Plan.Watch; planTimer = Between(v.Wait); }
+                    if (planTimer <= 0f || gap >= v.Spacing || !room || leaving && !flurry) { plan = Plan.Watch; planTimer = Between(v.Wait); }
                     break;
             }
             if (move != 0f && !Footing(map, MathF.Sign(move))) move = 0f;
@@ -174,6 +213,10 @@ namespace SoulRelease.Enemies
             void GoIn() { plan = Plan.GoIn; planTimer = 1.6f; }
             void Strike(bool heavy) { heldOff = 0f; StartAttack(heavy && v.Heavy != null ? v.Heavy : Data.Attack); }
         }
+
+        /// <summary>As fast as it takes to be within reach of him when the blow lands, whatever the distance.</summary>
+        private float CounterLunge(Target target, AttackData blow) =>
+            Math.Clamp((MathF.Abs(target.Feet.X - Body.Feet.X) - blow.Hitbox.W + 4f) / 0.12f + 60f, blow.Lunge, 420f);
 
         // ------------------------------------------------------------------ the dash
 
@@ -226,6 +269,7 @@ namespace SoulRelease.Enemies
                 Body.Velocity.X = 0f;
                 if (dashTime < d.WindUp) return;
                 // at where he is now; if he has got out of the way it doesn't go at all
+                if (SwingsAt(ctx.Player) && !target.IsSoul) { End(0.8f); return; } // he is ready for it: not now
                 if (!target.Valid || (target.Feet.X - Body.Feet.X) * Facing < 0f || DashSpot(ctx.Map, target) is not { } spot) { End(1.5f); return; }
                 dashEnd = spot;
                 dashStart = Body.Feet.X;
@@ -271,6 +315,12 @@ namespace SoulRelease.Enemies
         {
             var v = Data.Ravager;
             float dx = target.Feet.X - Body.Feet.X;
+            if (countering)
+            {
+                // struck between two of his swings: away again in one leap before the next one
+                evading = true; planTimer = 0.26f; dodgeRest = v.DodgeRest; countering = false;
+                return;
+            }
             if (swing == Data.Attack && v.Heavy != null && target.Valid && MathF.Abs(dx) <= v.HeavyRange && MathF.Abs(target.Feet.Y - Body.Feet.Y) < 40f && Random.Shared.NextDouble() < v.FollowUp)
             {
                 Facing = dx < 0f ? -1 : 1;
@@ -288,7 +338,8 @@ namespace SoulRelease.Enemies
             sinceHit = 0f;
             if (Data.Ravager.EvadeAfter <= 0 || hitsInRow < Data.Ravager.EvadeAfter) return;
             hitsInRow = 0;
-            evading = true;
+            evading = true; sawSwing = true;
+            beaten = Current != State.Attack;
             planTimer = 0.3f;
         }
 

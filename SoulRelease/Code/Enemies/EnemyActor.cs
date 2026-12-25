@@ -21,6 +21,8 @@ namespace SoulRelease.Enemies
         public List<EnemyActor> Enemies;
         /// <summary>Can the hero get to where someone here stands or would land? (null: everywhere)</summary>
         public Func<Vector2, bool> HeroCanGo;
+        /// <summary>Is this place in the picture? (null: no camera)</summary>
+        public Func<Vector2, bool> OnScreen;
         /// <summary>Called up this frame, by whom: the game puts them in the fight once everybody has moved.</summary>
         public readonly List<(string Id, Vector2 Feet, EnemyActor Master)> Summoned = new();
 
@@ -225,7 +227,7 @@ namespace SoulRelease.Enemies
                     switch (Data.Brain)
                     {
                         case "flier": UpdateFlier(target, dt); break;
-                        case "caster": moveX = UpdateCaster(ctx.Map, target, dt); break;
+                        case "caster": moveX = UpdateCaster(ctx, target, dt); break;
                         case "shieldbearer": moveX = UpdateShieldbearer(ctx, target, ctx.Player, dt); break;
                         case "crawler": moveX = UpdateCrawler(ctx.Map, target, dt); break;
                         case "wallcrawler": UpdateWallCrawler(ctx.Map, dt); break;
@@ -248,7 +250,7 @@ namespace SoulRelease.Enemies
                 case State.Climb: UpdateClimb(dt); break;
 
                 case State.Hurt:
-                    if (Animator.Finished) Current = Data.Brain == "dummy" ? State.Idle : State.Chase;
+                    if (Animator.Finished || evading && Animator.Time > 0.09f) Current = Data.Brain == "dummy" ? State.Idle : State.Chase;
                     break;
 
                 case State.Dead:
@@ -576,9 +578,12 @@ namespace SoulRelease.Enemies
             }
         }
 
+        private bool inSight; // impatient, and he can see it
+
         /// <summary>Bone Caster: wanders until it sees the hero, then walks to stay at a comfortable range and fires bolts while it has him in view.</summary>
-        private float UpdateCaster(TileMap map, Target target, float dt)
+        private float UpdateCaster(EnemyContext ctx, Target target, float dt)
         {
+            var map = ctx.Map;
             if (!target.Valid) { Animator.Play(sprites.Get("idle")); return 0f; }
             if (Data.NeedsSight)
             {
@@ -590,7 +595,12 @@ namespace SoulRelease.Enemies
             float dist = MathF.Abs(dx);
             Facing = dx < 0 ? -1 : 1;
 
-            if (attackCooldown <= 0f && dist < Data.KeepDistance[1] + 80f && Body.Grounded && Data.Attack != null && (!Data.NeedsSight || (lostTimer <= 0f || target.IsSoul) && InView(map, target.Center)))
+            // one that has lost its patience shoots from wherever he can see it too, not only from as far as it notices him by itself
+            bool open = InView(map, target.Center);
+            bool far = Hunting && open && ctx.OnScreen != null && ctx.OnScreen(Body.Box.Center);
+            if (far) { huntTime = 0f; if (!inSight) attackCooldown = MathF.Max(attackCooldown, 0.4f); }
+            inSight = far;
+            if (attackCooldown <= 0f && Body.Grounded && Data.Attack != null && (far || dist < Data.KeepDistance[1] + 80f && (!Data.NeedsSight || (lostTimer <= 0f || target.IsSoul) && open)))
             {
                 StartAttack();
                 return 0f;
@@ -847,7 +857,7 @@ namespace SoulRelease.Enemies
             Attack = new AttackInstance(attack, this);
             GameEvents.RaiseEnemyAttackStarted(this);
             fired = false;
-            lunged = struck = bitten = false;
+            lunged = struck = bitten = countering = false;
             Animator.Play(sprites.Get(attack.Anim), restart: true);
         }
 
@@ -871,7 +881,7 @@ namespace SoulRelease.Enemies
             if (a.LungeFrame >= 0 && !lunged && Animator.Frame >= a.LungeFrame && Body.Grounded)
             {
                 lunged = true;
-                if (!EdgeAhead(ctx.Map, Facing, 12f)) Body.Velocity.X = Facing * a.Lunge; // never throws itself off a ledge
+                if (!EdgeAhead(ctx.Map, Facing, 12f)) Body.Velocity.X = Facing * (countering ? CounterLunge(target, a) : a.Lunge); // never throws itself off a ledge
             }
 
             if (!string.IsNullOrEmpty(a.Projectile))

@@ -258,6 +258,7 @@ namespace SoulRelease.Game
             };
             stranded.Clear();
             var entrance = map.FindMarker('P', player.Body.Feet);
+            enemyContext.OnScreen = at => at.X > camera.View.X + 8f && at.X < camera.View.X + PixelRenderer.Width - 8f && at.Y > camera.View.Y + 8f && at.Y < camera.View.Y + PixelRenderer.Height - 8f;
             enemyContext.HeroCanGo = map.Width <= 44 ? null : feet => HeroCanGo(entrance, feet, false, 0f);
             for (int w = 1; w < startWave; w++) waves.SkipWave();
             if (arenaArt.World != null && SeraphRoom.OnMap.TryGetValue(runMap, out var keeps) && keeps.Keeps)
@@ -1357,6 +1358,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--husk-test")) { game.HuskTest(); game.Exit(); return; }
                 if (game.args.Contains("--group-test")) { game.GroupTest(); game.Exit(); return; }
                 if (game.args.Contains("--tough-test")) { game.ToughTest(); game.Exit(); return; }
+                if (game.args.Contains("--duel-test")) { game.DuelTest(); game.Exit(); return; }
                 if (game.args.Contains("--hunt-test")) { game.HuntTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }

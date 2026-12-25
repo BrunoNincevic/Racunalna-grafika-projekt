@@ -476,15 +476,17 @@
         "heavyChance": 0.35,      // how often it picks the heavy blow when both reach
         "followUp": 0.7,          // how often one comes right after a sweep
         "engage": 170,            // farther away than this it just runs at him
-        "spacing": 84,            // distance it keeps while it looks for an opening
+        "spacing": 100,           // distance it keeps while it looks for an opening: his sword reaches about 85
         "wait": [0.05, 0.3],       // seconds it looks for one (the Shieldbearer: 0.5 to 1.3)
-        "backOff": [0.2, 0.5],    // seconds it steps back after a swing
-        "wary": 84,               // steps back when he swings nearer than this
-        "calm": 0.22,             // his swing is over when he hasn't swung for this long
-        "patience": 1.4,          // if he just keeps swinging for this long, the heavy blow comes right through it...
-        "patienceRange": 88,      // ...from this far away
-        "nerve": 0.9,             // his swings can hold it off this long in all, then it comes in with the heavy blow
-        "retreat": 0.8,           // part of moveSpeed
+        "backOff": [0.5, 0.9],    // seconds it steps back after a swing, or until it is "spacing" away
+        "wary": 104,              // steps back when he swings at it nearer than this
+        "dodge": 0.7, "dodgeRest": 1.4, // how often it leaps back from a swing it sees coming, seconds between two leaps
+        "calm": 0.12,             // his swing is over when he hasn't swung for this long
+        "counter": 0.4,           // how often it answers a swing with a sweep that lands right after it, from out of his reach
+        "patience": 2.4,          // if he just keeps swinging for this long it does so for sure; with its back to a wall the heavy blow comes...
+        "patienceRange": 100,     // ...from this far away
+        "nerve": 1.8,             // the same after his swings have held it off this long in all
+        "retreat": 1.0,           // part of moveSpeed
         "evadeAfter": 2, "evadeSpeed": 240,
         "dash": { // rushes at him, over gaps too, and straight into a sweep
           "range": [95, 230], "speed": 430, "stop": 48, // px: only from this far away; ends this far short of him
