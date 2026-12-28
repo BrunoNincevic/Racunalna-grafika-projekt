@@ -117,7 +117,7 @@ namespace SoulRelease.Game
         private bool PlaceFoes()
         {
             int i = Array.IndexOf(args, "--foes");
-            if (i < 0 || i + 1 >= args.Length) return false;
+            if (!flagsOn || i < 0 || i + 1 >= args.Length) return false;
             if (foesPlaced) return true;
             foesPlaced = true;
             float x = 150f;
