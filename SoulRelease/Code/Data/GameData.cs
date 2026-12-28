@@ -450,6 +450,8 @@ namespace SoulRelease.Data
         public float? LureTime { get; set; }
         /// <summary>Smoke it leaves behind that hurts (the Wraith).</summary>
         public Combat.TrailData Trail { get; set; }
+        /// <summary>How it darts out of the way of swords and cutting dashes (null = never).</summary>
+        public Enemies.DodgeData Dodge { get; set; }
     }
 
     /// <summary>

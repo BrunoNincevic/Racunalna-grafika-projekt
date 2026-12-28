@@ -1359,6 +1359,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--group-test")) { game.GroupTest(); game.Exit(); return; }
                 if (game.args.Contains("--tough-test")) { game.ToughTest(); game.Exit(); return; }
                 if (game.args.Contains("--duel-test")) { game.DuelTest(); game.Exit(); return; }
+                if (game.args.Contains("--wits-test")) { game.WitsTest(); game.Exit(); return; }
                 if (game.args.Contains("--hunt-test")) { game.HuntTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }

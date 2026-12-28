@@ -42,7 +42,7 @@ namespace SoulRelease.Combat
         /// Can a blow from this body land there? Only where the hitbox and the target overlap, and some part of that is
         /// not behind stone (seen from the body's middle or shoulders). Wooden ledges don't stop a blade.
         /// </summary>
-        private static bool Reaches(TileMap map, in Aabb body, in Aabb box, in Aabb target)
+        internal static bool Reaches(TileMap map, in Aabb body, in Aabb box, in Aabb target)
         {
             float x0 = MathF.Max(box.Left, target.Left) + 1f, x1 = MathF.Min(box.Right, target.Right) - 1f;
             float y0 = MathF.Max(box.Top, target.Top) + 1f, y1 = MathF.Min(box.Bottom, target.Bottom) - 1f;
