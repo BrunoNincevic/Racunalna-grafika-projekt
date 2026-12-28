@@ -20,6 +20,19 @@ namespace SoulRelease.Enemies
         public float Clear { get; set; } = 62f;
     }
 
+    /// <summary>How a Wraith darts out of the way (enemies.json "dodge").</summary>
+    public sealed class DodgeData
+    {
+        /// <summary>How often (0-1), and seconds between two times.</summary>
+        public float Chance { get; set; } = 0.65f;
+        public float Rest { get; set; } = 1.3f;
+        public float Speed { get; set; } = 280f;
+        public float Time { get; set; } = 0.18f;
+        /// <summary>It minds a swing begun this near to it, and a cutting dash begun this near (px).</summary>
+        public float Swing { get; set; } = 105f;
+        public float Dash { get; set; } = 120f;
+    }
+
     /// <summary>
     /// The Wraith after a swoop: fades out, drifts to another side of the hero by a way round him, and fades in there.
     /// Unseen it can't hurt anyone, but a blow that finds it still lands and tears it back into sight.
@@ -40,7 +53,7 @@ namespace SoulRelease.Enemies
         {
             if (Data.Trail == null || ctx.Projectiles == null) return;
             var at = Body.Box.Center + new Vector2(0f, Body.Height * 0.2f);
-            bool smokes = Current is State.Chase or State.Attack && veilTimer <= 0f && veil <= 0.05f;
+            bool smokes = Current is State.Chase or State.Attack or State.Hurt && veilTimer <= 0f && veil <= 0.05f; // a blow doesn't blow it away
             if (!smokes || !smoking)
             {
                 if (smoking) ctx.Projectiles.Smoke.Vanish(this);
@@ -55,6 +68,45 @@ namespace SoulRelease.Enemies
                 smokeAt += way / way.Length() * every;
                 ctx.Projectiles.Smoke.Add(smokeAt, Data.Trail, this);
             }
+        }
+
+        private float dodgeTime;   // seconds left of its leap aside
+        private Vector2 dodgeWay;
+        private bool dodgedDash;   // it has made up its mind about this dash
+        /// <summary>For tests: how often it has leapt aside.</summary>
+        public int Dodged { get; private set; }
+
+        /// <summary>He swings at it, or comes at it with a dash that cuts: it darts out of the way, but not every time.</summary>
+        private bool Dodges(EnemyContext ctx, float dt)
+        {
+            var d = Data.Dodge;
+            if (d == null) return false;
+            var hero = ctx.Player;
+            dodgeRest -= dt;
+            if (dodgeTime > 0f)
+            {
+                dodgeTime -= dt;
+                Body.Velocity = dodgeWay * d.Speed * (dodgeTime > 0f ? 1f : 0.15f); // and stops there: it doesn't sail on across the map
+                Facing = hero.Body.Feet.X < Body.Feet.X ? -1 : 1;
+                return true;
+            }
+            var off = Body.Box.Center - hero.Body.Box.Center;
+            bool fresh = hero.Current == Player.PlayerController.State.Attack && hero.Attack != null && hero.Attack != lastSwing;
+            lastSwing = hero.Attack;
+            bool dash = hero.DashCuts && !dodgedDash;
+            dodgedDash = hero.DashCuts;
+            bool ahead = off.X * hero.Facing > -14f;
+            bool danger = fresh && ahead && off.Length() < d.Swing || dash && ahead && MathF.Abs(off.X) < d.Dash && MathF.Abs(off.Y) < 60f;
+            if (!danger || dodgeRest > 0f || Random.Shared.NextDouble() >= d.Chance) return false;
+            float side = off.X < 0f ? -1f : 1f;
+            // from a sword backwards and up, from a dash up over him
+            dodgeWay = dash ? new Vector2(side * 0.25f, -1f) : new Vector2(side, -0.45f);
+            var inside = ctx.Map.Interior;
+            if (Body.Feet.X + side * 60f < inside.Left || Body.Feet.X + side * 60f > inside.Right) dodgeWay = new Vector2(0f, -1f); // the end of the map: up
+            dodgeWay.Normalize();
+            dodgeTime = d.Time; dodgeRest = d.Rest;
+            Dodged++;
+            return true;
         }
 
         private void Vanish()

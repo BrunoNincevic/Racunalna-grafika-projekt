@@ -164,7 +164,7 @@ namespace SoulRelease.Enemies
             Health -= hit.Damage;
             hopping = false;
             veilTimer = 0f; // a blow finds it in the dark: it shows again
-            if (Data.NeedsSight) { Alert(); calls = true; }
+            if (Data.NeedsSight || Data.Brain == "crawler") { Alert(); calls = true; }
             if (Data.Ravager != null) RavagerHit();
             flashTimer = feel.EnemyFlash.Time;
             if (Data.Shield != null && Attack != null) SwingDone(); // hit in its own swing: a moment to hit it again
@@ -226,10 +226,10 @@ namespace SoulRelease.Enemies
                 case State.Chase:
                     switch (Data.Brain)
                     {
-                        case "flier": UpdateFlier(target, dt); break;
+                        case "flier": UpdateFlier(ctx, target, dt); break;
                         case "caster": moveX = UpdateCaster(ctx, target, dt); break;
                         case "shieldbearer": moveX = UpdateShieldbearer(ctx, target, ctx.Player, dt); break;
-                        case "crawler": moveX = UpdateCrawler(ctx.Map, target, dt); break;
+                        case "crawler": moveX = UpdateCrawler(ctx, target, dt); break;
                         case "wallcrawler": UpdateWallCrawler(ctx.Map, dt); break;
                         case "spitter": UpdateSpitter(ctx.Map, target, dt); break;
                         case "ravager": moveX = UpdateRavager(ctx, target, dt); break;
@@ -337,6 +337,13 @@ namespace SoulRelease.Enemies
                 Facing = dx < 0 ? -1 : 1;
                 StartAttack();
                 if (Data.Attack.LungeFrame < 0) Body.Velocity.X = Facing * Data.Attack.Lunge;
+                return 0f;
+            }
+
+            if (Data.Husk != null && attackCooldown <= 0f && BlowReaches(ctx, target))
+            {
+                Facing = dx < 0 ? -1 : 1;
+                StartAttack();
                 return 0f;
             }
 
@@ -551,13 +558,14 @@ namespace SoulRelease.Enemies
         }
 
         /// <summary>Wraith: drift to a hover spot beside the player, then swoop straight through them.</summary>
-        private void UpdateFlier(Target t, float dt)
+        private void UpdateFlier(EnemyContext ctx, Target t, float dt)
         {
             Animator.Play(sprites.Get("idle"));
             if (!t.Valid) { Body.Velocity *= MathF.Pow(0.1f, dt); return; }
 
             var target = t.Center;
             if (veilTimer > 0f) { DriftUnseen(target, dt); return; }
+            if (!t.IsSoul && Dodges(ctx, dt)) return;
             float side = Body.Feet.X < target.X ? -1f : 1f; // stay on the side we're already on
             var hover = target + new Vector2(side * Data.HoverOffset[0], Data.HoverOffset[1]);
             var center = Body.Box.Center;
@@ -627,8 +635,10 @@ namespace SoulRelease.Enemies
         /// downwards. Out of sight for a while, it gives up. Its "attack" reaches for his leg and pulls him in
         /// (EnemyActor.Grab.cs); touching it is harmless.
         /// </summary>
-        private float UpdateCrawler(TileMap map, Target target, float dt)
+        private float UpdateCrawler(EnemyContext ctx, Target target, float dt)
         {
+            var map = ctx.Map;
+            if (!Body.Grounded && Hunting) return UpdateChaser(ctx, target, dt); // dropping down a ledge on its way to him
             if (!Body.Grounded) { Animator.Play(sprites.Get(sprites.Has("fall") ? "fall" : "idle")); return 0f; }
 
             float dx = target.Feet.X - Body.Feet.X;
@@ -639,9 +649,11 @@ namespace SoulRelease.Enemies
 
             if (sees)
             {
-                if (!Aggro) { spotMark = 0.7f; GameEvents.RaiseEnemySpotted(this); }
-                Aggro = true; lostTimer = 0f;
+                if (!Aggro) { spotMark = 0.7f; calls = true; GameEvents.RaiseEnemySpotted(this); }
+                if (Hunting) navMove = null;
+                Alert();
             }
+            else if (Hunting) return UpdateChaser(ctx, target, dt); // lost its patience or heard the others: finds its way to him, as far as crawling gets it
             else if (Aggro)
             {
                 lostTimer = stillTracking ? lostTimer + dt * 0.5f : lostTimer + dt;
@@ -907,6 +919,7 @@ namespace SoulRelease.Enemies
             {
                 Attack = null;
                 attackCooldown = bitten ? Data.Grab.Cooldown : Data.AttackCooldown;
+                if (huskMove != null && !Data.Boss) attackCooldown *= 0.3f; // the wave is out: ready for him when he comes close
                 Current = State.Chase;
                 if (Data.Shield != null) SwingDone();
                 if (Data.Ravager != null) RavagerSwung(a, target);

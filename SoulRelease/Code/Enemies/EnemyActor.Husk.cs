@@ -64,6 +64,15 @@ namespace SoulRelease.Enemies
         public string HuskMoveName => huskMove == null || Current != State.Attack ? null
             : huskMove == Data.Husk.Quake ? "quake" : huskMove == Data.Husk.Charge ? "charge" : huskMove == Data.Husk.Leap ? "leap" : "roar";
 
+        /// <summary>Would its plain blow land on the hero where he is now, on a step or in the air too, not only on its own floor?</summary>
+        private bool BlowReaches(EnemyContext ctx, Target target)
+        {
+            if (target.IsSoul || Data.Attack?.Hitbox == null) return false;
+            var hero = ctx.Player.Hurtbox;
+            var blow = Aabb.FromFeet(Body.Feet, Data.Attack.Hitbox, target.Feet.X < Body.Feet.X ? -1 : 1);
+            return blow.Intersects(hero) && AttackInstance.Reaches(ctx.Map, Body.Box, blow, hero);
+        }
+
         /// <summary>Starts one of its moves if it is time and one fits where the hero is.</summary>
         private bool BeginHuskMove(EnemyContext ctx, Target target, float dt)
         {

@@ -143,7 +143,7 @@ namespace SoulRelease.Game
             // --map crypt starts straight on that map (skips the menu)
             int mi = Array.IndexOf(args, "--map");
             if (mi >= 0 && mi + 1 < args.Length) mapIndex = Math.Max(0, maps.Maps.FindIndex(m => m.Id == args[mi + 1]));
-            bool testRun = new[] { "--autoplay", "--moves", "--rig-shot", "--rig-video", "--wave", "--map", "--check-upgrades", "--grab-window", "--foes" }.Any(args.Contains);
+            bool testRun = new[] { "--autoplay", "--moves", "--rig-shot", "--rig-video", "--wave", "--map", "--check-upgrades", "--grab-window", "--foes" }.Any(args.Contains) || HasTest;
             inMenu = !testRun;
 
             if (args.Contains("--autoplay")) autoPlay = new AutoPlay(this);
@@ -151,6 +151,7 @@ namespace SoulRelease.Game
             int wi = Array.IndexOf(args, "--wave");
             if (wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out int sw)) startWave = Math.Max(1, sw);
             FindHeroes(testRun);
+            RememberTest();
             StartRun();
             if (args.Contains("--moves")) moveTest = new MoveTest(this);
 
@@ -196,6 +197,8 @@ namespace SoulRelease.Game
         {
             if (runMap != null) SubmitRun(); // the run being left
             runFrom = startWave;
+            runCounts = !InTest || args.Contains("--best-file");
+            foesPlaced = false;
             bossHud = new BossHud();
             GameEvents.Clear();
             FeelData.Reload(); // feel.json is read again every run, so a restart picks up edits
@@ -224,7 +227,7 @@ namespace SoulRelease.Game
             if (player.Soul != null) player.Soul.Room = new Vector2(map.PixelWidth, map.PixelHeight);
             // --at 94,50: start on this tile instead (testing)
             int ai = Array.IndexOf(args, "--at");
-            if (ai >= 0 && ai + 1 < args.Length && args[ai + 1].Split(',') is { Length: 2 } place)
+            if (flagsOn && ai >= 0 && ai + 1 < args.Length && args[ai + 1].Split(',') is { Length: 2 } place)
                 player.Body.Feet = new Vector2(int.Parse(place[0]) * TileMap.TileSize + 8f, int.Parse(place[1]) * TileMap.TileSize);
             acid = map.HasAcid ? new AcidPools(map, arenaArt.World?.Acid) : null;
             camera.Start(map, player);
@@ -271,11 +274,11 @@ namespace SoulRelease.Game
             upgrades = new UpgradeSystem(GameData.Load<UpgradeFileData>("data/upgrades.json"));
             waves.UpgradePicks = true;
             // a later start from the menu may come with boons; test runs (--wave, --moves) keep the plain hero
-            if (!args.Contains("--wave") && !args.Contains("--moves"))
+            if (!Flag("--wave") && !args.Contains("--moves"))
                 foreach (var id in upgrades.StartBoons(startWave)) if (upgrades.Find(id) is { } gift) upgrades.Apply(gift, player);
             // --boon reaping_step,second_wind: start every run with these boons (testing)
             int bi = Array.IndexOf(args, "--boon");
-            if (bi >= 0 && bi + 1 < args.Length)
+            if (flagsOn && bi >= 0 && bi + 1 < args.Length)
                 foreach (var id in args[bi + 1].Split(',')) if (upgrades.Find(id) is { } boon) upgrades.Apply(boon, player);
             offer = null;
             takeTime = -1f;
@@ -295,7 +298,7 @@ namespace SoulRelease.Game
             deathTimer = 0f;
             submittedWave = waves.Wave;
             worldFx.Start(player, playerData.Wings != null ? library.LoadSet(playerData.Wings) : null);
-            if (args.Contains("--double-jump")) player.DoubleJump = true; // testing: as if he had earned it
+            if (Flag("--double-jump")) player.DoubleJump = true; // testing: as if he had earned it
             ScreenShake.Reset();
             particles.Clear();
             runDustTimer = 0f;
@@ -499,6 +502,7 @@ namespace SoulRelease.Game
             base.Update(gameTime);
             if (args.Contains("--rig-video") || args.Contains("--rig-shot")) return; // pictures of the rig only
             padTest?.Step((float)gameTime.Elapsed.TotalSeconds);
+            StepAgainTest((float)gameTime.Elapsed.TotalSeconds);
             input.Update();
             sound.Update((float)gameTime.Elapsed.TotalSeconds, quiet: paused || offer != null);
             autoPlay?.Apply(input, Recording ? recordFrame / 60f : (float)gameTime.Total.TotalSeconds);
@@ -531,7 +535,7 @@ namespace SoulRelease.Game
             float dt = GameClock.Delta;
 
             ScreenShake.Update(GameClock.RawDelta);
-            if (args.Contains("--god")) player.Heal(99); // testing only
+            if (Flag("--god")) player.Heal(99); // testing only
 
             player.Update(input, map, enemies.Cast<IHittable>(), dt);
             camera.Update(player, dt);
@@ -715,13 +719,13 @@ namespace SoulRelease.Game
             int i = Array.IndexOf(args, "--best-file");
             if (i >= 0 && i + 1 < args.Length) return new BestRuns(args[i + 1]);
             bool helped = new[] { "--god", "--wave", "--boon", "--boon-test", "--autoplay", "--moves", "--pad-test", "--check-upgrades", "--foes" }.Any(args.Contains);
-            return new BestRuns(BestRuns.DefaultPath, saves: !helped);
+            return new BestRuns(BestRuns.DefaultPath, saves: !helped || HasTest); // a test somebody plays himself doesn't count either (runCounts), but a fight he begins on the menu does
         }
 
         /// <summary>On death, on leaving a run, and at each new wave (so closing the window loses little).</summary>
         private void SubmitRun()
         {
-            if (runMap != null && runFrom == 1) bestRuns.Submit(runMap, ThisRun);
+            if (runMap != null && runFrom == 1 && runCounts) bestRuns.Submit(runMap, ThisRun);
             submittedWave = waves.Wave;
         }
         private float[] shotTimes;
@@ -822,6 +826,7 @@ namespace SoulRelease.Game
         {
             SubmitRun();
             ForgetSeraph();
+            LeaveTest();
             paused = false; inMenu = true; menuTime = 0f; menuChoice = 0; GameClock.Paused = false;
         }
 
@@ -959,7 +964,7 @@ namespace SoulRelease.Game
             renderer.FillRect(0, 0, PixelRenderer.Width, PixelRenderer.Height, new Color((byte)0, (byte)0, (byte)0, (byte)175));
             Centered("PAUSED", 34, MenuGold, 5);
             Centered(maps.Maps[mapIndex].Name.ToUpperInvariant(), 68, MenuPale, 2);
-            DrawMenuItems(PauseItems.Select((item, i) => i == 3 ? Volume(item, sound.User.Music) : i == 4 ? Volume(item, sound.User.Effects) : i == 5 ? $"{item}   {(ShakeOn ? "ON" : "OFF")}" : item).ToArray(), pauseChoice, 94, 22f);
+            DrawMenuItems(PauseItems.Select((item, i) => i == 3 ? Pick(i == pauseChoice, Volume(item, sound.User.Music)) : i == 4 ? Pick(i == pauseChoice, Volume(item, sound.User.Effects)) : i == 5 ? Pick(i == pauseChoice, $"{item}   {(ShakeOn ? "ON" : "OFF")}") : item).ToArray(), pauseChoice, 94, 22f);
             DrawRecord("THIS RUN", ThisRun.ToString(), 251);
             DrawRecordLine(276);
             var p = input.Pad;
@@ -973,6 +978,9 @@ namespace SoulRelease.Game
 
         private static string Volume(string name, int v) => $"{name}   {(v == 0 ? "OFF" : v * 10 + "%")}";
 
+        /// <summary>A line that left and right change: arrows on both sides while it is the chosen one.</summary>
+        private static string Pick(bool chosen, string text) => chosen ? $"< {text} >" : text;
+
         /// <summary>A column of choices; the chosen one is framed in gold.</summary>
         private void DrawMenuItems(string[] items, int choice, float y, float step = MenuStep)
         {
@@ -982,8 +990,9 @@ namespace SoulRelease.Game
                 if (on)
                 {
                     float w = PixelRenderer.TextWidth(items[i], 3) + 28, x = MathF.Round((PixelRenderer.Width - w) / 2);
-                    renderer.FillRect(x, y - 5, w, 25, new Color(40, 30, 20, 200));
-                    renderer.OutlineRect(new Aabb(x, y - 5, w, 25), MenuGold);
+                    float h = step < 21f ? 21f : 25f, top = MathF.Round(y) - (h - 15f) / 2f; // a long list stands closer: the frame keeps off its neighbours
+                    renderer.FillRect(x, top, w, h, new Color(40, 30, 20, 200));
+                    renderer.OutlineRect(new Aabb(x, top, w, h), MenuGold);
                 }
                 Centered(items[i], y, on ? MenuGold : MenuDim, 3);
             }
@@ -998,14 +1007,15 @@ namespace SoulRelease.Game
         /// <summary>Pause screen: the record to beat, or that this run already beats it.</summary>
         private void DrawRecordLine(float y)
         {
-            if (bestRuns.Saves && runFrom == 1 && ThisRun.Beats(bestBefore)) Centered("NEW BEST", y + 8, new Color(255, 214, 120), 2);
+            if (bestRuns.Saves && runCounts && runFrom == 1 && ThisRun.Beats(bestBefore)) Centered("NEW BEST", y + 8, new Color(255, 214, 120), 2);
             else if (bestBefore != null) DrawRecord("BEST RUN", bestBefore.ToString(), y);
         }
 
         private void Centered(string text, float y, Color color, int size) =>
             renderer.Text(text, (PixelRenderer.Width - PixelRenderer.TextWidth(text, size)) / 2, y, color, size);
 
-        private static readonly string[] MenuItems = { "FIGHT", "MAP", "HERO", "MUSIC", "SOUND EFFECTS", "SCREEN SHAKE", "QUIT GAME" };
+        private static readonly string[] MenuItems = { "FIGHT", "MAP", "HERO", "MUSIC", "SOUND EFFECTS", "SCREEN SHAKE", "TEST AGAIN", "QUIT GAME" };
+        private const int TestItem = 6; // only there if the game was started with test flags (SoulGame.TestRun.cs)
         private int menuChoice;
 
         // ---- the heroes to choose from, with their idle animation for the menu
@@ -1030,6 +1040,7 @@ namespace SoulRelease.Game
                 heroes.Add((skin, (data.Name ?? skin).ToUpperInvariant(), library.LoadSet(data.Sprites).Anims.GetValueOrDefault("idle")));
             }
             heroIndex = heroes.FindIndex(h => h.Skin == worn);
+            usualHero = Math.Max(0, heroes.FindIndex(h => h.Skin == (usual.Heroes.Contains(sound.User.Hero) ? sound.User.Hero : usual.Skin)));
         }
 
         private void ChangeHero(int side)
@@ -1046,6 +1057,7 @@ namespace SoulRelease.Game
             sound.SetLoops("menu", maps.Maps[mapIndex].Id);
             if (input.MenuUpPressed) menuChoice = (menuChoice + items - 1) % items;
             if (input.MenuDownPressed) menuChoice = (menuChoice + 1) % items;
+            if (menuChoice == TestItem && !HasTest) menuChoice += input.MenuUpPressed ? -1 : 1;
             if (input.MenuUpPressed || input.MenuDownPressed) sound.Play("ui_move");
             int side = input.MenuRightPressed ? 1 : input.MenuLeftPressed ? -1 : 0;
             if (side != 0 && menuChoice is >= 0 and <= 4)
@@ -1061,12 +1073,9 @@ namespace SoulRelease.Game
             bool number = input.NumberPressed >= 1 && input.NumberPressed <= n; // 1, 2: straight into that map
             if (number) mapIndex = input.NumberPressed - 1;
             if (number || input.PausePressed || input.ConfirmPressed && menuChoice == 0)
-            {
-                inMenu = false;
-                sound.Play("ui_pick");
-                StartRun();
-            }
-            else if (input.ConfirmPressed && menuChoice == 6) { Exit(); return; }
+                FightFromMenu();
+            else if (input.ConfirmPressed && menuChoice == TestItem) TestAgain();
+            else if (input.ConfirmPressed && menuChoice == items - 1) { Exit(); return; }
             // --menu-shot: flip through the maps for screenshots, then quit
             if (args.Contains("--menu-shot") && menuTime > 1.2f)
             {
@@ -1086,10 +1095,13 @@ namespace SoulRelease.Game
 
             Centered("SOUL RELEASE", 28, MenuGold, 6);
             var hero = heroes[heroIndex];
-            string Pick(int item, string name) => menuChoice == item ? $"< {name} >" : name;
-            DrawMenuItems(new[] { Pick(0, $"{MenuItems[0]} FROM WAVE {startWave}{(startWave > 1 ? " - BOSS" : "")}"), Pick(1, data.Name.ToUpperInvariant()), Pick(2, hero.Name), Volume(MenuItems[3], sound.User.Music), Volume(MenuItems[4], sound.User.Effects), $"{MenuItems[5]}   {(ShakeOn ? "ON" : "OFF")}", MenuItems[6] }, menuChoice, 72, 21f);
+            string Pick(int item, string name) => SoulGame.Pick(menuChoice == item, name);
+            var lines = new List<string> { Pick(0, $"{MenuItems[0]} FROM WAVE {startWave}{(startWave > 1 ? " - BOSS" : "")}"), Pick(1, data.Name.ToUpperInvariant()), Pick(2, hero.Name), Pick(3, Volume(MenuItems[3], sound.User.Music)), Pick(4, Volume(MenuItems[4], sound.User.Effects)), Pick(5, $"{MenuItems[5]}   {(ShakeOn ? "ON" : "OFF")}"), MenuItems[TestItem], MenuItems[^1] };
+            if (!HasTest) lines.RemoveAt(TestItem);
+            DrawMenuItems(lines.ToArray(), !HasTest && menuChoice > TestItem ? menuChoice - 1 : menuChoice, HasTest ? 64 : 72, HasTest ? 19.5f : 21f);
             if (hero.Idle != null) renderer.DrawSprite(hero.Idle, (int)(menuTime * hero.Idle.Fps) % hero.Idle.Frames.Length, new Vector2(84, 236), 1, Color.White); // the chosen hero, twice his size
-            Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
+            if (menuChoice == TestItem) Centered(TestWords(120), 225, MenuPale, 1);
+            else Centered((data.Subtitle ?? "").ToUpperInvariant(), 222, MenuDim, 2);
 
             // the best run on the chosen map
             renderer.FillRect(130, 244, 380, 38, new Color((byte)0, (byte)0, (byte)0, (byte)120));
@@ -1177,6 +1189,8 @@ namespace SoulRelease.Game
             string w = waves.Endless ? $"WAVE {waves.Wave}  ENDLESS" : $"WAVE {waves.Wave} / {waves.TotalWaves}";
             renderer.Text(w, (PixelRenderer.Width - PixelRenderer.TextWidth(w, 2)) / 2, 8, gold, 2);
 
+            DrawTestSign();
+
             // Boss health bars and names
             seraph?.DrawHud(renderer);
             bossHud.Draw(renderer);
@@ -1223,7 +1237,7 @@ namespace SoulRelease.Game
                     renderer.Text(died, (PixelRenderer.Width - PixelRenderer.TextWidth(died, 6)) / 2, 130, new Color(150, 30, 30), 6);
                     var run = ThisRun;
                     Centered(run.ToString(), 178, new Color(200, 180, 150), 2);
-                    if (bestRuns.Saves && runFrom == 1 && run.Beats(bestBefore)) Centered("NEW BEST", 194, new Color(255, 214, 120), 2);
+                    if (bestRuns.Saves && runCounts && runFrom == 1 && run.Beats(bestBefore)) Centered("NEW BEST", 194, new Color(255, 214, 120), 2);
                     else if (bestBefore != null) Centered($"BEST:   {bestBefore}", 194, new Color(150, 135, 120), 2);
                     string sub = $"{(input.UsingPad ? $"{input.Pad.Label(input.Pad.Map.Confirm)} TO RISE AGAIN   -   {input.Pad.Label(input.Pad.Map.Back)} MENU" : "PRESS R TO RISE AGAIN   -   ESC MENU")}";
                     renderer.Text(sub, (PixelRenderer.Width - PixelRenderer.TextWidth(sub, 2)) / 2, 280, new Color(200, 180, 150), 2);
@@ -1359,6 +1373,7 @@ namespace SoulRelease.Game
                 if (game.args.Contains("--group-test")) { game.GroupTest(); game.Exit(); return; }
                 if (game.args.Contains("--tough-test")) { game.ToughTest(); game.Exit(); return; }
                 if (game.args.Contains("--duel-test")) { game.DuelTest(); game.Exit(); return; }
+                if (game.args.Contains("--wits-test")) { game.WitsTest(); game.Exit(); return; }
                 if (game.args.Contains("--hunt-test")) { game.HuntTest(); game.Exit(); return; }
                 if (game.args.Contains("--foes-test")) { game.FoesTest(); game.Exit(); return; }
                 if (game.args.Contains("--caster-test")) { game.CasterTest(); game.Exit(); return; }

@@ -182,7 +182,10 @@
         "ready": 0.8,             // seconds you see it again before it swoops
         "speed": 210, "side": [80, 130], "up": [30, 90], "clear": 62 // px: where it comes back, and how far it stays from you on the way
       },
-      // smoke it leaves behind while it can be seen: 1 heart. Gone at once when the Wraith vanishes or dies
+      // darts out of the way when the hero swings at it or cuts at it with a dash (Reaping Step): how often, seconds between two times,
+      // and how near he has to be (px). Never in the middle of its own swoop
+      "dodge": { "chance": 0.6, "rest": 1.5, "speed": 280, "time": 0.18, "swing": 105, "dash": 120 },
+      // smoke it leaves behind while it can be seen, also when it is struck: 1 heart. Gone at once when the Wraith vanishes or dies
       "trail": { "life": 1.0, "every": 7, "size": 22, "damage": 1, "knockback": 90 },
       "hoverOffset": [60, -40],   // waits 60 px to the side and 40 px above you, then swoops
       "attackCooldown": 1.8,
@@ -225,7 +228,7 @@
       "attack": {
         "id": "brute_slam", "anim": "attack",
         "activeFrames": [7, 8],
-        "hitbox": { "x": 0, "y": -46, "w": 42, "h": 46 },
+        "hitbox": { "x": -6, "y": -62, "w": 48, "h": 62 }, // from high over its head: reaches a hero on a step or just above it too
         "sound": "enemy_slam", "damage": 2, "knockback": 260, "hitstop": 0.1, "lunge": 30
       }
     },

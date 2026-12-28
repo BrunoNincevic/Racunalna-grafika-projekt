@@ -106,13 +106,13 @@ namespace SoulRelease.Enemies
         /// <summary>Seconds it has waited longer than it cares to; 0 or less = not yet.</summary>
         public float Impatience => patience < 0f ? -1f : unseen - patience;
 
-        /// <summary>The crawlers keep to their floor, and nun and priest stay behind the others: those don't go looking.</summary>
-        private bool Hunts => Data.NeedsSight && Data.Brain is not ("healer" or "summoner");
+        /// <summary>Nun and priest stay behind the others: those don't go looking.</summary>
+        private bool Hunts => (Data.NeedsSight || Data.Brain == "crawler") && Data.Brain is not ("healer" or "summoner");
 
         /// <summary>Counts how long it has been without him.</summary>
         internal void Wait(HuntData hunt, float dt)
         {
-            if (Hunting && (huntTime += dt) > hunt.GiveUp)
+            if (Hunting && (huntTime += dt) > hunt.GiveUp * (Data.Brain == "crawler" ? 2f : 1f)) // they are slow
             {
                 Hunting = Aggro = false;
                 navMove = null; lostMark = 0.9f; patrolDir = Facing; wanderTimer = 0.8f;
