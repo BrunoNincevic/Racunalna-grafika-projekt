@@ -27,7 +27,7 @@ namespace SoulRelease.Enemies
         public float Chance { get; set; } = 0.65f;
         public float Rest { get; set; } = 1.3f;
         public float Speed { get; set; } = 280f;
-        public float Time { get; set; } = 0.25f;
+        public float Time { get; set; } = 0.18f;
         /// <summary>It minds a swing begun this near to it, and a cutting dash begun this near (px).</summary>
         public float Swing { get; set; } = 105f;
         public float Dash { get; set; } = 120f;
@@ -86,7 +86,7 @@ namespace SoulRelease.Enemies
             if (dodgeTime > 0f)
             {
                 dodgeTime -= dt;
-                Body.Velocity = dodgeWay * d.Speed;
+                Body.Velocity = dodgeWay * d.Speed * (dodgeTime > 0f ? 1f : 0.15f); // and stops there: it doesn't sail on across the map
                 Facing = hero.Body.Feet.X < Body.Feet.X ? -1 : 1;
                 return true;
             }

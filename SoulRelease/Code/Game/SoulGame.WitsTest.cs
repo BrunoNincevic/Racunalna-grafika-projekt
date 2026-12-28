@@ -81,9 +81,9 @@ namespace SoulRelease.Game
                 if (projectiles.Smoke.Count == 0) gone++;
             }
             Say(struck > 15 && kept == struck && gone == killed, $"wraith struck {struck} times: its smoke stayed {kept} times, and went {gone} of {killed} times when it died");
-            (int Tries, int Hit, int Dodged, int Swoops) Fight(bool dash, bool dodge)
+            (int Tries, int Hit, int Dodged, int Swoops, float Far) Fight(bool dash, bool dodge)
             {
-                int tries = 0, hit = 0, dodged = 0, swoops = 0; EnemyActor w = null; void Count(HitInfo h) { if (h.Target == w) hit++; }
+                int tries = 0, hit = 0, dodged = 0, swoops = 0, leaps = 0; float far = 0f, since = 9f; Vector2 start = default; EnemyActor w = null; void Count(HitInfo h) { if (h.Target == w) hit++; }
                 GameEvents.Hit += Count;
                 for (int n = 0; n < 6; n++)
                 {
@@ -97,18 +97,20 @@ namespace SoulRelease.Game
                         now &= MathF.Sign(off.X) == player.Facing; if (now) { tries++; rest = dash ? 2.6f : 0.7f; }
                         Step(now && !dash, now && dash, MathF.Sign(off.X) == player.Facing ? 0f : MathF.Sign(off.X) * 0.3f);
                         if (dash && rest < 1.6f) player.Body.Feet = new Vector2(mid, floor);
+                        if (w.Dodged != leaps) { leaps = w.Dodged; since = 0f; start = w.Body.Feet; }
+                        if ((since += dt) < 1f && w.Seen > 0.99f && w.Current == EnemyActor.State.Chase) far = MathF.Max(far, Vector2.Distance(start, w.Body.Feet)); else since = 9f;
                         bool swoop = w.Current == EnemyActor.State.Attack; if (swoop && !was) swoops++; was = swoop;
                     }
-                    w.Data.Dodge = way; dodged += w.Dodged;
+                    w.Data.Dodge = way; dodged += w.Dodged; leaps = 0; since = 9f;
                 }
                 if (player.Data.Attacks.TryGetValue("dash", out var c)) c.Damage = 0;
-                return (tries, hit, dodged, swoops);
+                return (tries, hit, dodged, swoops, far);
             }
             foreach (bool dash in new[] { false, true })
             {
                 var a = Fight(dash, false); var b = Fight(dash, true);
                 float then = a.Hit / (float)Math.Max(1, a.Tries), now = b.Hit / (float)Math.Max(1, b.Tries);
-                Say(now < then * 0.75f && now > 0.05f && b.Swoops > a.Swoops * 0.4f, $"wraith and a hero who {(dash ? "cuts at it with a dash" : "swings at it")}: {b.Tries} tries, leapt aside {b.Dodged} times, hit {now * 100:0}% (without leaping {then * 100:0}% of {a.Tries}); swooped {b.Swoops} times (without {a.Swoops})");
+                Say(now < then * 0.75f && now > 0.05f && b.Swoops > a.Swoops * 0.4f && b.Far < 85f, $"wraith and a hero who {(dash ? "cuts at it with a dash" : "swings at it")}: {b.Tries} tries, leapt aside {b.Dodged} times and {b.Far:0} px at most, hit {now * 100:0}% (without leaping {then * 100:0}% of {a.Tries}); swooped {b.Swoops} times (without {a.Swoops})");
             }
 
             // ---- the crawlers: come for him when they lose their patience, as far as crawling gets them
